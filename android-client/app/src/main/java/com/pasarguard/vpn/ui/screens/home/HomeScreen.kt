@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.Surface
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -515,27 +517,40 @@ private fun HeroConnectSection(
         ConnectionStatus.DISCONNECTING -> null
         ConnectionStatus.ERROR -> R.string.connection_retry
     }
-    Text(
-        text = stringResource(statusLabel),
-        style = MaterialTheme.typography.headlineSmall,
-        color = MaterialTheme.colorScheme.onBackground,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-    )
-    Spacer(Modifier.height(8.dp))
-    ConnectionDial(status = status, actionLabel = actionLabel?.let { stringResource(it) }, onClick = onConnectTap)
-    if (status == ConnectionStatus.ERROR) {
-        if (!errorMessage.isNullOrBlank()) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.widthIn(max = 540.dp).fillMaxWidth(),
+        shape = RoundedCornerShape(32.dp),
+        color = scheme.surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, scheme.outlineVariant)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
             Text(
-                text = errorMessage,
-                style = MaterialTheme.typography.bodyMedium,
-                color = PasarGuardTheme.colors.statusDanger,
+                text = stringResource(statusLabel),
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onBackground,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = Spacing.md)
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
             )
-        }
-        TextButton(onClick = onOpenDiagnostics) {
-            Text(stringResource(R.string.support_check_connection))
+            Spacer(Modifier.height(8.dp))
+            ConnectionDial(status = status, actionLabel = actionLabel?.let { stringResource(it) }, onClick = onConnectTap)
+            if (status == ConnectionStatus.ERROR) {
+                if (!errorMessage.isNullOrBlank()) {
+                    Text(
+                        text = errorMessage,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = PasarGuardTheme.colors.statusDanger,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = Spacing.md)
+                    )
+                }
+                TextButton(onClick = onOpenDiagnostics) {
+                    Text(stringResource(R.string.support_check_connection))
+                }
+            }
         }
     }
 }

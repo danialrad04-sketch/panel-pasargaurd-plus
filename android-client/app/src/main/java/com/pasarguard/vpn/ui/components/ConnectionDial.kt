@@ -29,8 +29,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
@@ -43,6 +44,9 @@ import com.pasarguard.vpn.domain.model.ConnectionStatus
 import com.pasarguard.vpn.ui.theme.MotionSpec
 import com.pasarguard.vpn.ui.theme.PasarGuardTheme
 import com.pasarguard.vpn.ui.theme.rememberReduceMotion
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 @Composable
 fun ConnectionDial(
@@ -77,8 +81,8 @@ fun ConnectionDial(
     val busy = status == ConnectionStatus.CONNECTING || status == ConnectionStatus.DISCONNECTING
     val face = scheme.surfaceVariant
     val dark = face.luminance() < 0.5f
-    val rim = lerp(face, Color.Black, if (dark) 0.44f else 0.24f)
-    val topEdge = lerp(face, Color.White, if (dark) 0.14f else 0.58f)
+    val rim = lerp(face, Color.Black, if (dark) 0.55f else 0.22f)
+    val shine = lerp(face, Color.White, if (dark) 0.23f else 0.77f)
 
     Column(
         modifier = modifier
@@ -93,35 +97,62 @@ fun ConnectionDial(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(Modifier.size(148.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(212.dp), contentAlignment = Alignment.Center) {
             Canvas(Modifier.matchParentSize()) {
-                val scale = size.minDimension / 148f
-                val travel = pressOffset.toPx()
-                val baseCenter = center
-                val capCenter = baseCenter - Offset(0f, 3f * scale) + Offset(0f, travel)
-
-                drawCircle(scheme.surface, radius = 73f * scale, center = baseCenter)
-                drawCircle(scheme.outlineVariant, radius = 72.5f * scale, center = baseCenter,
-                    style = Stroke(width = scale))
-                drawCircle(rim, radius = 57f * scale, center = baseCenter + Offset(0f, 3f * scale))
-                drawCircle(face, radius = 57f * scale, center = capCenter)
-                drawArc(
-                    color = topEdge,
-                    startAngle = 196f,
-                    sweepAngle = 148f,
-                    useCenter = false,
-                    topLeft = capCenter - Offset(56f * scale, 56f * scale),
-                    size = Size(112f * scale, 112f * scale),
-                    style = Stroke(width = scale, cap = StrokeCap.Round)
+                val unit = size.minDimension / 212f
+                val globeCenter = center + Offset(0f, pressOffset.toPx() - 3f * unit)
+                val radius = 59f * unit
+                val lit = status == ConnectionStatus.CONNECTED || status == ConnectionStatus.CONNECTING
+                val tintAmount = if (lit) 0.34f else 0.12f
+                val orbit = List(65) { index ->
+                    val angle = 2 * PI * index / 64
+                    val x = cos(angle).toFloat() * 89f * unit
+                    val depth = sin(angle).toFloat() * 89f * unit
+                    val perspective = 260f * unit / (260f * unit - depth * 0.6f)
+                    val xPos = x * perspective
+                    val yPos = depth * 0.40f * perspective
+                    globeCenter + Offset(xPos * 0.91f + yPos * 0.41f, -xPos * 0.41f + yPos * 0.91f)
+                }
+                fun orbitPath(points: List<Offset>) = Path().apply {
+                    moveTo(points.first().x, points.first().y)
+                    points.drop(1).forEach { lineTo(it.x, it.y) }
+                }
+                drawCircle(
+                    Brush.radialGradient(listOf(light.copy(alpha = if (lit) 0.23f else 0.10f), Color.Transparent),
+                        center = globeCenter, radius = 105f * unit),
+                    radius = 105f * unit, center = globeCenter
                 )
-
-                // The light above the key shows the tunnel state.
+                drawPath(orbitPath(orbit.subList(32, 65)), light.copy(alpha = 0.48f),
+                    style = Stroke(width = 1.3f * unit))
+                drawCircle(
+                    Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.36f), Color.Transparent),
+                        center = globeCenter + Offset(9f * unit, 14f * unit), radius = radius * 1.22f),
+                    radius = radius * 1.22f, center = globeCenter + Offset(9f * unit, 14f * unit)
+                )
+                drawCircle(
+                    Brush.radialGradient(
+                        0f to shine,
+                        0.28f to lerp(shine, light, tintAmount),
+                        0.72f to lerp(face, light, tintAmount),
+                        1f to rim,
+                        center = globeCenter - Offset(23f * unit, 28f * unit),
+                        radius = 95f * unit
+                    ),
+                    radius = radius, center = globeCenter
+                )
+                drawCircle(light.copy(alpha = if (lit) 0.79f else 0.28f), radius = radius, center = globeCenter,
+                    style = Stroke(width = unit))
+                drawPath(orbitPath(orbit.subList(0, 33)), light.copy(alpha = if (lit) 0.92f else 0.58f),
+                    style = Stroke(width = 1.8f * unit))
+                if (lit) {
+                    val satellite = orbit[9]
+                    drawCircle(light.copy(alpha = 0.20f), 8f * unit, satellite)
+                    drawCircle(light, 3f * unit, satellite)
+                }
                 drawLine(
-                    color = light,
-                    start = capCenter + Offset(-9f * scale, -39f * scale),
-                    end = capCenter + Offset(9f * scale, -39f * scale),
-                    strokeWidth = 2f * scale,
-                    cap = StrokeCap.Round
+                    color = light, start = globeCenter + Offset(-8f * unit, -38f * unit),
+                    end = globeCenter + Offset(8f * unit, -38f * unit),
+                    strokeWidth = 2.5f * unit, cap = StrokeCap.Round
                 )
             }
             Box(
