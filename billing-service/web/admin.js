@@ -91,6 +91,7 @@ async function request(path, options = {}) {
       DEPOSIT_BELOW_PLAN_PRICE: "مبلغ واریزی کمتر از قیمت پلن است.",
       DEPOSIT_ALREADY_ACCOUNTED: "سفارشی با مبلغ این واریز قبلاً تأیید شده است.",
       MATCH_REASON_REQUIRED: "دلیل تطبیق را وارد کنید.",
+      PANEL_UPDATER_UNAVAILABLE: "سرویس آپدیت روی میزبان در دسترس نیست.",
       RECEIPT_CHANGED: "رسید یا جزئیات پرداخت تغییر کرده است. نسخهٔ تازه را دوباره بررسی کنید.",
     };
     if (typeof detail === "string" && Object.hasOwn(messages, detail)) throw Object.assign(new Error(messages[detail]), { code: detail });
@@ -365,6 +366,75 @@ for (const control of document.querySelectorAll("[data-settings]")) {
     }
   });
 }
+
+const panelUpdatePath = "/api/panel-updates";
+const panelUpdatePhases = {
+  idle: "آماده",
+  installing: "در حال دریافت و نصب نسخه…",
+  installed: "نسخهٔ جدید نصب شد.",
+  install_failed: "نصب کامل نشد. جزئیات را در لاگ سرویس بررسی کنید.",
+  rolled_back: "نصب موفق نبود و سرویس با نسخهٔ قبلی بالا آمد.",
+  check_failed: "ارتباط با GitHub برقرار نشد.",
+};
+let panelUpdateBusy = false;
+let panelUpdatePending = false;
+const updatePanelVisible = () => active === "settings" && !get("setting-panel-updates").hidden;
+
+function panelVersionNewer(candidate, installed) {
+  if (!candidate || candidate === installed) return false;
+  const nums = value => (value || "billing-v0.0.0").slice(9).split(".").map(Number);
+  const old = nums(installed);
+  const diff = nums(candidate).map((part, i) => part - old[i]).find(Boolean);
+  return diff > 0;
+}
+
+async function refreshPanelUpdates() {
+  if (panelUpdateBusy) return;
+  try {
+    const state = await request(panelUpdatePath);
+    panelUpdatePending = state.pending || state.phase === "installing";
+    const busy = panelUpdatePending || !state.configured;
+    get("panel-update-installed").textContent = state.installed || "نصب اولیه";
+    get("panel-update-available").textContent = state.available || "—";
+    get("panel-update-checked").textContent = date(state.checked_at * 1000);
+    get("panel-update-automatic").checked = state.automatic === true;
+    get("panel-update-automatic").disabled = busy;
+    get("panel-update-check").disabled = busy;
+    get("panel-update-install").disabled = busy || !panelVersionNewer(state.available, state.installed);
+    get("panel-update-status").textContent = !state.configured
+      ? "مدیریت آپدیت روی میزبان راه‌اندازی نشده است."
+      : state.phase === "installing" ? panelUpdatePhases.installing
+      : panelUpdatePending && !state.online ? "درخواست ثبت شد. سرویس میزبان هنوز پاسخ نداده است."
+      : panelUpdatePending ? "درخواست در صف اجرا است."
+      : !state.online ? "منتظر پاسخ سرویس میزبان…"
+      : panelUpdatePhases[state.phase] || panelUpdatePhases.idle;
+  } catch (error) {
+    get("panel-update-status").textContent = panelUpdatePending ? "در حال اتصال دوباره به پنل…" : error.message;
+  }
+}
+
+async function queuePanelUpdate(action, enabled = false) {
+  if (panelUpdateBusy || panelUpdatePending) return;
+  panelUpdateBusy = true;
+  for (const id of ["panel-update-check", "panel-update-install", "panel-update-automatic"]) get(id).disabled = true;
+  try {
+    await request(panelUpdatePath, {
+      method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({action, enabled}),
+    });
+    panelUpdatePending = true;
+    get("panel-update-status").textContent = "درخواست در صف اجرا است.";
+  } catch (error) {
+    get("panel-update-status").textContent = error.message;
+  } finally {
+    panelUpdateBusy = false;
+  }
+}
+
+document.querySelector('[data-settings="panel-updates"]').addEventListener("click", refreshPanelUpdates);
+get("panel-update-check").addEventListener("click", () => queuePanelUpdate("check"));
+get("panel-update-install").addEventListener("click", () => queuePanelUpdate("install"));
+get("panel-update-automatic").addEventListener("change", event => queuePanelUpdate("automatic", event.target.checked));
+setInterval(() => { if (updatePanelVisible()) refreshPanelUpdates(); }, 5000);
 
 get("display-form").addEventListener("submit", async (event) => {
   event.preventDefault();

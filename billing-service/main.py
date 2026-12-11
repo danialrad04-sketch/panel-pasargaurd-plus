@@ -30,6 +30,7 @@ from zoneinfo import ZoneInfo
 import apk_metadata
 import customer_accounts
 import operations
+import panel_updates
 import provisioning
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import (
@@ -1271,6 +1272,40 @@ def dashboard_script():
 
 
 admin = APIRouter(prefix="/admin", dependencies=[Depends(administrator)])
+
+
+@admin.get("/api/panel-updates")
+def panel_update_status():
+    directory = panel_updates.UPDATE_DIR
+    state = panel_updates.read_record(directory / "status.json")
+    pending = any(
+        item.get("id") and item["id"] != state.get(f"{action}_id")
+        for action in ("check", "install", "automatic")
+        if (item := panel_updates.read_record(directory / "requests" / f"{action}.json"))
+    )
+    return {key: state.get(key) for key in ("installed", "available", "automatic", "phase", "checked_at")} | {
+        "configured": (directory / "requests").is_dir(),
+        "online": state.get("heartbeat", 0) > time.time() - 150 or state.get("phase") == "installing",
+        "pending": pending,
+    }
+
+
+class PanelUpdateRequest(BaseModel):
+    action: Literal["check", "install", "automatic"]
+    enabled: bool = False
+
+
+@admin.post("/api/panel-updates", status_code=202)
+def request_panel_update(request: IncomingRequest, body: PanelUpdateRequest):
+    verify_admin_origin(request)
+    directory = panel_updates.UPDATE_DIR / "requests"
+    try:
+        panel_updates.write_record(directory / f"{body.action}.json",
+                                   {"id": uuid4().hex, "enabled": body.enabled})
+    except OSError:
+        raise HTTPException(503, "PANEL_UPDATER_UNAVAILABLE") from None
+    return {"queued": True}
+
 
 
 @admin.get("/api/overview")
