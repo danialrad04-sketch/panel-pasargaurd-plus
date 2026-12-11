@@ -1,5 +1,14 @@
 package com.pasarguard.vpn.ui.navigation
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import com.pasarguard.vpn.ui.theme.MotionSpec
+import com.pasarguard.vpn.ui.theme.rememberReduceMotion
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
@@ -86,6 +95,9 @@ fun AppNavHost(
     onCompleteOnboarding: () -> Unit
 ) {
     val navController = rememberNavController()
+    val forward = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
+    val reduced = rememberReduceMotion()
+    val fadeDuration = if (reduced) 0 else MotionSpec.FAST_MS
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
@@ -121,7 +133,19 @@ fun AppNavHost(
             NavHost(
                 navController = navController,
                 startDestination = startDestination,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize(),
+                enterTransition = {
+                    val fade = fadeIn(tween(fadeDuration))
+                    if (reduced || targetState.destination.route in mainRoutes) fade
+                    else fade + slideInHorizontally(MotionSpec.standardTween()) { forward * it / 5 }
+                },
+                exitTransition = { fadeOut(tween(fadeDuration)) },
+                popEnterTransition = { fadeIn(tween(fadeDuration)) },
+                popExitTransition = {
+                    val fade = fadeOut(tween(fadeDuration))
+                    if (reduced || initialState.destination.route in mainRoutes) fade
+                    else fade + slideOutHorizontally(tween(fadeDuration)) { forward * it / 5 }
+                }
             ) {
                 composable(Routes.ONBOARDING) {
                     OnboardingScreen(

@@ -473,6 +473,8 @@ class PasarGuardCoreTest {
         val approved = order.copy(status = OrderStatus.APPROVED, activationStatus = "READY")
         val stale = approved.copy(activationStatus = "PENDING")
         assertEquals(approved, newestPaymentStatus(approved, stale))
+        val lateUpload = order.copy(status = OrderStatus.PENDING_REVIEW, hasReceiptImage = true)
+        assertEquals(approved.copy(hasReceiptImage = true), newestPaymentStatus(approved, lateUpload))
         assertEquals(approved, newestPaymentStatus(order.copy(status = OrderStatus.EXPIRED), approved))
         val rejected = order.copy(status = OrderStatus.REJECTED)
         assertEquals(rejected, newestPaymentStatus(rejected, order.copy(status = OrderStatus.PENDING_REVIEW)))

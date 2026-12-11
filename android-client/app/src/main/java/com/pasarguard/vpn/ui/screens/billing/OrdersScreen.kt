@@ -16,25 +16,22 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,11 +45,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -71,10 +68,7 @@ import com.pasarguard.vpn.domain.model.PaymentMethodType
 import com.pasarguard.vpn.domain.model.PaymentOrder
 import com.pasarguard.vpn.domain.repository.PaymentRepository
 import com.pasarguard.vpn.domain.repository.SettingsRepository
-import com.pasarguard.vpn.ui.components.DeepSpaceBackground
 import com.pasarguard.vpn.ui.components.EmptyStateView
-import com.pasarguard.vpn.ui.components.GlassCard
-import com.pasarguard.vpn.ui.components.GradientButton
 import com.pasarguard.vpn.ui.theme.LocalCalendarSystem
 import com.pasarguard.vpn.ui.theme.LocalPersianDigits
 import com.pasarguard.vpn.ui.theme.PasarGuardTheme
@@ -92,7 +86,8 @@ import javax.inject.Inject
 
 data class OrdersUiState(
     val orders: List<PaymentOrder> = emptyList(),
-    val language: AppLanguage = AppLanguage.PERSIAN
+    val language: AppLanguage = AppLanguage.PERSIAN,
+    val isLoading: Boolean = false
 )
 
 @HiltViewModel
@@ -112,7 +107,7 @@ class OrdersViewModel @Inject constructor(
         settingsRepository.settings
     ) { orders, settings ->
         OrdersUiState(orders = orders, language = settings.language)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), OrdersUiState())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), OrdersUiState(isLoading = true))
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -125,7 +120,6 @@ fun OrdersScreen(
     viewModel: OrdersViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val colors = PasarGuardTheme.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val persianDigits = LocalPersianDigits.current
@@ -134,8 +128,12 @@ fun OrdersScreen(
     val locale = if (isPersian) Locale("fa") else Locale.US
     val currency = stringResource(R.string.currency_toman)
 
-    var statusFilter by remember { mutableStateOf<OrderStatus?>(null) }
-    var selectedOrder by remember { mutableStateOf<PaymentOrder?>(null) }
+    var statusFilter by rememberSaveable { mutableStateOf<OrderStatus?>(null) }
+    var selectedOrderId by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedOrder = state.orders.firstOrNull { it.id == selectedOrderId }
+    LaunchedEffect(state.isLoading, selectedOrder) {
+        if (!state.isLoading && selectedOrder == null) selectedOrderId = null
+    }
 
     val filtered = remember(state.orders, statusFilter) {
         when (statusFilter) {
@@ -147,97 +145,79 @@ fun OrdersScreen(
         }
     }
 
-    DeepSpaceBackground {
-        Column(
+    BillingPage(
+        title = stringResource(R.string.orders_title),
+        subtitle = stringResource(R.string.billing_orders_subtitle),
+        onBack = onBack
+    ) {
+        // Status filter chips
+        Row(
             modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = Spacing.md)
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
-            Spacer(Modifier.height(Spacing.sm))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+            BillingFilter(
+                selected = statusFilter == null,
+                onClick = { statusFilter = null },
+                label = { Text(stringResource(R.string.servers_filter_all)) }
+            )
+            BillingFilter(
+                selected = statusFilter == OrderStatus.PENDING_REVIEW,
+                onClick = { statusFilter = OrderStatus.PENDING_REVIEW },
+                label = { Text(stringResource(R.string.billing_orders_open)) }
+            )
+            BillingFilter(
+                selected = statusFilter == OrderStatus.APPROVED,
+                onClick = { statusFilter = OrderStatus.APPROVED },
+                label = { Text(stringResource(R.string.order_status_approved)) }
+            )
+            BillingFilter(
+                selected = statusFilter == OrderStatus.REJECTED,
+                onClick = { statusFilter = OrderStatus.REJECTED },
+                label = { Text(stringResource(R.string.order_status_rejected)) }
+            )
+            BillingFilter(
+                selected = statusFilter == OrderStatus.EXPIRED,
+                onClick = { statusFilter = OrderStatus.EXPIRED },
+                label = { Text(stringResource(R.string.order_status_expired)) }
+            )
+        }
+
+        Spacer(Modifier.height(Spacing.sm))
+
+        if (state.isLoading) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else if (filtered.isEmpty()) {
+            EmptyStateView(
+                title = stringResource(if (statusFilter == null) R.string.orders_empty_title else R.string.billing_orders_filter_empty),
+                description = stringResource(if (statusFilter == null) R.string.orders_empty_desc else R.string.billing_orders_filter_hint),
+                actionLabel = stringResource(if (statusFilter == null) R.string.plans_title else R.string.servers_filter_all),
+                onAction = if (statusFilter == null) onOpenPlans else ({ statusFilter = null })
+            )
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = 4.dp, bottom = Spacing.xl),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = stringResource(R.string.action_back),
-                        tint = colors.textPrimary
+                items(filtered, key = { it.id }) { order ->
+                    OrderRowCard(
+                        order = order,
+                        isPersian = isPersian,
+                        persianDigits = persianDigits,
+                        dateLabel = Formatters.formatEpochDate(
+                            order.createdAtMs / 1000L,
+                            locale,
+                            calendarSystem,
+                            persianDigits
+                        ),
+                        currency = currency,
+                        onClick = { selectedOrderId = order.id }
                     )
-                }
-                Text(
-                    text = stringResource(R.string.orders_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = colors.textPrimary
-                )
-            }
-
-            // Status filter chips
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-            ) {
-                FilterChip(
-                    selected = statusFilter == null,
-                    onClick = { statusFilter = null },
-                    label = { Text(stringResource(R.string.servers_filter_all)) }
-                )
-                FilterChip(
-                    selected = statusFilter == OrderStatus.PENDING_REVIEW,
-                    onClick = { statusFilter = OrderStatus.PENDING_REVIEW },
-                    label = { Text(stringResource(R.string.order_status_pending)) }
-                )
-                FilterChip(
-                    selected = statusFilter == OrderStatus.APPROVED,
-                    onClick = { statusFilter = OrderStatus.APPROVED },
-                    label = { Text(stringResource(R.string.order_status_approved)) }
-                )
-                FilterChip(
-                    selected = statusFilter == OrderStatus.REJECTED,
-                    onClick = { statusFilter = OrderStatus.REJECTED },
-                    label = { Text(stringResource(R.string.order_status_rejected)) }
-                )
-                FilterChip(
-                    selected = statusFilter == OrderStatus.EXPIRED,
-                    onClick = { statusFilter = OrderStatus.EXPIRED },
-                    label = { Text(stringResource(R.string.order_status_expired)) }
-                )
-            }
-
-            Spacer(Modifier.height(Spacing.sm))
-
-            if (filtered.isEmpty()) {
-                EmptyStateView(
-                    title = stringResource(R.string.orders_empty_title),
-                    description = stringResource(R.string.orders_empty_desc),
-                    actionLabel = stringResource(R.string.plans_title),
-                    onAction = onOpenPlans
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(top = 4.dp, bottom = Spacing.xl),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.sm)
-                ) {
-                    items(filtered, key = { it.id }) { order ->
-                        OrderRowCard(
-                            order = order,
-                            isPersian = isPersian,
-                            persianDigits = persianDigits,
-                            dateLabel = Formatters.formatEpochDate(
-                                order.createdAtMs / 1000L,
-                                locale,
-                                calendarSystem,
-                                persianDigits
-                            ),
-                            currency = currency,
-                            onClick = { selectedOrder = order }
-                        )
-                    }
                 }
             }
         }
@@ -251,16 +231,13 @@ fun OrdersScreen(
                 val latest = viewModel.refresh(order.id).getOrNull()
                 stale = latest == null
                 if (latest != null) {
-                    selectedOrder = latest
                     updatedAt = System.currentTimeMillis()
                 }
-                val current = latest ?: selectedOrder ?: break
-                if (latest != null && current.status.isTerminal &&
-                    current.activationStatus != "PENDING") break
+                if (latest != null && latest.status.isTerminal && latest.activationStatus != "PENDING") break
                 kotlinx.coroutines.delay(8_000)
             } while (true)
         }
-        ModalBottomSheet(dragHandle = { PasarSheetHandle() },onDismissRequest = { selectedOrder = null }) {
+        ModalBottomSheet(dragHandle = { PasarSheetHandle() },onDismissRequest = { selectedOrderId = null }) {
             if (order.newSubscription && order.activationStatus == "READY") {
                 var transferring by remember(order.id) { mutableStateOf(false) }
                 OutlinedButton(
@@ -274,7 +251,7 @@ fun OrdersScreen(
                             try {
                                 viewModel.transfer(order.id)
                                 Toast.makeText(context, R.string.account_transfer_success, Toast.LENGTH_SHORT).show()
-                                selectedOrder = null
+                                selectedOrderId = null
                                 onOpenAccount()
                             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                                 throw cancelled
@@ -313,7 +290,7 @@ fun OrdersScreen(
                     Toast.makeText(context, R.string.copied_to_clipboard, Toast.LENGTH_SHORT).show()
                 },
                 onResume = {
-                    selectedOrder = null
+                    selectedOrderId = null
                     onResumeOrder(order.id)
                 },
                 onShareInvoice = {
@@ -346,7 +323,7 @@ private fun OrderRowCard(
     onClick: () -> Unit
 ) {
     val colors = PasarGuardTheme.colors
-    GlassCard(
+    BillingCard(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = 22.dp,
         onClick = onClick
@@ -442,7 +419,7 @@ private fun OrderDetailSheetContent(
             OrderStatusChip(status = order.status)
         }
 
-        GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp, contentPadding = PaddingValues(12.dp)) {
+        BillingCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp, contentPadding = PaddingValues(12.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(stringResource(R.string.checkout_final_price), style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
                 Text(
@@ -483,7 +460,7 @@ private fun OrderDetailSheetContent(
         val canAttachReceipt = order.status == OrderStatus.APPROVED && !order.hasReceiptImage &&
             order.paymentMethod == PaymentMethodType.CARD_TO_CARD
         if (!order.status.isTerminal || canAddSubscription || canAttachReceipt) {
-            GradientButton(
+            BillingButton(
                 text = if (canAddSubscription) {
                     stringResource(R.string.purchase_activate)
                 } else if (canAttachReceipt) {
@@ -508,8 +485,10 @@ private fun OrderDetailSheetContent(
 private fun OrderStatusChip(status: OrderStatus) {
     val colors = PasarGuardTheme.colors
     val (labelRes, tint) = when (status) {
-        OrderStatus.AWAITING_RECEIPT, OrderStatus.PENDING_REVIEW ->
-            R.string.order_status_pending to colors.statusWarning
+        OrderStatus.AWAITING_RECEIPT ->
+            R.string.billing_status_receipt_needed to colors.statusWarning
+        OrderStatus.PENDING_REVIEW ->
+            R.string.order_status_pending to colors.heroEnd
         OrderStatus.APPROVED ->
             R.string.order_status_approved to colors.statusConnected
         OrderStatus.REJECTED ->

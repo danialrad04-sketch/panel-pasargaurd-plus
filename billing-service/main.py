@@ -44,7 +44,7 @@ from fastapi import (
     Request as IncomingRequest,
     UploadFile,
 )
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from jdatetime import datetime as JalaliDateTime
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field
@@ -72,11 +72,45 @@ ADMIN_HEADERS = {
 ORDER_STATES = ("AWAITING_RECEIPT", "PENDING_REVIEW", "APPROVED", "REJECTED", "EXPIRED")
 PAGE_SIZE = 12
 MAX_RECEIPT_BYTES = 512 * 1024
+MAX_RECEIPT_BODY = 768 * 1024
 ADMIN_COOKIE = "__Host-billing-admin"
 ADMIN_SESSION_SECONDS = 8 * 60 * 60
 LOGIN_WINDOW_MS = 15 * MINUTE_MS
 LOGIN_MAX_FAILURES = 8
 EXPORT_MAX_ROWS = 10_000
+
+
+class ReceiptBodyLimit:
+    """Bound uploads at the application as well as at the public reverse proxy."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if (scope["type"] != "http" or scope["method"] != "POST"
+                or not re.fullmatch(r"/v1/billing/orders/[^/]+/receipt", scope["path"])):
+            await self.app(scope, receive, send)
+            return
+        size = dict(scope["headers"]).get(b"content-length", b"0")
+        if size.isdigit() and (len(size) > 10 or int(size) > MAX_RECEIPT_BODY):
+            await JSONResponse({"detail": "RECEIPT_TOO_LARGE"}, status_code=413,
+                               headers={"Cache-Control": "no-store"})(scope, receive, send)
+            return
+
+        consumed = 0
+
+        async def bounded_receive():
+            nonlocal consumed
+            message = await receive()
+            consumed += len(message.get("body", b""))
+            if consumed > MAX_RECEIPT_BODY:
+                raise HTTPException(413, "RECEIPT_TOO_LARGE")
+            return message
+
+        await self.app(scope, bounded_receive, send)
+
+
+app.add_middleware(ReceiptBodyLimit)
 
 
 def setting(name):
@@ -167,6 +201,20 @@ def initialize():
         db.execute("""CREATE TABLE IF NOT EXISTS receipts (
             order_id TEXT PRIMARY KEY REFERENCES orders(id), image BLOB NOT NULL, uploaded INTEGER NOT NULL
         )""")
+        new_fingerprints = not db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='receipt_fingerprints'"
+        ).fetchone()
+        db.execute("""CREATE TABLE IF NOT EXISTS receipt_fingerprints (
+            digest TEXT PRIMARY KEY, order_id TEXT NOT NULL REFERENCES orders(id)
+        )""")
+        if new_fingerprints:
+            for receipt in db.execute("SELECT order_id, image FROM receipts ORDER BY uploaded, order_id"):
+                db.execute("INSERT OR IGNORE INTO receipt_fingerprints VALUES (?, ?)",
+                           (receipt_digest(receipt["image"]), receipt["order_id"]))
+            # Recover metadata lost if an older renewal job wrote a stale copy of order details.
+            db.execute("""UPDATE orders SET details=json_set(details, '$.has_receipt_image', json('true'))
+                          WHERE EXISTS(SELECT 1 FROM receipts WHERE order_id=orders.id)
+                            AND COALESCE(json_extract(details, '$.has_receipt_image'), 0)=0""")
 
         db.execute("""CREATE TABLE IF NOT EXISTS admin_sessions (
             digest TEXT PRIMARY KEY, expires INTEGER NOT NULL
@@ -252,8 +300,10 @@ def process_provisioning_job():
             changes = details.get("renewal_changes")
             if changes is None:
                 changes, start = provisioning.renewal_changes(account, details["purchased_plan"], current)
-                details.update(renewal_changes=changes, activation_started_at_ms=start)
                 with transaction() as db:
+                    live = db.execute("SELECT details FROM orders WHERE id=?", (order_id,)).fetchone()
+                    details = json.loads(live["details"])
+                    details.update(renewal_changes=changes, activation_started_at_ms=start)
                     db.execute("UPDATE orders SET details=? WHERE id=?", (json.dumps(details), order_id))
             provisioning.apply_renewal(target, config, account, changes)
         else:
@@ -431,6 +481,10 @@ def secret_digest(value):
     return hmac.new(setting("BILLING_KEY").encode(), value.encode(), "sha256").hexdigest()
 
 
+def receipt_digest(image):
+    return secret_digest("receipt-image:" + hashlib.sha256(image).hexdigest())
+
+
 def customer(x_subscription_token: str = Header(default="")):
     if not re.fullmatch(r"[A-Za-z0-9_~.-]{4,1024}", x_subscription_token):
         raise HTTPException(401)
@@ -540,9 +594,13 @@ def present(row, *, admin=False):
     data.pop("renewal_target", None)
     reconciled = data.pop("reconciled_amount", row["amount"])
     amount = data.pop("wallet_paid_toman", reconciled)
-    if not admin:
+    if admin:
+        data.setdefault("receipt_revision", 0)
+        data.pop("receipt_upload_sha256", None)
+    else:
         data.pop("subscriber", None)
         data.pop("reconciliation_reason", None)
+        data.pop("receipt_revision", None)
     status = row["status"]
     if status == "AWAITING_RECEIPT" and row["expires"] <= now():
         status = "EXPIRED"
@@ -583,6 +641,19 @@ class OrderRequest(BaseModel):
     discount_code: str | None = None
 
 
+def replay_order(db, actor, key, body):
+    previous = db.execute("SELECT * FROM orders WHERE owner=? AND request_key=?", (actor.owner, key)).fetchone()
+    if previous is None:
+        return None
+    details = json.loads(previous["details"])
+    target = details.get("renewal_target")
+    if target is None and not details.get("new_subscription"):
+        target = details.get("subscriber")  # Compatibility with older renewal rows.
+    if (details["plan_id"], details["payment_method"], target) != (body.plan_id, body.payment_method, actor.subscriber):
+        raise HTTPException(409, "ORDER_IDEMPOTENCY_CONFLICT")
+    return present(previous)
+
+
 @app.post("/v1/billing/orders")
 def create_order(body: OrderRequest, idempotency_key: Annotated[UUID, Header()], request: IncomingRequest,
                  actor=Depends(billing_actor)):
@@ -592,6 +663,10 @@ def create_order(body: OrderRequest, idempotency_key: Annotated[UUID, Header()],
     with_wallet = body.payment_method == "WALLET"
     if with_wallet and not actor.account_id:
         raise HTTPException(401)
+    key = str(idempotency_key)
+    with transaction(write=False) as db:
+        if previous := replay_order(db, actor, key, body):
+            return previous
     if actor.is_guest:
         ensure_guest_checkout()
     else:
@@ -602,15 +677,8 @@ def create_order(body: OrderRequest, idempotency_key: Annotated[UUID, Header()],
         if account.get("status") == "disabled":
             raise HTTPException(409, "SUBSCRIPTION_DISABLED")
     with transaction() as db:
-        key = str(idempotency_key)
-        previous = db.execute(
-            "SELECT * FROM orders WHERE owner=? AND request_key=?", (owner, key)
-        ).fetchone()
-        if previous:
-            details = json.loads(previous["details"])
-            if details["plan_id"] != body.plan_id or details["payment_method"] != body.payment_method:
-                raise HTTPException(409)
-            return present(previous)
+        if previous := replay_order(db, actor, key, body):
+            return previous
         current = now()
         recent = db.execute(
             "SELECT count(*) FROM orders WHERE owner=? AND created>?",
@@ -693,11 +761,16 @@ def create_order(body: OrderRequest, idempotency_key: Annotated[UUID, Header()],
 
 
 @app.get("/v1/billing/orders")
-def list_orders(limit: int = 50, actor=Depends(billing_actor)):
-    owner = actor.owner
+def list_orders(limit: int = 50, status: str = "", actor=Depends(billing_actor)):
+    if status and status not in ORDER_STATES:
+        raise HTTPException(422, "INVALID_ORDER_STATUS")
     with transaction(write=False) as db:
-        rows = db.execute("SELECT * FROM orders WHERE owner=? ORDER BY created DESC LIMIT ?",
-                          (owner, min(max(limit, 1), 100)))
+        rows = db.execute(
+            """SELECT * FROM orders WHERE owner=? AND (?='' OR
+                   CASE WHEN status='AWAITING_RECEIPT' AND expires<=? THEN 'EXPIRED' ELSE status END=?)
+               ORDER BY created DESC, id DESC LIMIT ?""",
+            (actor.owner, status, now(), status, min(max(limit, 1), 100)),
+        )
         return {"orders": [present(row) for row in rows]}
 
 
@@ -831,7 +904,7 @@ def receipt_jpeg(upload):
         raise HTTPException(413, "RECEIPT_TOO_LARGE")
     try:
         with Image.open(BytesIO(payload), formats=("JPEG", "PNG", "WEBP")) as source:
-            if source.width * source.height > 16_000_000:
+            if source.width * source.height > 16_000_000 or getattr(source, "is_animated", False):
                 raise ValueError("Image dimensions exceed the limit")
             image = ImageOps.exif_transpose(source).convert("RGB")
             image.thumbnail((1600, 1600))
@@ -841,15 +914,17 @@ def receipt_jpeg(upload):
         raise HTTPException(400, "INVALID_RECEIPT_IMAGE") from None
     if cleaned.tell() > MAX_RECEIPT_BYTES:
         raise HTTPException(413, "RECEIPT_TOO_LARGE")
-    return cleaned.getvalue()
+    return cleaned.getvalue(), hashlib.sha256(payload).hexdigest()
 
 
 def receipt_order(db, order_id, owner):
     row = db.execute("SELECT * FROM orders WHERE id=? AND owner=?", (order_id, owner)).fetchone()
     if not row:
         raise HTTPException(404)
-    if row["status"] == "REJECTED":
+    if row["status"] not in ("AWAITING_RECEIPT", "PENDING_REVIEW", "APPROVED"):
         raise HTTPException(409, "ORDER_CLOSED")
+    if json.loads(row["details"]).get("payment_method") != "CARD_TO_CARD":
+        raise HTTPException(409, "RECEIPT_NOT_APPLICABLE")
     if row["status"] == "AWAITING_RECEIPT" and row["expires"] <= now():
         raise HTTPException(409, "PAYMENT_WINDOW_EXPIRED")
     return row
@@ -864,28 +939,35 @@ def submit_reference(order_id: str, tracking_number: str = Form(default="", max_
     if ((not reference and receipt_image is None) or (reference and not re.fullmatch(r"[0-9]{4,64}", reference))
             or (last4 and not re.fullmatch(r"[0-9]{4}", last4))):
         raise HTTPException(400, "RECEIPT_DETAILS_REQUIRED")
+    # Verify ownership before decoding, and verify again under the write lock.
     with transaction(write=False) as db:
-        row = receipt_order(db, order_id, actor.owner)
-        if row["status"] != "AWAITING_RECEIPT" and receipt_image is None:
-            return present(row)
-        if receipt_image is not None and json.loads(row["details"]).get("has_receipt_image"):
-            return present(row)
-    image = receipt_jpeg(receipt_image) if receipt_image is not None else None
+        receipt_order(db, order_id, actor.owner)
+    image, upload_digest = receipt_jpeg(receipt_image) if receipt_image is not None else (None, None)
     with transaction() as db:
         row = receipt_order(db, order_id, actor.owner)
-        if row["status"] != "AWAITING_RECEIPT" and image is None:
-            return present(row)
         data = json.loads(row["details"])
-        current = now()
-        if image is not None and not data.get("has_receipt_image"):
-            db.execute("INSERT INTO receipts (order_id, image, uploaded) VALUES (?, ?, ?)", (order_id, image, current))
-            data["has_receipt_image"] = True
-        if reference and not data.get("tracking_number"):
-            data["tracking_number"] = reference
-        if last4 and not data.get("payer_card_last4"):
-            data["payer_card_last4"] = last4
-        data.setdefault("submitted_at_ms", current)
+        fields = {"tracking_number": reference, "payer_card_last4": last4}
+        if any(value and data.get(field) not in (None, "", value) for field, value in fields.items()):
+            raise HTTPException(409, "RECEIPT_CONFLICT")
+        if image is not None:
+            current_image = db.execute("SELECT image FROM receipts WHERE order_id=?", (order_id,)).fetchone()
+            if current_image and not hmac.compare_digest(current_image["image"], image):
+                raise HTTPException(409, "RECEIPT_CONFLICT")
+            if not current_image:
+                try:
+                    db.execute("INSERT INTO receipt_fingerprints VALUES (?, ?)", (receipt_digest(image), order_id))
+                except sqlite3.IntegrityError:
+                    raise HTTPException(409, "RECEIPT_ALREADY_USED") from None
+                db.execute("INSERT INTO receipts (order_id, image, uploaded) VALUES (?, ?, ?)", (order_id, image, now()))
+                fields["has_receipt_image"] = True
+                fields["receipt_upload_sha256"] = upload_digest
+        changes = {field: value for field, value in fields.items() if value and data.get(field) != value}
         status = "PENDING_REVIEW" if row["status"] == "AWAITING_RECEIPT" else row["status"]
+        if not changes and row["status"] == status:
+            return present(row)  # Lost response and exact retry leave the revision unchanged.
+        data.update(changes)
+        data.setdefault("submitted_at_ms", now())
+        data["receipt_revision"] = data.get("receipt_revision", 0) + 1
         db.execute("UPDATE orders SET details=?, status=? WHERE id=?", (json.dumps(data), status, order_id))
         return present(db.execute("SELECT * FROM orders WHERE id=?", (order_id,)).fetchone())
 
@@ -1372,11 +1454,14 @@ def expedite_order(order_id: str, request: IncomingRequest, reason: Annotated[st
 
 
 @admin.get("/api/orders/{order_id}/receipt")
-def admin_receipt(order_id: str):
+def admin_receipt(order_id: str, revision: int | None = Query(default=None, ge=0)):
     with transaction(write=False) as db:
-        row = db.execute("SELECT image FROM receipts WHERE order_id=?", (order_id,)).fetchone()
+        row = db.execute("""SELECT r.image, o.details FROM receipts r
+                            JOIN orders o ON o.id=r.order_id WHERE r.order_id=?""", (order_id,)).fetchone()
         if not row:
             raise HTTPException(404)
+        if revision is not None and revision != json.loads(row["details"]).get("receipt_revision", 0):
+            raise HTTPException(409, "RECEIPT_CHANGED")
         return Response(row["image"], media_type="image/jpeg", headers={
             "Content-Disposition": 'inline; filename="payment-receipt.jpg"',
             "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin",
@@ -1536,7 +1621,7 @@ def finish_apk_upload(upload_id: str, request: IncomingRequest, size: int = Quer
         sha256 = hashlib.file_digest(payload, "sha256").hexdigest()
         path.replace(path.with_name(sha256 + ".apk"))
     return {"download_url": setting("BILLING_PUBLIC_URL") + "/downloads/" + sha256 + ".apk",
-            "sha256": sha256, **metadata}
+            "sha256": sha256, "size_bytes": size, **metadata}
 
 
 @app.get("/downloads/{filename}")
@@ -1554,6 +1639,7 @@ class AppReleaseAsset(BaseModel):
     abi: Literal["arm64-v8a", "armeabi-v7a", "x86_64", "universal"]
     download_url: str = Field(max_length=1000)
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    size_bytes: int | None = Field(default=None, ge=1, le=APK_LIMIT)
 
 
 class AppReleaseUpdate(BaseModel):
@@ -1585,6 +1671,17 @@ def stored_apk_metadata(url, sha256):
     if file_name != sha256 + ".apk" or not re.fullmatch(r"[a-f0-9]{64}[.]apk", file_name):
         raise ValueError("APK URL and checksum differ")
     return apk_metadata.inspect_apk(apk_directory() / file_name)
+
+
+def release_asset_size(asset):
+    parts = urlsplit(asset["download_url"])
+    own = urlsplit(setting("BILLING_PUBLIC_URL"))
+    if parts.netloc != own.netloc or not parts.path.startswith("/downloads/"):
+        return asset.get("size_bytes")
+    sha256 = asset["sha256"]
+    if not re.fullmatch(r"[a-f0-9]{64}", sha256) or parts.path != f"/downloads/{sha256}.apk":
+        raise ValueError("APK URL and checksum differ")
+    return (apk_directory() / (sha256 + ".apk")).stat().st_size
 
 
 def repair_uploaded_release_version(db):
@@ -1630,6 +1727,8 @@ def admin_update_release(platform: Literal["android", "ios"], body: AppReleaseUp
                 raise HTTPException(422, "ANDROID_APK_REQUIRED")
             try:
                 metadata = stored_apk_metadata(asset.download_url, asset.sha256)
+                if metadata:
+                    asset.size_bytes = release_asset_size(asset.model_dump())
             except (OSError, ValueError):
                 raise HTTPException(422, "INVALID_APK") from None
             if metadata and (metadata["package_name"] != body.package_name
@@ -1698,23 +1797,28 @@ def current_app_release(platform):
 
 
 @app.get("/v1/app/config")
-def published_app_release(platform: Literal["android", "ios"], version_code: int = Query(ge=0),
+def published_app_release(response: Response, platform: Literal["android", "ios"], version_code: int = Query(ge=0),
                           package_name: str = Query(max_length=160), abi: str = Query(default="", max_length=30)):
+    response.headers["Cache-Control"] = "no-store"
     release = current_app_release(platform)
     if (not release or not release["visible"] or release["package_name"] != package_name
             or release["latest_version_code"] <= version_code):
-        return Response(status_code=204)
+        return Response(status_code=204, headers={"Cache-Control": "no-store"})
     if platform == "android":
         assets = {item["abi"]: item for item in release["assets"]}
         asset = assets.get(abi) or assets.get("universal")
         if not asset:
-            return Response(status_code=204)
+            return Response(status_code=204, headers={"Cache-Control": "no-store"})
         url, checksum = asset["download_url"], asset["sha256"]
+        try:
+            size = release_asset_size(asset)
+        except (OSError, ValueError):
+            raise HTTPException(503, "ANDROID_APK_UNAVAILABLE") from None
     else:
-        url, checksum = release["store_url"], None
+        url, checksum, size = release["store_url"], None, None
     return {
         "latest_version": release["latest_version"], "latest_version_code": release["latest_version_code"],
-        "download_url": url, "sha256": checksum, "changelog": release["changelog"],
+        "download_url": url, "sha256": checksum, "size_bytes": size, "changelog": release["changelog"],
     }
 
 
@@ -1877,12 +1981,15 @@ def update_admin_card(body: CardUpdate, request: IncomingRequest):
 
 @admin.post("/orders/{order_id}")
 def review(order_id: str, request: IncomingRequest, decision: str = Form(),
-           reason: Annotated[str, Form(max_length=300)] = ""):
+           reason: Annotated[str, Form(max_length=300)] = "",
+           receipt_revision: Annotated[int | None, Form(ge=0)] = None):
     verify_admin_origin(request)
     if decision not in ("APPROVED", "REJECTED", "CANCEL"):
         raise HTTPException(422)
     with transaction() as db:
-        row = db.execute("SELECT status, expires FROM orders WHERE id=?", (order_id,)).fetchone()
+        row = db.execute("SELECT status, expires, details FROM orders WHERE id=?", (order_id,)).fetchone()
+        if row and receipt_revision is not None and receipt_revision != json.loads(row["details"]).get("receipt_revision", 0):
+            raise HTTPException(409, "RECEIPT_CHANGED")
         required = "AWAITING_RECEIPT" if decision == "CANCEL" else "PENDING_REVIEW"
         if not row or row["status"] != required or (decision == "CANCEL" and row["expires"] <= now()):
             raise HTTPException(409)

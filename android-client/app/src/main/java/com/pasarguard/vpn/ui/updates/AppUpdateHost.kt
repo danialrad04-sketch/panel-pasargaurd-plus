@@ -2,29 +2,39 @@ package com.pasarguard.vpn.ui.updates
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import com.pasarguard.vpn.ui.components.PasarDialog
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.work.WorkInfo
 import com.pasarguard.vpn.R
+import com.pasarguard.vpn.data.diagnostics.UPDATE_BYTES
+import com.pasarguard.vpn.data.diagnostics.UPDATE_ERROR
+import com.pasarguard.vpn.data.diagnostics.UPDATE_TAG
+import com.pasarguard.vpn.data.diagnostics.UPDATE_TOTAL
 import com.pasarguard.vpn.data.diagnostics.UpdateChecker
 import com.pasarguard.vpn.domain.model.AppUpdateInfo
+import com.pasarguard.vpn.ui.components.PasarDialog
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.io.File
 
 val LocalCheckForUpdates = staticCompositionLocalOf<(() -> Unit)?> { null }
 
@@ -34,45 +44,65 @@ val LocalAutoDownloadSetting = staticCompositionLocalOf<AutoDownloadSetting?> { 
 @Composable
 fun AppUpdateHost(checker: UpdateChecker, content: @Composable () -> Unit) {
     val scope = rememberCoroutineScope()
+    val downloadState = remember(checker) { checker.downloadState }
+    val observedWork by downloadState.collectAsStateWithLifecycle(initialValue = null)
     var showDialog by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
-    var downloading by remember { mutableStateOf(false) }
-    var update by remember { mutableStateOf<AppUpdateInfo?>(null) }
-    var downloaded by remember { mutableStateOf<File?>(null) }
+    var requesting by remember { mutableStateOf(false) }
+    var installing by remember { mutableStateOf(false) }
+    var update by remember { mutableStateOf(checker.savedUpdate()) }
     var message by remember { mutableStateOf<Int?>(null) }
     var autoDownload by remember { mutableStateOf(checker.autoDownloadEnabled()) }
 
+    val work = observedWork?.takeIf { UPDATE_TAG + update?.sha256 in it.tags }
+    val downloading = requesting || work?.state?.isFinished == false
+    val received = work?.progress?.getLong(UPDATE_BYTES, 0) ?: 0
+    val total = work?.progress?.getLong(UPDATE_TOTAL, -1)?.takeIf { it > 0 } ?: update?.sizeBytes ?: -1
+    val ready = update?.let(checker::hasDownloaded) == true && !downloading
+    LaunchedEffect(work?.id, work?.state) {
+        if (work != null) requesting = false
+        if (work?.state == WorkInfo.State.SUCCEEDED && update?.let(checker::hasDownloaded) == true &&
+            update?.let(checker::canPrompt) == true) {
+            message = null
+            showDialog = true
+        }
+    }
+
+    fun begin(info: AppUpdateInfo) {
+        requesting = true
+        message = null
+        try {
+            checker.enqueue(info)
+        } catch (_: Exception) {
+            requesting = false
+            message = R.string.update_download_failed
+        }
+    }
+
     fun check(manual: Boolean) {
-        if (checking) {
-            if (manual) showDialog = true
+        if (manual) showDialog = true
+        if (checking || downloading || installing) {
             return
         }
-        if (!manual && (!checker.shouldCheckAutomatically() || showDialog)) return
-        if (manual) showDialog = true
+        if (!manual && !checker.shouldCheckAutomatically()) {
+            if (update?.let(checker::canPrompt) == true) showDialog = true
+            return
+        }
         checking = true
-        update = null
-        downloaded = null
         message = null
         scope.launch {
             try {
                 val available = checker.checkForUpdate()
-                if (available != null && (showDialog || checker.canPrompt(available))) {
-                    update = available
+                if (available == null) {
+                    update = null
+                    checker.clearSavedUpdate()
+                    if (showDialog) message = R.string.settings_update_latest
+                    return@launch
+                }
+                update = available
+                if (manual || checker.canPrompt(available)) {
                     showDialog = true
-                    if (!manual && autoDownload) {
-                        downloading = true
-                        try {
-                            downloaded = checker.download(available)
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (_: Exception) {
-                            message = R.string.update_download_failed
-                        } finally {
-                            downloading = false
-                        }
-                    }
-                } else if (showDialog) {
-                    message = R.string.settings_update_latest
+                    if (!manual && autoDownload && !checker.hasDownloaded(available)) begin(available)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -85,17 +115,17 @@ fun AppUpdateHost(checker: UpdateChecker, content: @Composable () -> Unit) {
     }
 
     fun close() {
-        if (downloading) return
-        update?.let(checker::dismiss)
+        if (!downloading) update?.let(checker::dismiss)
         showDialog = false
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         scope.launch {
-            kotlinx.coroutines.delay(1_500)
-            check(manual = false)
+            delay(1500)
+            if (checker.isConfigured) check(manual = false)
         }
     }
+
     CompositionLocalProvider(
         LocalCheckForUpdates provides if (checker.isConfigured) ({ check(manual = true) }) else null,
         LocalAutoDownloadSetting provides if (checker.isConfigured) AutoDownloadSetting(autoDownload) {
@@ -107,54 +137,86 @@ fun AppUpdateHost(checker: UpdateChecker, content: @Composable () -> Unit) {
     }
 
     if (showDialog) {
+        val backgroundMessage = when (work?.state) {
+            WorkInfo.State.FAILED -> if (work?.outputData?.getString(UPDATE_ERROR) == "invalid")
+                R.string.update_invalid_apk else R.string.update_download_failed
+            WorkInfo.State.CANCELLED -> R.string.update_download_paused
+            else -> null
+        }
         PasarDialog(
             onDismissRequest = ::close,
-            title = { Text(stringResource(R.string.settings_check_updates)) },
+            title = { Text(stringResource(if (update == null) R.string.settings_check_updates else R.string.update_card_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     update?.let {
-                        Text(stringResource(R.string.settings_update_available, it.latestVersion))
-                        if (it.changelog.isNotBlank()) Text(it.changelog)
+                        Text(
+                            stringResource(R.string.settings_update_available, it.latestVersion),
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        if (it.changelog.isNotBlank()) Text(it.changelog.take(500), style = MaterialTheme.typography.bodyMedium)
                     }
-                    if (checking || downloading) {
-                        CircularProgressIndicator()
-                        Text(stringResource(if (checking) R.string.update_checking else R.string.update_downloading))
+                    if (checking || downloading || installing) {
+                        val fraction = if (total > 0L) (received.toDouble() / total).toFloat().coerceIn(0f, 1f) else null
+                        if (downloading && fraction != null)
+                            LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+                        else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        val label = when {
+                            checking -> stringResource(R.string.update_checking)
+                            installing || (fraction == 1f && downloading) -> stringResource(R.string.update_verifying)
+                            work?.state == WorkInfo.State.ENQUEUED -> stringResource(R.string.update_download_queued)
+                            fraction != null -> stringResource(R.string.update_download_progress, (100 * fraction).toInt())
+                            else -> stringResource(R.string.update_downloading)
+                        }
+                        Text(label, style = MaterialTheme.typography.bodySmall)
+                    } else if (ready && message == null) {
+                        Text(stringResource(R.string.update_verified), style = MaterialTheme.typography.bodyMedium)
                     }
-                    message?.let { Text(stringResource(it)) }
+                    (message ?: backgroundMessage)?.let { Text(stringResource(it), style = MaterialTheme.typography.bodyMedium) }
                 }
             },
             confirmButton = {
-                update?.let { info ->
-                    Button(
-                        enabled = !downloading,
-                        onClick = {
-                            downloading = true
-                            message = null
-                            scope.launch {
-                                try {
-                                    val apk = downloaded?.takeIf { it.isFile } ?: checker.download(info)
-                                    downloaded = apk
-                                    if (checker.install(apk)) {
-                                        showDialog = false
-                                    } else {
-                                        message = R.string.update_allow_install
+                val info = update
+                if (info != null) {
+                    if (downloading) {
+                        TextButton(onClick = checker::cancelDownload) {
+                            Text(stringResource(R.string.update_pause_download))
+                        }
+                    } else {
+                        Button(enabled = !checking && !installing, onClick = {
+                            if (!ready) {
+                                begin(info)
+                            } else {
+                                installing = true
+                                message = null
+                                scope.launch {
+                                    try {
+                                        if (checker.install(info)) close()
+                                        else message = R.string.update_allow_install
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (_: Exception) {
+                                        message = R.string.update_invalid_apk
+                                    } finally {
+                                        installing = false
                                     }
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (_: Exception) {
-                                    message = R.string.update_download_failed
-                                } finally {
-                                    downloading = false
                                 }
                             }
+                        }) {
+                            val label = when {
+                                ready -> R.string.update_install
+                                work?.state == WorkInfo.State.CANCELLED -> R.string.update_resume_download
+                                work?.state == WorkInfo.State.FAILED -> R.string.update_retry_download
+                                else -> R.string.settings_update_download
+                            }
+                            Text(stringResource(label))
                         }
-                    ) {
-                        Text(stringResource(if (downloaded == null) R.string.settings_update_download else R.string.update_install))
                     }
                 }
             },
             dismissButton = {
-                TextButton(onClick = ::close, enabled = !downloading) { Text(stringResource(R.string.action_close)) }
+                TextButton(onClick = ::close) {
+                    Text(stringResource(if (downloading) R.string.update_continue_background else R.string.action_close))
+                }
             }
         )
     }

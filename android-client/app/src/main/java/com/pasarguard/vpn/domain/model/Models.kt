@@ -395,7 +395,8 @@ data class AppUpdateInfo(
     @SerialName("latest_version_code") val latestVersionCode: Int,
     @SerialName("download_url") val downloadUrl: String,
     val changelog: String = "",
-    val sha256: String? = null
+    val sha256: String? = null,
+    @SerialName("size_bytes") val sizeBytes: Long? = null
 )
 
 enum class ConnectionStatus {

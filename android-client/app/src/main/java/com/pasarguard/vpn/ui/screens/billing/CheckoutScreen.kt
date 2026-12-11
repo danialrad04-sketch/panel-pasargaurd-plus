@@ -1,5 +1,7 @@
 package com.pasarguard.vpn.ui.screens.billing
 
+import com.pasarguard.vpn.domain.model.PaymentMethodType
+
 import android.content.ClipData
 import com.pasarguard.vpn.ui.screens.support.ServiceIncidentBanner
 import android.content.ClipboardManager
@@ -21,19 +23,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -45,7 +42,6 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -60,12 +56,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -85,15 +83,14 @@ import com.pasarguard.vpn.R
 import com.pasarguard.vpn.domain.model.AppLanguage
 import com.pasarguard.vpn.domain.model.OrderStatus
 import com.pasarguard.vpn.domain.model.PaymentOrder
-import com.pasarguard.vpn.ui.components.DeepSpaceBackground
-import com.pasarguard.vpn.ui.components.GlassCard
-import com.pasarguard.vpn.ui.components.GradientButton
 import com.pasarguard.vpn.ui.theme.LocalPersianDigits
 import com.pasarguard.vpn.ui.theme.PasarGuardTheme
 import com.pasarguard.vpn.ui.theme.Spacing
 import com.pasarguard.vpn.util.Formatters
 import com.pasarguard.vpn.util.ReceiptImageUtils
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 
 @Composable
@@ -149,122 +146,105 @@ fun CheckoutScreen(
         Toast.makeText(context, R.string.copied_to_clipboard, Toast.LENGTH_SHORT).show()
     }
 
-    DeepSpaceBackground {
-        Column(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .widthIn(max = 640.dp)
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = Spacing.md)
-        ) {
+    BillingPage(
+        title = stringResource(when (state.step) {
+            CheckoutStep.SUMMARY -> R.string.checkout_summary_title
+            CheckoutStep.CARD_TO_CARD -> R.string.checkout_card_title
+            CheckoutStep.WAITING -> R.string.checkout_waiting_title
+            CheckoutStep.SUCCESS -> R.string.checkout_success_title
+        }),
+        onBack = onBack,
+        actions = {
+            TextButton(onClick = { onSupport(state.order?.id ?: orderId) }) {
+                Text(stringResource(R.string.support_center))
+            }
+        }
+    ) {
+        ServiceIncidentBanner("payment")
+        if (!state.isLoading && (state.plan != null || state.order != null)) {
+            CheckoutStageProgress(state.step, persianDigits)
+        }
+
+        if (state.order != null && state.statusStale) {
+            BillingError(stringResource(R.string.billing_status_could_not_refresh), viewModel::checkOrderStatusNow)
             Spacer(Modifier.height(Spacing.sm))
-            ServiceIncidentBanner("payment")
+        }
+        state.errorMessage?.takeIf { state.order != null && state.step in listOf(CheckoutStep.WAITING, CheckoutStep.SUCCESS) }?.let {
+            BillingError(it)
+            Spacer(Modifier.height(Spacing.sm))
+        }
 
-            // Top bar
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = stringResource(R.string.action_back),
-                        tint = colors.textPrimary
-                    )
-                }
-                Text(
-                    text = when (state.step) {
-                        CheckoutStep.SUMMARY -> stringResource(R.string.checkout_summary_title)
-                        CheckoutStep.CARD_TO_CARD -> stringResource(R.string.checkout_card_title)
-                        CheckoutStep.WAITING -> stringResource(R.string.checkout_waiting_title)
-                        CheckoutStep.SUCCESS -> stringResource(R.string.checkout_success_title)
-                    },
-                    style = MaterialTheme.typography.titleLarge,
-                    color = colors.textPrimary,
-                    modifier = Modifier.weight(1f)
+        if (state.isLoading) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = colors.heroEnd)
+            }
+        } else {
+            if (state.step == CheckoutStep.SUMMARY && state.plan == null && state.errorMessage != null) {
+                BillingError(
+                    message = state.errorMessage ?: stringResource(R.string.checkout_unavailable),
+                    onRetry = { viewModel.retryLoad(planId, orderId) }
                 )
-                TextButton(onClick = { onSupport(state.order?.id ?: orderId) }) {
-                    Text(stringResource(R.string.support_center))
-                }
-            }
+            } else when (state.step) {
+                CheckoutStep.SUMMARY -> SummaryAndMethodStep(
+                    state = state,
+                    isPersian = isPersian,
+                    persianDigits = persianDigits,
+                    currency = currency,
+                    onContinue = viewModel::proceedToCardToCard,
+                    onWallet = viewModel::payWithWallet
+                )
 
-            if (!state.isLoading && (state.plan != null || state.order != null)) {
-                CheckoutStageProgress(state.step, persianDigits)
-            }
-
-            if (state.isLoading) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = colors.heroEnd)
-                }
-            } else {
-                if (state.step == CheckoutStep.SUMMARY && state.plan == null && state.errorMessage != null) {
-                    GlassCard(Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.checkout_unavailable), color = colors.statusDanger)
-                        TextButton(onClick = { viewModel.retryLoad(planId, orderId) }) {
-                            Text(stringResource(R.string.action_retry))
-                        }
-                    }
-                } else when (state.step) {
-                    CheckoutStep.SUMMARY -> SummaryAndMethodStep(
-                        state = state,
-                        isPersian = isPersian,
-                        persianDigits = persianDigits,
-                        currency = currency,
-                        onContinue = viewModel::proceedToCardToCard,
-                        onWallet = viewModel::payWithWallet
-                    )
-
-                    CheckoutStep.CARD_TO_CARD -> {
-                        val order = state.order
-                        if (order != null) {
-                            CardToCardStep(
-                                state = state,
-                                order = order,
-                                isPersian = isPersian,
-                                persianDigits = persianDigits,
-                                currency = currency,
-                                onCopyCard = { copyText("Card", order.destinationCardNumber) },
-                                onCopyAmount = { copyText("Amount", order.finalPriceToman.toString()) },
-                                onCardLast4Change = viewModel::updatePayerCardLast4,
-                                onTrackingChange = viewModel::updateTrackingNumber,
-                                receiptContent = receiptContent,
-                                onSubmit = viewModel::submitReceipt,
-                                onExpired = viewModel::checkOrderStatusNow
-                            )
-                        }
-                    }
-
-                    CheckoutStep.WAITING -> {
-                        val order = state.order
-                        if (order != null) {
-                            WaitingConfirmationStep(
-                                order = order,
-                                isPersian = isPersian,
-                                onCheckNow = viewModel::checkOrderStatusNow,
-                                onStartNewOrder = onBack,
-                                supportUrl = BrandConfig.supportTelegramUrl.ifBlank { BrandConfig.supportWhatsappUrl },
-                                onCopyOrder = { copyText("Order ID", order.id) },
-                                onTrackInOrders = onOpenOrders,
-                                receiptContent = receiptContent
-                            )
-                        }
-                    }
-
-                    CheckoutStep.SUCCESS -> {
-                        SuccessCelebrationStep(
-                            order = state.order,
-                            isRefreshingSub = state.isRefreshingSubscription,
+                CheckoutStep.CARD_TO_CARD -> {
+                    val order = state.order
+                    if (order != null) {
+                        CardToCardStep(
+                            state = state,
+                            order = order,
                             isPersian = isPersian,
-                            purchaseImportFailed = state.purchaseImportFailed,
-                            needsActivation = state.order?.newSubscription == true && !state.purchaseConnected,
+                            persianDigits = persianDigits,
+                            currency = currency,
+                            onCopyCard = { copyText("Card", order.destinationCardNumber) },
+                            onCopyAmount = { copyText("Amount", order.finalPriceToman.toString()) },
+                            onCardLast4Change = viewModel::updatePayerCardLast4,
+                            onTrackingChange = viewModel::updateTrackingNumber,
                             receiptContent = receiptContent,
-                            onActivatePurchase = viewModel::activatePurchase,
-                            onDoneHome = if (state.order?.newSubscription == false) onViewSubscription else onDoneHome,
-                            onViewOrders = onOpenOrders
+                            onSubmit = viewModel::submitReceipt,
+                            onExpired = viewModel::checkOrderStatusNow
                         )
                     }
+                }
+
+                CheckoutStep.WAITING -> {
+                    val order = state.order
+                    if (order != null) {
+                        WaitingConfirmationStep(
+                            order = order,
+                            isPersian = isPersian,
+                            onCheckNow = viewModel::checkOrderStatusNow,
+                            isCheckingStatus = state.isCheckingStatus,
+                            onStartNewOrder = onBack,
+                            supportUrl = BrandConfig.supportTelegramUrl.ifBlank { BrandConfig.supportWhatsappUrl },
+                            onCopyOrder = { copyText("Order ID", order.id) },
+                            onTrackInOrders = onOpenOrders,
+                            receiptContent = receiptContent
+                        )
+                    }
+                }
+
+                CheckoutStep.SUCCESS -> {
+                    SuccessCelebrationStep(
+                        order = state.order,
+                        isRefreshingSub = state.isRefreshingSubscription,
+                        isPersian = isPersian,
+                        purchaseImportFailed = state.purchaseImportFailed,
+                        needsActivation = state.order?.newSubscription == true && !state.purchaseConnected,
+                        receiptContent = receiptContent,
+                        onActivatePurchase = viewModel::activatePurchase,
+                        isCheckingStatus = state.isCheckingStatus,
+                        onCheckNow = viewModel::checkOrderStatusNow,
+                        onDoneHome = if (state.order?.newSubscription == false) onViewSubscription else onDoneHome,
+                        onViewOrders = onOpenOrders
+                    )
                 }
             }
         }
@@ -311,7 +291,7 @@ private fun SummaryAndMethodStep(
         verticalArrangement = Arrangement.spacedBy(Spacing.md)
     ) {
         // Order summary card
-        GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+        BillingCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
             Text(
                 text = if (isPersian) plan.titleFa else plan.titleEn,
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
@@ -336,13 +316,8 @@ private fun SummaryAndMethodStep(
             )
         }
 
-        // Payment Method Selector
-        GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 22.dp) {
-            Text(
-                text = stringResource(R.string.checkout_method_title),
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = colors.textPrimary
-            )
+        BillingCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
+            BillingSectionTitle(stringResource(R.string.checkout_method_title))
             Spacer(Modifier.height(Spacing.sm))
             PaymentMethodRow(
                 icon = Icons.Rounded.CreditCard,
@@ -355,14 +330,10 @@ private fun SummaryAndMethodStep(
         }
 
         if (state.errorMessage != null) {
-            Text(
-                text = state.errorMessage,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.statusDanger
-            )
+            BillingError(state.errorMessage)
         }
 
-        GradientButton(
+        BillingButton(
             text = stringResource(R.string.checkout_continue_card),
             onClick = onContinue,
             isLoading = state.isCreatingOrder,
@@ -431,7 +402,7 @@ private fun CardToCardStep(
         verticalArrangement = Arrangement.spacedBy(Spacing.md)
     ) {
         // Countdown timer pill
-        GlassCard(
+        BillingCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .border(1.2.dp, timerColor.copy(alpha = 0.6f), RoundedCornerShape(18.dp)),
@@ -466,7 +437,7 @@ private fun CardToCardStep(
         }
 
         // Destination Card & Exact Amount Card
-        GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+        BillingCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
             Text(
                 text = if (isPersian) order.destinationBankFa else order.destinationBankEn,
                 style = MaterialTheme.typography.labelMedium,
@@ -502,7 +473,7 @@ private fun CardToCardStep(
                 IconButton(onClick = onCopyCard) {
                     Icon(
                         imageVector = Icons.Rounded.ContentCopy,
-                        contentDescription = stringResource(R.string.action_copy),
+                        contentDescription = stringResource(R.string.billing_copy_destination_card),
                         tint = colors.heroEnd
                     )
                 }
@@ -535,7 +506,7 @@ private fun CardToCardStep(
                 IconButton(onClick = onCopyAmount) {
                     Icon(
                         imageVector = Icons.Rounded.ContentCopy,
-                        contentDescription = stringResource(R.string.action_copy),
+                        contentDescription = stringResource(R.string.billing_copy_exact_amount),
                         tint = colors.statusConnected
                     )
                 }
@@ -550,7 +521,7 @@ private fun CardToCardStep(
         }
 
         // Step-by-step instructions
-        GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 22.dp) {
+        BillingCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 22.dp) {
             Text(
                 text = stringResource(R.string.checkout_steps_title),
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
@@ -575,7 +546,7 @@ private fun CardToCardStep(
         }
 
         // Payer Receipt Form
-        GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+        BillingCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
             Text(
                 text = stringResource(R.string.checkout_payer_form_title),
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
@@ -605,23 +576,17 @@ private fun CardToCardStep(
             receiptContent()
 
             Text(
-                text = if (state.language == AppLanguage.PERSIAN)
-                    "پس از واریز، عکس فیش یا شمارهٔ پیگیری را برای بررسی ارسال کنید."
-                else "After transferring, submit a receipt photo or the tracking number for review.",
+                text = stringResource(R.string.billing_receipt_help),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.textSecondary
             )
         }
 
         if (state.errorMessage != null) {
-            Text(
-                text = state.errorMessage,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.statusDanger
-            )
+            BillingError(state.errorMessage)
         }
 
-        GradientButton(
+        BillingButton(
             text = stringResource(R.string.checkout_submit_receipt_cta),
             onClick = onSubmit,
             isLoading = state.isSubmittingReceipt,
@@ -642,16 +607,20 @@ private fun ReceiptAttachment(
 ) {
     val order = state.order ?: return
     val colors = PasarGuardTheme.colors
+    if (order.paymentMethod != PaymentMethodType.CARD_TO_CARD) return
     if (order.hasReceiptImage) {
         Text(stringResource(R.string.checkout_receipt_image_saved), color = colors.statusConnected)
         return
     }
     val path = state.selectedReceiptPath
-    val preview = remember(path) { path?.let { ReceiptImageUtils.decodePreviewBitmap(it)?.asImageBitmap() } }
+    val preview by produceState<ImageBitmap?>(null, path) {
+        value = null
+        value = withContext(Dispatchers.IO) { path?.let { ReceiptImageUtils.decodePreviewBitmap(it)?.asImageBitmap() } }
+    }
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        if (preview != null) {
+        preview?.let { bitmap ->
             Image(
-                bitmap = preview,
+                bitmap = bitmap,
                 contentDescription = stringResource(R.string.checkout_upload_receipt),
                 modifier = Modifier.fillMaxWidth().heightIn(max = 156.dp)
             )
@@ -675,7 +644,7 @@ private fun ReceiptAttachment(
             Text(stringResource(R.string.checkout_receipt_image_problem), color = colors.statusDanger)
         }
         if (onSubmit != null && path != null) {
-            GradientButton(
+            BillingButton(
                 text = stringResource(R.string.checkout_submit_receipt_cta),
                 onClick = onSubmit,
                 isLoading = state.isSubmittingReceipt,
@@ -691,6 +660,7 @@ private fun WaitingConfirmationStep(
     order: PaymentOrder,
     isPersian: Boolean,
     onCheckNow: () -> Unit,
+    isCheckingStatus: Boolean,
     onStartNewOrder: () -> Unit,
     supportUrl: String,
     onCopyOrder: () -> Unit,
@@ -709,20 +679,7 @@ private fun WaitingConfirmationStep(
     ) {
         when (order.status) {
             OrderStatus.PENDING_REVIEW -> {
-                Box(
-                    modifier = Modifier
-                        .size(64.dp)
-                        .clip(MaterialTheme.shapes.large)
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.HourglassTop,
-                        contentDescription = null,
-                        tint = colors.statusWarning,
-                        modifier = Modifier.size(32.dp)
-                    )
-                }
+                BillingStatusMark(Icons.Rounded.HourglassTop, colors.statusWarning)
                 Spacer(Modifier.height(Spacing.lg))
                 Text(
                     text = stringResource(R.string.checkout_pending_heading),
@@ -738,9 +695,10 @@ private fun WaitingConfirmationStep(
                     textAlign = TextAlign.Center
                 )
                 Spacer(Modifier.height(Spacing.lg))
-                GradientButton(
-                    text = stringResource(R.string.renew_check_again),
+                BillingButton(
+                    text = stringResource(if (isCheckingStatus) R.string.billing_status_checking else R.string.renew_check_again),
                     onClick = onCheckNow,
+                    isLoading = isCheckingStatus,
                     leadingIcon = Icons.Rounded.Refresh,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -777,7 +735,7 @@ private fun WaitingConfirmationStep(
                     textAlign = TextAlign.Center
                 )
                 Spacer(Modifier.height(Spacing.lg))
-                GradientButton(
+                BillingButton(
                     text = stringResource(R.string.checkout_start_new_order),
                     onClick = onStartNewOrder,
                     modifier = Modifier.fillMaxWidth()
@@ -800,13 +758,13 @@ private fun WaitingConfirmationStep(
                 )
                 Spacer(Modifier.height(Spacing.sm))
                 Text(
-                    text = stringResource(R.string.checkout_expired_desc),
+                    text = stringResource(R.string.billing_window_ended),
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textSecondary,
                     textAlign = TextAlign.Center
                 )
                 Spacer(Modifier.height(Spacing.lg))
-                GradientButton(
+                BillingButton(
                     text = stringResource(R.string.checkout_start_new_order),
                     onClick = onStartNewOrder,
                     modifier = Modifier.fillMaxWidth()
@@ -840,11 +798,14 @@ private fun SuccessCelebrationStep(
     needsActivation: Boolean,
     receiptContent: @Composable () -> Unit,
     onActivatePurchase: () -> Unit,
+    isCheckingStatus: Boolean,
+    onCheckNow: () -> Unit,
     onDoneHome: () -> Unit,
     onViewOrders: () -> Unit
 ) {
     val colors = PasarGuardTheme.colors
     val awaitingApplication = order?.activationStatus == "PENDING"
+    val subscriptionReady = order?.activationStatus == "READY"
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -853,26 +814,15 @@ private fun SuccessCelebrationStep(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(104.dp)
-                .clip(CircleShape)
-                .background(colors.statusConnected.copy(alpha = 0.16f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.CheckCircle,
-                contentDescription = null,
-                tint = colors.statusConnected,
-                modifier = Modifier.size(64.dp)
-            )
-        }
+        BillingStatusMark(
+            if (awaitingApplication) Icons.Rounded.HourglassTop else Icons.Rounded.CheckCircle,
+            if (awaitingApplication) colors.statusWarning else colors.statusConnected
+        )
         Spacer(Modifier.height(Spacing.lg))
         Text(
             text = stringResource(when {
-                awaitingApplication -> R.string.renew_payment_approved
-                order?.newSubscription == true -> R.string.renew_payment_approved
-                else -> R.string.renew_success_title
+                subscriptionReady -> R.string.billing_activation_ready
+                else -> R.string.renew_payment_approved
             }),
             style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
             color = colors.textPrimary,
@@ -889,15 +839,15 @@ private fun SuccessCelebrationStep(
             color = colors.textSecondary,
             textAlign = TextAlign.Center
         )
-        if (awaitingApplication || isRefreshingSub || needsActivation && !purchaseImportFailed) {
+        if (awaitingApplication || isRefreshingSub) {
             Spacer(Modifier.height(Spacing.md))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = colors.heroEnd)
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = stringResource(when {
-                        needsActivation -> R.string.purchase_preparing
                         awaitingApplication -> R.string.renew_applying
+                        needsActivation -> R.string.purchase_preparing
                         else -> R.string.checkout_syncing_sub
                     }),
                     style = MaterialTheme.typography.labelMedium,
@@ -913,15 +863,20 @@ private fun SuccessCelebrationStep(
         Spacer(Modifier.height(Spacing.md))
         receiptContent()
         Spacer(Modifier.height(Spacing.md))
-        GradientButton(
+        BillingButton(
             text = stringResource(when {
-                awaitingApplication -> R.string.renew_applying
-                needsActivation -> R.string.purchase_activate
+                awaitingApplication -> R.string.renew_check_again
+                needsActivation && subscriptionReady -> R.string.purchase_activate
+                needsActivation -> R.string.renew_check_again
                 order?.newSubscription == false -> R.string.checkout_view_subscription
                 else -> R.string.renew_done
             }),
-            onClick = if (needsActivation) onActivatePurchase else onDoneHome,
-            enabled = !awaitingApplication && (!needsActivation || !isRefreshingSub),
+            onClick = when {
+                awaitingApplication || (needsActivation && !subscriptionReady) -> onCheckNow
+                needsActivation -> onActivatePurchase
+                else -> onDoneHome
+            },
+            isLoading = isCheckingStatus || isRefreshingSub,
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(Modifier.height(Spacing.sm))

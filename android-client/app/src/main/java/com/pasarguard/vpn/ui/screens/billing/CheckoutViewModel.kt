@@ -5,7 +5,10 @@ import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.pasarguard.vpn.R
+import com.pasarguard.vpn.data.api.BillingFailure
 import com.pasarguard.vpn.data.api.CustomerApi
+import com.pasarguard.vpn.data.api.normalizedReceiptDigits
 import com.pasarguard.vpn.domain.model.AppLanguage
 import com.pasarguard.vpn.domain.model.CatalogPlan
 import com.pasarguard.vpn.domain.model.OrderStateMachine
@@ -54,6 +57,8 @@ data class CheckoutUiState(
     val isPreparingReceipt: Boolean = false,
     val receiptImageError: Boolean = false,
     val isRefreshingSubscription: Boolean = false,
+    val isCheckingStatus: Boolean = false,
+    val statusStale: Boolean = false,
     val purchaseConnected: Boolean = false,
     val purchaseImportFailed: Boolean = false,
     val errorMessage: String? = null
@@ -93,21 +98,22 @@ class CheckoutViewModel @Inject constructor(
 
             val restoreOrderId = orderId?.takeIf(String::isNotBlank) ?: savedState.get<String>("checkoutOrderId")
             if (restoreOrderId != null) {
-                val existing = paymentRepository.getOrderById(restoreOrderId)
-                if (existing != null) {
-                    attachOrder(existing)
-                    return@launch
-                }
-                _uiState.update { it.copy(isLoading = false, errorMessage = "Order unavailable") }
+                paymentRepository.refreshOrderStatus(restoreOrderId)
+                    .onSuccess(::attachOrder)
+                    .onFailure { failure ->
+                        _uiState.update { it.copy(isLoading = false, errorMessage = failure.displayBillingError(R.string.billing_status_unavailable)) }
+                    }
                 return@launch
             }
 
-            val catalog = paymentRepository.loadPlansCatalog().getOrNull()
+            val catalogResult = paymentRepository.loadPlansCatalog()
+            val catalog = catalogResult.getOrNull()
             val selectedPlan = if (planId.isNullOrBlank()) catalog?.plans?.firstOrNull()
                 else catalog?.plans?.firstOrNull { it.id == planId }
 
             if (selectedPlan == null) {
-                _uiState.update { it.copy(isLoading = false, errorMessage = "Plan not found") }
+                val message = catalogResult.exceptionOrNull().displayBillingError(R.string.checkout_unavailable)
+                _uiState.update { it.copy(isLoading = false, errorMessage = message) }
                 return@launch
             }
 
@@ -125,6 +131,10 @@ class CheckoutViewModel @Inject constructor(
         initializedKey = null
         init(planId, orderId)
     }
+
+    private fun Throwable?.displayBillingError(fallback: Int): String =
+        (this as? BillingFailure)?.display(_uiState.value.language == AppLanguage.PERSIAN)
+            ?: appContext.getString(fallback)
 
     private fun attachOrder(order: PaymentOrder) {
         savedState["checkoutOrderId"] = order.id
@@ -151,11 +161,15 @@ class CheckoutViewModel @Inject constructor(
         observeOrderJob?.cancel()
         observeOrderJob = viewModelScope.launch {
             paymentRepository.observeOrderById(orderId).collect { latest ->
-                if (latest == null) return@collect
+                if (latest == null) {
+                    clearUnavailableOrder(orderId)
+                    return@collect
+                }
                 _uiState.update { cur ->
                     val nextStep = when {
                         latest.status == OrderStatus.APPROVED -> CheckoutStep.SUCCESS
-                        cur.step == CheckoutStep.CARD_TO_CARD && latest.status == OrderStatus.EXPIRED -> CheckoutStep.WAITING
+                        latest.status == OrderStatus.PENDING_REVIEW || latest.status == OrderStatus.EXPIRED ||
+                            latest.status == OrderStatus.REJECTED -> CheckoutStep.WAITING
                         else -> cur.step
                     }
                     cur.copy(order = latest, step = nextStep)
@@ -168,6 +182,18 @@ class CheckoutViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    private fun clearUnavailableOrder(orderId: String) {
+        val state = _uiState.value
+        if (state.order?.id != orderId) return
+        pollJob?.cancel()
+        state.selectedReceiptPath?.let { File(it).delete() }
+        _uiState.value = CheckoutUiState(
+            isLoading = false,
+            language = state.language,
+            errorMessage = appContext.getString(R.string.billing_status_unavailable)
+        )
     }
 
     fun loadWallet() {
@@ -204,7 +230,7 @@ class CheckoutViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isCreatingOrder = false,
-                        errorMessage = err.localizedMessage ?: "Failed to create order"
+                        errorMessage = err.displayBillingError(R.string.checkout_unavailable)
                     )
                 }
             }
@@ -212,21 +238,26 @@ class CheckoutViewModel @Inject constructor(
     }
 
     fun updatePayerCardLast4(raw: String) {
-        val digits = raw.filter(Char::isDigit).take(4)
+        val digits = normalizedReceiptDigits(raw).filter { it in '0'..'9' }.take(4)
         _uiState.update { it.copy(payerCardLast4 = digits, errorMessage = null) }
     }
 
     fun updateTrackingNumber(raw: String) {
-        _uiState.update { it.copy(trackingNumber = raw.filter(Char::isDigit).take(64), errorMessage = null) }
+        _uiState.update { it.copy(trackingNumber = normalizedReceiptDigits(raw).filter { it in '0'..'9' }.take(64), errorMessage = null) }
     }
 
     fun chooseReceipt(uri: Uri) {
         val state = _uiState.value
         val order = state.order ?: return
-        if (state.isPreparingReceipt || state.isSubmittingReceipt || order.hasReceiptImage) return
+        if (state.isPreparingReceipt || state.isSubmittingReceipt || order.hasReceiptImage ||
+            order.paymentMethod != PaymentMethodType.CARD_TO_CARD) return
         _uiState.update { it.copy(isPreparingReceipt = true, receiptImageError = false, errorMessage = null) }
         viewModelScope.launch {
             val result = ReceiptImageUtils.compressReceiptUri(appContext, uri)
+            if (_uiState.value.order?.id != order.id) {
+                result.getOrNull()?.let { File(it.filePath).delete() }
+                return@launch
+            }
             if (result.isSuccess) {
                 _uiState.value.selectedReceiptPath?.let { File(it).delete() }
                 _uiState.update { it.copy(selectedReceiptPath = result.getOrThrow().filePath, isPreparingReceipt = false) }
@@ -245,7 +276,7 @@ class CheckoutViewModel @Inject constructor(
     fun submitReceipt() {
         val state = _uiState.value
         val order = state.order ?: return
-        if (state.isSubmittingReceipt || state.isPreparingReceipt) return
+        if (state.isSubmittingReceipt || state.isPreparingReceipt || order.paymentMethod != PaymentMethodType.CARD_TO_CARD) return
         val tracking = state.trackingNumber.trim()
         if (tracking.length in 1..3 || tracking.isEmpty() && state.selectedReceiptPath == null) {
             _uiState.update {
@@ -268,6 +299,7 @@ class CheckoutViewModel @Inject constructor(
                 trackingNumber = state.trackingNumber,
                 receiptLocalPath = state.selectedReceiptPath
             ).onSuccess { updated ->
+                if (_uiState.value.order?.id != order.id) return@onSuccess
                 val imageSaved = state.selectedReceiptPath == null || updated.hasReceiptImage
                 if (imageSaved) state.selectedReceiptPath?.let { File(it).delete() }
                 _uiState.update {
@@ -282,17 +314,10 @@ class CheckoutViewModel @Inject constructor(
                 if (updated.status == OrderStatus.APPROVED) onOrderApproved(updated)
                 if (needsPolling(updated)) startPollingOrder(updated.id)
             }.onFailure { error ->
-                val status = (error as? retrofit2.HttpException)?.code()
+                if (_uiState.value.order?.id != order.id) return@onFailure
+                val status = (error as? BillingFailure)?.httpStatus ?: (error as? retrofit2.HttpException)?.code()
                 if (status == 409) paymentRepository.refreshOrderStatus(order.id)
-                val isPersian = state.language == AppLanguage.PERSIAN
-                val message = when (status) {
-                    409 -> if (isPersian) "وضعیت سفارش تغییر کرده است. جزئیات سفارش را بررسی کنید."
-                        else "The order changed. Check its current status."
-                    400, 413 -> if (isPersian) "اطلاعات یا اندازهٔ تصویر رسید را بررسی کنید."
-                        else "Check the receipt details or image size."
-                    else -> if (isPersian) "ارسال رسید کامل نشد. دوباره تلاش کنید."
-                        else "Receipt upload failed. Please retry."
-                }
+                val message = error.displayBillingError(R.string.checkout_receipt_image_problem)
                 _uiState.update { it.copy(isSubmittingReceipt = false, receiptImageError = false, errorMessage = message) }
             }
         }
@@ -300,8 +325,13 @@ class CheckoutViewModel @Inject constructor(
 
     fun checkOrderStatusNow() {
         val orderId = _uiState.value.order?.id ?: return
+        if (_uiState.value.isCheckingStatus) return
+        _uiState.update { it.copy(isCheckingStatus = true) }
         viewModelScope.launch {
-            paymentRepository.refreshOrderStatus(orderId)
+            val result = paymentRepository.refreshOrderStatus(orderId)
+            _uiState.update {
+                if (it.order?.id == orderId) it.copy(isCheckingStatus = false, statusStale = result.isFailure) else it
+            }
         }
     }
 
@@ -311,8 +341,14 @@ class CheckoutViewModel @Inject constructor(
             var attempt = 0
             while (true) {
                 delay(OrderStateMachine.nextPollDelayMs(attempt))
-                val latest = paymentRepository.refreshOrderStatus(orderId).getOrNull()
-                if (latest != null && !needsPolling(latest)) break
+                if (!_uiState.value.isCheckingStatus && !_uiState.value.isSubmittingReceipt) {
+                    val result = paymentRepository.refreshOrderStatus(orderId)
+                    _uiState.update {
+                        if (it.order?.id == orderId) it.copy(statusStale = result.isFailure) else it
+                    }
+                    val latest = result.getOrNull()
+                    if (latest != null && !needsPolling(latest)) break
+                }
                 attempt = (attempt + 1).coerceAtMost(6)
             }
         }
@@ -351,7 +387,9 @@ class CheckoutViewModel @Inject constructor(
             val link = paymentRepository.getPurchasedSubscription(order.id)
             val connected = link.isSuccess && validateAndLogin(link.getOrThrow(), requireServers = true).isSuccess
             _uiState.update {
-                it.copy(isRefreshingSubscription = false, purchaseConnected = connected, purchaseImportFailed = !connected)
+                if (it.order?.id == order.id)
+                    it.copy(isRefreshingSubscription = false, purchaseConnected = connected, purchaseImportFailed = !connected)
+                else it
             }
         }
     }

@@ -13,26 +13,22 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CompareArrows
-import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.PendingActions
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,6 +38,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,10 +66,7 @@ import com.pasarguard.vpn.domain.model.UsageForecastCalculator
 import com.pasarguard.vpn.domain.repository.PaymentRepository
 import com.pasarguard.vpn.domain.repository.SettingsRepository
 import com.pasarguard.vpn.domain.repository.SubscriptionRepository
-import com.pasarguard.vpn.ui.components.DeepSpaceBackground
 import com.pasarguard.vpn.ui.components.EmptyStateView
-import com.pasarguard.vpn.ui.components.GlassCard
-import com.pasarguard.vpn.ui.components.GradientButton
 import com.pasarguard.vpn.ui.theme.LocalPersianDigits
 import com.pasarguard.vpn.ui.theme.PasarGuardTheme
 import com.pasarguard.vpn.ui.theme.Spacing
@@ -166,181 +160,152 @@ fun PlansScreen(
     val isPersian = state.language == AppLanguage.PERSIAN
     var showCompareSheet by remember { mutableStateOf(false) }
 
+    val categories = remember(state.plans) {
+        PlanCategory.entries.filter { category -> state.plans.any { it.category == category } }
+    }
+    LaunchedEffect(categories, state.selectedCategory) {
+        if (categories.isNotEmpty() && state.selectedCategory !in categories) viewModel.selectCategory(categories.first())
+    }
+
     val visiblePlans = remember(state.plans, state.selectedCategory) {
         state.plans.filter { it.category == state.selectedCategory }
     }
 
-    DeepSpaceBackground {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = Spacing.md)
-        ) {
-            Spacer(Modifier.height(Spacing.sm))
-
-            // Top bar
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(R.string.action_back),
-                            tint = colors.textPrimary
-                        )
-                    }
-                    Text(
-                        text = stringResource(if (state.guestCheckout) R.string.purchase_new_subscription else R.string.plans_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = colors.textPrimary
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (visiblePlans.size >= 2) {
-                        IconButton(onClick = { showCompareSheet = true }) {
-                            Icon(
-                                imageVector = Icons.Rounded.CompareArrows,
-                                contentDescription = stringResource(R.string.plans_compare),
-                                tint = colors.heroEnd
-                            )
-                        }
-                    }
-                    IconButton(onClick = onOpenOrders) {
-                        Icon(
-                            imageVector = Icons.Rounded.ReceiptLong,
-                            contentDescription = stringResource(R.string.orders_title),
-                            tint = colors.textPrimary
-                        )
-                    }
+    BillingPage(
+        title = stringResource(if (state.guestCheckout) R.string.purchase_new_subscription else R.string.plans_title),
+        subtitle = stringResource(R.string.billing_plans_subtitle),
+        onBack = onBack,
+        actions = {
+            if (visiblePlans.size >= 2 && !state.guestCheckout) {
+                IconButton(onClick = { showCompareSheet = true }) {
+                    Icon(Icons.Rounded.CompareArrows, stringResource(R.string.plans_compare))
                 }
             }
+            IconButton(onClick = onOpenOrders) {
+                Icon(Icons.Rounded.ReceiptLong, stringResource(R.string.orders_title))
+            }
+        }
+    ) {
+        if (!state.guestCheckout && categories.size > 1) Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            if (state.plans.any { it.category == PlanCategory.RENEW }) CategoryChip(
+                selected = state.selectedCategory == PlanCategory.RENEW,
+                label = stringResource(R.string.plans_cat_renew),
+                onClick = { viewModel.selectCategory(PlanCategory.RENEW) }
+            )
+            if (state.plans.any { it.category == PlanCategory.UPGRADE }) CategoryChip(
+                selected = state.selectedCategory == PlanCategory.UPGRADE,
+                label = stringResource(R.string.plans_cat_upgrade),
+                onClick = { viewModel.selectCategory(PlanCategory.UPGRADE) }
+            )
+            if (state.plans.any { it.category == PlanCategory.EXTRA_TRAFFIC }) CategoryChip(
+                selected = state.selectedCategory == PlanCategory.EXTRA_TRAFFIC,
+                label = stringResource(R.string.plans_cat_extra_traffic),
+                onClick = { viewModel.selectCategory(PlanCategory.EXTRA_TRAFFIC) }
+            )
+            if (state.plans.any { it.category == PlanCategory.EXTRA_DAYS }) CategoryChip(
+                selected = state.selectedCategory == PlanCategory.EXTRA_DAYS,
+                label = stringResource(R.string.plans_cat_extra_days),
+                onClick = { viewModel.selectCategory(PlanCategory.EXTRA_DAYS) }
+            )
+        }
 
-            if (!state.guestCheckout && state.plans.map { it.category }.distinct().size > 1) Row(
+        Spacer(Modifier.height(Spacing.sm))
+
+        // Resume pending order banner if app was closed mid-checkout
+        state.activePendingOrder?.let { pending ->
+            BillingCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                    .border(1.2.dp, colors.statusWarning.copy(alpha = 0.65f), RoundedCornerShape(20.dp)),
+                cornerRadius = 20.dp,
+                contentPadding = PaddingValues(14.dp)
             ) {
-                if (state.plans.any { it.category == PlanCategory.RENEW }) CategoryChip(
-                    selected = state.selectedCategory == PlanCategory.RENEW,
-                    label = stringResource(R.string.plans_cat_renew),
-                    onClick = { viewModel.selectCategory(PlanCategory.RENEW) }
-                )
-                if (state.plans.any { it.category == PlanCategory.UPGRADE }) CategoryChip(
-                    selected = state.selectedCategory == PlanCategory.UPGRADE,
-                    label = stringResource(R.string.plans_cat_upgrade),
-                    onClick = { viewModel.selectCategory(PlanCategory.UPGRADE) }
-                )
-                if (state.plans.any { it.category == PlanCategory.EXTRA_TRAFFIC }) CategoryChip(
-                    selected = state.selectedCategory == PlanCategory.EXTRA_TRAFFIC,
-                    label = stringResource(R.string.plans_cat_extra_traffic),
-                    onClick = { viewModel.selectCategory(PlanCategory.EXTRA_TRAFFIC) }
-                )
-                if (state.plans.any { it.category == PlanCategory.EXTRA_DAYS }) CategoryChip(
-                    selected = state.selectedCategory == PlanCategory.EXTRA_DAYS,
-                    label = stringResource(R.string.plans_cat_extra_days),
-                    onClick = { viewModel.selectCategory(PlanCategory.EXTRA_DAYS) }
-                )
-            }
-
-            Spacer(Modifier.height(Spacing.sm))
-
-            // Resume pending order banner if app was closed mid-checkout
-            state.activePendingOrder?.let { pending ->
-                GlassCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.2.dp, colors.statusWarning.copy(alpha = 0.65f), RoundedCornerShape(20.dp)),
-                    cornerRadius = 20.dp,
-                    contentPadding = PaddingValues(14.dp),
-                    onClick = { onResumeOrder(pending.id) }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        modifier = Modifier.weight(1f)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PendingActions,
-                                contentDescription = null,
-                                tint = colors.statusWarning,
-                                modifier = Modifier.size(22.dp)
+                        Icon(
+                            imageVector = Icons.Rounded.PendingActions,
+                            contentDescription = null,
+                            tint = colors.statusWarning,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(Modifier.width(Spacing.sm))
+                        Column {
+                            Text(
+                                text = stringResource(
+                                    if (pending.newSubscription && pending.status == OrderStatus.APPROVED)
+                                        R.string.purchase_activate
+                                    else R.string.plans_resume_order_title
+                                ),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = colors.statusWarning
                             )
-                            Spacer(Modifier.width(Spacing.sm))
-                            Column {
-                                Text(
-                                    text = stringResource(
-                                        if (pending.newSubscription && pending.status == OrderStatus.APPROVED)
-                                            R.string.purchase_activate
-                                        else R.string.plans_resume_order_title
-                                    ),
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = colors.statusWarning
-                                )
-                                Text(
-                                    text = "${if (isPersian) pending.planTitleFa else pending.planTitleEn} • ${pending.id}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.textSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                        TextButton(onClick = { onResumeOrder(pending.id) }) {
-                            Text(stringResource(R.string.plans_resume_cta), color = colors.heroEnd)
+                            Text(
+                                text = "${if (isPersian) pending.planTitleFa else pending.planTitleEn} • ${pending.id}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
+                    TextButton(onClick = { onResumeOrder(pending.id) }) {
+                        Text(stringResource(R.string.plans_resume_cta), color = colors.heroEnd)
+                    }
                 }
-                Spacer(Modifier.height(Spacing.sm))
+            }
+            Spacer(Modifier.height(Spacing.sm))
+        }
+
+        when {
+            state.isLoading -> {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = colors.heroEnd)
+                }
             }
 
-            when {
-                state.isLoading -> {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = colors.heroEnd)
-                    }
-                }
+            state.error != null -> {
+                EmptyStateView(
+                    title = stringResource(R.string.plans_error_title),
+                    description = if (state.guestCheckout) stringResource(R.string.purchase_unavailable) else state.error.orEmpty(),
+                    actionLabel = stringResource(R.string.action_retry),
+                    onAction = { viewModel.reload() }
+                )
+            }
 
-                state.error != null -> {
-                    EmptyStateView(
-                        title = stringResource(R.string.plans_error_title),
-                        description = if (state.guestCheckout) stringResource(R.string.purchase_unavailable) else state.error.orEmpty(),
-                        actionLabel = stringResource(R.string.action_retry),
-                        onAction = { viewModel.reload() }
-                    )
-                }
+            visiblePlans.isEmpty() -> {
+                EmptyStateView(
+                    title = stringResource(R.string.plans_empty_title),
+                    description = stringResource(R.string.plans_empty_desc)
+                )
+            }
 
-                visiblePlans.isEmpty() -> {
-                    EmptyStateView(
-                        title = stringResource(R.string.plans_empty_title),
-                        description = stringResource(R.string.plans_empty_desc)
-                    )
-                }
-
-                else -> {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(top = 4.dp, bottom = Spacing.xl),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.md)
-                    ) {
-                        items(visiblePlans, key = { it.id }) { plan ->
-                            PlanCardItem(
-                                plan = plan,
-                                isRecommended = plan.id == state.recommendedPlanId,
-                                isPersian = isPersian,
-                                persianDigits = persianDigits,
-                                onChoose = { onSelectPlan(plan.id) }
-                            )
-                        }
+            else -> {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = Spacing.xl),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.md)
+                ) {
+                    items(visiblePlans, key = { it.id }) { plan ->
+                        PlanCardItem(
+                            plan = plan,
+                            isRecommended = plan.id == state.recommendedPlanId,
+                            isPersian = isPersian,
+                            persianDigits = persianDigits,
+                            onChoose = { onSelectPlan(plan.id) }
+                        )
                     }
                 }
             }
@@ -368,7 +333,7 @@ private fun CategoryChip(
     label: String,
     onClick: () -> Unit
 ) {
-    FilterChip(
+    BillingFilter(
         selected = selected,
         onClick = onClick,
         label = { Text(label) }
@@ -387,7 +352,7 @@ private fun PlanCardItem(
     val currency = stringResource(R.string.currency_toman)
     val highlighted = plan.isPopular || isRecommended
 
-    GlassCard(
+    BillingCard(
         modifier = Modifier
             .fillMaxWidth()
             .then(
@@ -395,12 +360,11 @@ private fun PlanCardItem(
                     Modifier.border(
                         1.6.dp,
                         colors.heroEnd.copy(alpha = 0.75f),
-                        RoundedCornerShape(26.dp)
+                        RoundedCornerShape(18.dp)
                     )
                 } else Modifier
             ),
-        cornerRadius = 26.dp,
-        onClick = onChoose
+        cornerRadius = 18.dp
     ) {
         // Tag badges row
         Row(
@@ -560,7 +524,7 @@ private fun PlanCardItem(
 
         Spacer(Modifier.height(Spacing.md))
 
-        GradientButton(
+        BillingButton(
             text = stringResource(R.string.plans_choose_cta),
             onClick = onChoose,
             leadingIcon = Icons.Rounded.AutoAwesome,
@@ -613,7 +577,7 @@ private fun ComparePlansSheetContent(
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
             plans.forEach { plan ->
-                GlassCard(
+                BillingCard(
                     modifier = Modifier.width(210.dp),
                     cornerRadius = 22.dp,
                     contentPadding = PaddingValues(14.dp)

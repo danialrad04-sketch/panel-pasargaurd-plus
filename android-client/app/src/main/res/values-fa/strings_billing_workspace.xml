@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="billing_plans_subtitle">پلن‌ها را مقایسه کن و اشتراک بعدی‌ات را انتخاب کن.</string>
+    <string name="billing_orders_subtitle">وضعیت رسید و فعال‌سازی اشتراک را اینجا پیگیری کن.</string>
+    <string name="billing_orders_filter_empty">سفارشی با این وضعیت پیدا نشد</string>
+    <string name="billing_orders_filter_hint">برای دیدن سفارش‌های دیگر، فیلتر را تغییر بده.</string>
+    <string name="billing_status_receipt_needed">در انتظار ارسال رسید</string>
+    <string name="billing_status_checking">در حال بررسی وضعیت…</string>
+    <string name="billing_status_could_not_refresh">آخرین وضعیت دریافت نشد. اتصال اینترنت را بررسی و دوباره امتحان کن.</string>
+    <string name="billing_status_unavailable">این سفارش در دسترس نیست. از سفارش‌ها دوباره بازش کن یا دوباره تلاش کن.</string>
+    <string name="billing_window_ended">مهلت پرداخت این سفارش تمام شده است. اگر واریز کرده‌ای، با پشتیبانی تماس بگیر.</string>
+    <string name="billing_receipt_help">پس از واریز، عکس فیش را پیوست کن یا شمارهٔ پیگیری بانک را وارد کن.</string>
+    <string name="billing_activation_ready">اشتراک آماده است</string>
+    <string name="billing_copy_destination_card">کپی شمارهٔ کارت مقصد</string>
+    <string name="billing_copy_exact_amount">کپی مبلغ دقیق</string>
+    <string name="billing_orders_open">باز</string>
+</resources>

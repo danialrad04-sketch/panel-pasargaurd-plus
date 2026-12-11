@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_card_title">به‌روزرسانی برنامه</string>
+    <string name="update_verifying">در حال بررسی فایل نصب…</string>
+    <string name="update_download_queued">در انتظار اتصال یا تلاش دوباره…</string>
+    <string name="update_download_progress">دانلود · ٪%1$d</string>
+    <string name="update_invalid_apk">فایل نصب تأیید نشد یا باز نشد. کلید امضای نسخه را بررسی کنید و دوباره تلاش کنید.</string>
+    <string name="update_download_paused">دانلود متوقف شد. می‌توانید بعداً آن را ادامه دهید.</string>
+    <string name="update_verified">فایل دانلود و تأیید شد. حالا می‌توانید نسخه را نصب کنید.</string>
+    <string name="update_pause_download">توقف</string>
+    <string name="update_resume_download">ادامه دانلود</string>
+    <string name="update_retry_download">تلاش دوباره</string>
+    <string name="update_continue_background">ادامه در پس‌زمینه</string>
+</resources>

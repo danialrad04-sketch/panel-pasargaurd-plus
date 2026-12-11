@@ -18,15 +18,22 @@
         <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
         <span><strong>پاسارگارد پلاس</strong><small>مدیریت پرداخت</small></span>
       </a>
-      <nav class="navigation" aria-label="منوی مدیریت">
-        <a href="#overview" data-tab="overview" aria-current="page"><i class="icon i-grid" aria-hidden="true"></i>نمای کلی</a>
-        <a href="#orders" data-tab="orders"><i class="icon i-order" aria-hidden="true"></i>سفارش‌ها</a>
-        <a href="#operations" data-tab="operations"><i class="icon i-grid" aria-hidden="true"></i>عملیات و پشتیبانی</a>
-        <a href="#deposits" data-tab="deposits"><i class="icon i-deposit" aria-hidden="true"></i>واریزی‌ها</a>
-        <a href="#catalog" data-tab="catalog"><i class="icon i-card" aria-hidden="true"></i>پلن‌ها</a>
-        <a href="#activity" data-tab="activity"><i class="icon i-activity" aria-hidden="true"></i>فعالیت‌ها</a>
-        <a href="#settings" data-tab="settings"><i class="icon i-card" aria-hidden="true"></i>تنظیمات</a>
-      </nav>
+      <div class="sidebar-menus">
+        <p class="nav-label">میز کار پرداخت</p>
+        <nav class="navigation" aria-label="میز کار پرداخت">
+          <a href="#overview" data-tab="overview" aria-current="page"><i class="icon i-grid" aria-hidden="true"></i>نمای کلی</a>
+          <a href="#orders" data-tab="orders"><i class="icon i-order" aria-hidden="true"></i>سفارش‌ها</a>
+          <a href="#receipts" data-tab="receipts"><i class="icon i-receipt" aria-hidden="true"></i>صف فیش‌ها</a>
+          <a href="#deposits" data-tab="deposits"><i class="icon i-deposit" aria-hidden="true"></i>واریزی‌ها</a>
+        </nav>
+        <p class="nav-label">مدیریت سرویس</p>
+        <nav class="navigation" aria-label="مدیریت سرویس">
+          <a href="#catalog" data-tab="catalog"><i class="icon i-card" aria-hidden="true"></i>پلن‌ها</a>
+          <a href="#operations" data-tab="operations"><i class="icon i-support" aria-hidden="true"></i>عملیات و پشتیبانی</a>
+          <a href="#activity" data-tab="activity"><i class="icon i-activity" aria-hidden="true"></i>فعالیت‌ها</a>
+          <a href="#settings" data-tab="settings"><i class="icon i-settings" aria-hidden="true"></i>تنظیمات</a>
+        </nav>
+      </div>
       <div class="sidebar-footer">
         <a href="/" target="_blank" rel="noopener"><i class="icon i-external" aria-hidden="true"></i>صفحهٔ پرداخت</a>
         <div class="profile"><span aria-hidden="true">م</span><div><strong>مدیر پرداخت</strong><small>پاسارگارد پلاس</small></div></div>
@@ -34,14 +41,18 @@
     </aside>
     <main id="main" tabindex="-1">
       <header class="topbar">
-        <button id="open-sections" class="button subtle" aria-haspopup="dialog" aria-controls="sections-dialog">بخش‌ها</button><div class="crumb">مدیریت پرداخت <span aria-hidden="true">/</span> <strong id="title">نمای کلی</strong></div>
+        <div class="topbar-start">
+          <button type="button" id="open-sections" class="button subtle icon-button" aria-label="باز کردن منو" title="باز کردن منو" aria-haspopup="dialog" aria-controls="sections-dialog"><i class="icon i-menu" aria-hidden="true"></i></button>
+          <div class="crumb"><span>میز کار</span><i class="crumb-divider" aria-hidden="true"></i><strong id="title">نمای کلی</strong></div>
+        </div>
         <form id="global-search-form" class="top-search" role="search">
           <label class="sr-only" for="global-search">جست‌وجوی سفارش</label>
           <button class="button icon-button" type="submit" aria-label="جست‌وجوی سفارش"><i class="icon i-search" aria-hidden="true"></i></button>
           <input id="global-search" name="q" type="search" autocomplete="off" maxlength="100" placeholder="جست‌وجوی سفارش…">
         </form>
         <div class="toolbar">
-          <button type="button" id="theme" class="button subtle icon-button" aria-label="حالت تاریک" aria-pressed="false"><i class="icon i-theme" aria-hidden="true"></i></button>
+          <span id="sync-state" class="sync-state" aria-label="وضعیت همگام‌سازی"><span class="live-dot" aria-hidden="true"></span><span id="sync-time">—</span></span>
+          <button type="button" id="theme" class="button subtle icon-button" aria-label="حالت تاریک" title="تغییر پوسته" aria-pressed="false"><i class="icon i-theme" aria-hidden="true"></i></button>
           <button type="button" id="refresh" class="button subtle" aria-label="به‌روزرسانی داده‌ها"><span class="refresh-mark" aria-hidden="true">↻</span><span class="refresh-label">به‌روزرسانی</span></button>
           <form action="/admin/logout" method="post" class="logout-form">
             <button class="button subtle icon-button" type="submit" aria-label="خروج از پنل" title="خروج از پنل"><i class="icon i-logout" aria-hidden="true"></i></button>
@@ -52,22 +63,38 @@
         <noscript><p class="notice">برای کار با پنل، جاوااسکریپت مرورگر را فعال کنید.</p></noscript>
         <p id="notice" class="notice" role="status" hidden></p>
         <section id="overview" data-view>
-          <header class="ledger-heading"><h1>دفتر پرداخت</h1><p id="today"></p></header><div class="page-heading page-heading-row">
-            <div><h2>واریزی تأییدشده</h2><div class="hero-total"><strong id="hero-amount">—</strong><span>تومان</span></div></div>
-            <div class="period-box"><label for="period">بازهٔ گزارش</label><select id="period"><option value="7">۷ روز اخیر</option><option value="30">۳۰ روز اخیر</option></select></div>
-          </div>
+          <section class="payment-hero surface" aria-labelledby="overview-title">
+            <div class="hero-copy">
+              <p id="today" class="hero-date"></p>
+              <h1 id="overview-title">دفتر مدیریت پرداخت</h1>
+              <p>سفارش‌ها، فیش‌های منتظر بررسی و واریزی‌ها</p>
+              <div class="hero-actions">
+                <a class="button primary" href="#receipts"><i class="icon i-receipt" aria-hidden="true"></i>بررسی فیش‌ها</a>
+                <a class="button subtle" href="#orders"><i class="icon i-order" aria-hidden="true"></i>همهٔ سفارش‌ها</a>
+              </div>
+            </div>
+            <div class="hero-ledger">
+              <div class="period-box"><label for="period">بازهٔ گزارش</label><select id="period"><option value="7">۷ روز اخیر</option><option value="30">۳۰ روز اخیر</option></select></div>
+              <p>مبلغ تأییدشده در بازه</p>
+              <div class="hero-total"><strong id="hero-amount">—</strong><span>تومان</span></div>
+            </div>
+          </section>
           <div class="metrics">
-            <a href="#orders" id="paid-link" class="metric"><div><span>سفارش‌های تأییدشده در بازه</span><strong id="paid-metric">—</strong></div><i class="icon i-card" aria-hidden="true"></i></a>
-            <a class="metric" href="#orders" id="awaiting-link"><div><span>در انتظار پرداخت</span><strong id="awaiting-metric">—</strong></div><i class="icon i-order" aria-hidden="true"></i></a>
-            <a class="metric" href="#orders" id="review-metric-link"><div><span>در صف بررسی</span><strong id="review-metric">—</strong></div><i class="icon i-activity" aria-hidden="true"></i></a>
-          <a href="#deposits" class="metric" id="unmatched-link"><div><span>واریز بدون سفارش</span><strong id="unmatched">—</strong></div><i class="icon i-deposit" aria-hidden="true"></i></a></div>
-          <a class="button subtle activation-link" href="#orders" id="activation-link">در انتظار فعال‌سازی <strong id="activation-count">—</strong></a><p id="oldest-activation" class="text-muted"></p>
+            <a href="#orders" id="paid-link" class="metric metric-ok"><div><span>تأییدشده در بازه</span><strong id="paid-metric">—</strong></div><i class="icon i-card" aria-hidden="true"></i></a>
+            <a href="#receipts" id="review-metric-link" class="metric metric-warn"><div><span>در صف بررسی</span><strong id="review-metric">—</strong></div><i class="icon i-receipt" aria-hidden="true"></i></a>
+            <a href="#orders" id="awaiting-link" class="metric"><div><span>در انتظار واریز</span><strong id="awaiting-metric">—</strong></div><i class="icon i-order" aria-hidden="true"></i></a>
+            <a href="#deposits" class="metric metric-alert" id="unmatched-link"><div><span>واریز بدون سفارش</span><strong id="unmatched">—</strong></div><i class="icon i-deposit" aria-hidden="true"></i></a>
+          </div>
+          <div class="activation-strip surface">
+            <div><h2>فعال‌سازی اشتراک</h2><p id="oldest-activation" class="text-muted"></p></div>
+            <a class="button subtle activation-link" href="#orders" id="activation-link">در انتظار فعال‌سازی <strong id="activation-count">—</strong></a>
+          </div>
           <div class="lead-grid">
             <article class="surface queue-surface">
               <div class="section-head"><div><h2>صف بررسی</h2><p>رسیدهای در انتظار تصمیم</p></div><strong class="count-pill" id="pending" aria-label="تعداد رسیدهای در انتظار">—</strong></div>
               <p id="oldest-review" class="oldest-review text-muted" hidden></p>
               <div id="review-queue" class="review-queue"></div>
-              <a href="#orders" class="button primary full" id="pending-link">مشاهدهٔ همهٔ رسیدها</a>
+              <a href="#receipts" class="button subtle full" id="pending-link">باز کردن صف فیش‌ها</a>
 
             </article>
             <article class="surface chart-surface" aria-labelledby="chart-title">
@@ -96,7 +123,7 @@
           <div class="support-grid">
             <article class="surface">
               <div class="section-head"><div><h2>آخرین سفارش‌ها</h2><p>ثبت‌شده در اپ و صفحهٔ پرداخت</p></div><a class="button subtle" href="#orders">همهٔ سفارش‌ها</a></div>
-              <div id="recent" class="table-area"></div>
+              <div id="recent" class="table-area"><p class="empty" role="status">در حال دریافت سفارش‌ها…</p></div>
             </article>
             <article class="surface connection">
               <div class="section-head"><div><h2>کارت مقصد</h2><p>کارت فعال برای سفارش‌های جدید</p></div></div>
@@ -105,12 +132,35 @@
               <a class="button subtle full" href="#settings">مدیریت کارت و اتصال</a>
             </article>
           </div>
+          <article class="surface">
+            <div class="section-head"><div><h2>آخرین واریزی‌ها</h2><p>وضعیت تطبیق تراکنش‌های بانکی</p></div><a class="button subtle" href="#deposits">همهٔ واریزی‌ها</a></div>
+            <div id="recent-deposits" class="table-area"><p class="empty" role="status">در حال دریافت واریزی‌ها…</p></div>
+          </article>
+        </section>
+        <section id="receipts" data-view hidden>
+          <div class="page-heading page-heading-row"><div><h1>صف فیش‌ها</h1><p>رسید ارسالی را با گردش حساب تطبیق دهید و نتیجه را ثبت کنید.</p></div><span id="receipt-count" class="count-pill">—</span></div>
+          <article class="surface listing">
+            <div class="list-tabs" role="group" aria-label="نوع رسید">
+              <button type="button" class="button" data-receipt-filter="" aria-pressed="true">همهٔ رسیدهای منتظر</button>
+              <button type="button" class="button" data-receipt-filter="image" aria-pressed="false">دارای تصویر</button>
+            </div>
+            <div id="receipts-table" class="table-area"><p class="empty" role="status">در حال دریافت فیش‌ها…</p></div>
+            <div id="receipts-pages" class="pagination"></div>
+          </article>
         </section>
         <section id="orders" data-view hidden>
           <div class="page-heading page-heading-row"><div><h1>سفارش‌ها</h1><p>پیگیری سفارش و بررسی تصویر فیش</p></div>
             <button type="button" id="export-orders" class="button subtle"><i class="icon i-deposit" aria-hidden="true"></i>خروجی CSV</button>
           </div>
           <article class="surface listing">
+            <div class="list-tabs" role="group" aria-label="فیلتر سریع سفارش‌ها">
+              <button type="button" class="button" data-order-status="" aria-pressed="true">همه</button>
+              <button type="button" class="button" data-order-status="PENDING_REVIEW" aria-pressed="false">در انتظار بررسی</button>
+              <button type="button" class="button" data-order-status="AWAITING_RECEIPT" aria-pressed="false">در انتظار واریز</button>
+              <button type="button" class="button" data-order-status="APPROVED" aria-pressed="false">تأییدشده</button>
+              <button type="button" class="button" data-order-status="REJECTED" aria-pressed="false">ردشده</button>
+              <button type="button" class="button" data-order-status="EXPIRED" aria-pressed="false">منقضی</button>
+            </div>
             <form class="filters" id="order-filters">
               <label class="field field-grow">جست‌وجو<input id="search" name="q" type="search" autocomplete="off" placeholder="اشتراک، پلن، شناسه یا شمارهٔ پیگیری…" maxlength="100"></label>
               <label class="field">وضعیت<select id="order-status" name="status"><option value="">همهٔ وضعیت‌ها</option><option value="PENDING_REVIEW">در انتظار بررسی</option><option value="AWAITING_RECEIPT">در انتظار واریز</option><option value="APPROVED">تأییدشده</option><option value="REJECTED">ردشده</option><option value="EXPIRED">منقضی</option></select></label>
@@ -118,7 +168,7 @@
               <label class="field">فعال‌سازی<select id="activation-filter"><option value="">همهٔ سفارش‌ها</option><option value="pending">در انتظار فعال‌سازی</option></select></label>
               <button type="submit" class="button primary">جست‌وجو</button><button type="button" id="clear-order-filters" class="button subtle">پاک‌کردن فیلترها</button>
             </form>
-            <div id="orders-table" class="table-area"></div>
+            <div id="orders-table" class="table-area"><p class="empty" role="status">در حال دریافت سفارش‌ها…</p></div>
             <div id="orders-pages" class="pagination"></div>
           </article>
         </section>
@@ -157,7 +207,7 @@
           <div class="page-heading"><h1>واریزی‌ها</h1><p>واریزهای پیامکی و وضعیت تطبیق آن‌ها</p></div>
           <article class="surface listing">
             <div class="filters"><label class="field">تطبیق با سفارش<select id="deposit-match" name="match"><option value="">همهٔ واریزی‌ها</option><option value="matched">دارای سفارش</option><option value="unmatched">بدون سفارش</option></select></label></div>
-            <div id="deposits-table" class="table-area"></div>
+            <div id="deposits-table" class="table-area"><p class="empty" role="status">در حال دریافت واریزی‌ها…</p></div>
             <div id="deposits-pages" class="pagination"></div>
           </article>
         </section>
@@ -246,7 +296,7 @@
     </main>
   </div>
   <dialog id="sections-dialog" aria-labelledby="sections-title">
-    <header class="dialog-head"><h2 id="sections-title">رفتن به بخش</h2><form method="dialog"><button class="button subtle">بستن</button></form></header>
+    <header class="dialog-head"><h2 id="sections-title">منوی مدیریت پرداخت</h2><form method="dialog"><button class="button subtle">بستن</button></form></header>
     <div class="switcher"><label class="field">جست‌وجوی بخش<input id="section-query" type="search" autofocus></label><nav id="section-links" aria-label="انتخاب بخش"></nav><p id="no-section" hidden>بخشی پیدا نشد.</p></div>
   </dialog>
   <dialog id="source-dialog" aria-labelledby="source-title"><header class="dialog-head"><h2 id="source-title">تغییر منبع نسخهٔ اندروید</h2></header><form method="dialog" class="switcher"><p>تنظیم دستی نسخه حذف می‌شود و برنامه نسخهٔ منتشرشده در GitHub را پیشنهاد می‌دهد.</p><div class="dialog-actions"><button value="cancel" class="button subtle" autofocus>انصراف</button><button class="button primary" value="apply">استفاده از GitHub</button></div></form></dialog>
@@ -280,7 +330,7 @@
     </form>
   </dialog>
   <dialog id="order-dialog" aria-labelledby="detail-title">
-    <div class="dialog-head"><div><h2 id="detail-title">جزئیات سفارش</h2><p id="detail-id" dir="ltr"></p></div><form method="dialog"><button class="button subtle" type="submit" aria-label="بستن جزئیات سفارش">بستن</button></form></div>
+    <div class="dialog-head"><div class="dialog-title-group"><span class="dialog-icon"><i class="icon i-receipt" aria-hidden="true"></i></span><div><h2 id="detail-title">جزئیات سفارش</h2><p id="detail-id" dir="ltr"></p></div></div><form method="dialog"><button id="close-order" class="button subtle icon-button" type="submit" aria-label="بستن جزئیات سفارش"><i class="icon i-close" aria-hidden="true"></i></button></form></div>
     <div id="detail-content"></div>
   </dialog>
   <dialog id="plan-dialog" aria-labelledby="plan-dialog-title">

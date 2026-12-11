@@ -78,7 +78,12 @@ class CustomerApi @Inject constructor(private val store: SecureTokenStore, priva
     suspend fun transfer(orderId: String) {
         val purchase = store.existingPurchaseToken() ?: throw CustomerRequestException(404, null)
         val data = request("/v1/billing/orders/$orderId/transfer-ticket", emptyMap(), purchase = purchase)
-        request("/v1/customer/claim", mapOf("ticket" to data.getValue("ticket").jsonPrimitive.content), auth = true)
+        try {
+            request("/v1/customer/claim", mapOf("ticket" to data.getValue("ticket").jsonPrimitive.content), auth = true)
+        } finally {
+            // A timeout can follow a committed transfer. Discard pre-transfer guest snapshots.
+            store.invalidateCustomerOrders()
+        }
     }
 
     suspend fun logout() {

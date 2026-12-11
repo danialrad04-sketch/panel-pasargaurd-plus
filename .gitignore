@@ -183,3 +183,9 @@ node/certs/
 **/.gateway-*
 *.pgb
 *.pgb.verified.json
+
+# Local Android build outputs and CI-provided native dependency
+/android-client/.gradle/
+/android-client/.kotlin/
+/android-client/app/build/
+/android-client/app/libs/libv2ray.aar

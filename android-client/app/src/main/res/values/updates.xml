@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_card_title">App update</string>
+    <string name="update_verifying">Verifying the APK…</string>
+    <string name="update_download_queued">Waiting for a connection or a retry…</string>
+    <string name="update_download_progress">Download · %1$d%%</string>
+    <string name="update_invalid_apk">The APK could not be verified or installed. Check the release signing key and try again.</string>
+    <string name="update_download_paused">Download paused. You can resume it later.</string>
+    <string name="update_verified">Download verified. You can install the update now.</string>
+    <string name="update_pause_download">Pause</string>
+    <string name="update_resume_download">Resume</string>
+    <string name="update_retry_download">Retry</string>
+    <string name="update_continue_background">Continue in background</string>
+</resources>

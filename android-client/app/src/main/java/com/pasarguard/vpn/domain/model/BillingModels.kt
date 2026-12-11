@@ -232,13 +232,20 @@ internal fun newestPaymentStatus(previous: PaymentOrder?, incoming: PaymentOrder
     if (previous == null) return incoming
     val previousRank = previous.status.confirmationRank()
     val incomingRank = incoming.status.confirmationRank()
-    return when {
+    val newest = when {
         previousRank > incomingRank -> previous
         previous.status == OrderStatus.REJECTED && incoming.status == OrderStatus.EXPIRED -> previous
         previous.activationStatus == "READY" && incoming.activationStatus != "READY" -> previous
-        previous.hasReceiptImage && !incoming.hasReceiptImage -> incoming.copy(hasReceiptImage = true)
         else -> incoming
     }
+    // A bank approval and a receipt attachment can cross in flight. Approval is
+    // monotonic and an attached receipt is independently confirmed by the server.
+    return newest.copy(
+        hasReceiptImage = previous.hasReceiptImage || incoming.hasReceiptImage,
+        trackingNumber = newest.trackingNumber ?: previous.trackingNumber ?: incoming.trackingNumber,
+        payerCardLast4 = newest.payerCardLast4 ?: previous.payerCardLast4 ?: incoming.payerCardLast4,
+        submittedAtMs = newest.submittedAtMs ?: previous.submittedAtMs ?: incoming.submittedAtMs
+    )
 }
 
 private fun OrderStatus.confirmationRank(): Int = when (this) {

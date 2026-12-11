@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="billing_plans_subtitle">Compare plans and choose your next subscription.</string>
+    <string name="billing_orders_subtitle">Track receipts and subscription activation here.</string>
+    <string name="billing_orders_filter_empty">No matching orders</string>
+    <string name="billing_orders_filter_hint">Choose another filter to see more orders.</string>
+    <string name="billing_status_receipt_needed">Receipt needed</string>
+    <string name="billing_status_checking">Checking status…</string>
+    <string name="billing_status_could_not_refresh">The latest status could not be checked. Try again when you’re connected.</string>
+    <string name="billing_status_unavailable">This order is unavailable. Reopen it from your orders or try again.</string>
+    <string name="billing_window_ended">The payment window for this order has ended. Start a new order or contact support if you already paid.</string>
+    <string name="billing_receipt_help">After transferring, attach a receipt photo or enter its bank reference.</string>
+    <string name="billing_activation_ready">Subscription ready</string>
+    <string name="billing_copy_destination_card">Copy destination card number</string>
+    <string name="billing_copy_exact_amount">Copy exact amount</string>
+    <string name="billing_orders_open">Open</string>
+</resources>

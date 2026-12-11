@@ -51,11 +51,15 @@ class SecureTokenStore @Inject constructor(
         }
     }
 
+    private val billingIdentityVersion = MutableStateFlow(0L)
+    val billingIdentityChanges = billingIdentityVersion.asStateFlow()
+
     fun saveCredentials(credentials: SubscriptionCredentials) {
         prefs.edit()
             .putString(KEY_BASE_URL, credentials.baseUrl.trimEnd('/'))
             .putString(KEY_SUB_TOKEN, credentials.token.trim())
             .apply()
+        billingIdentityVersion.update { it + 1 }
     }
 
     fun getCredentials(): SubscriptionCredentials? {
@@ -67,6 +71,7 @@ class SecureTokenStore @Inject constructor(
 
     fun clear() {
         prefs.edit().remove(KEY_BASE_URL).remove(KEY_SUB_TOKEN).apply()
+        billingIdentityVersion.update { it + 1 }
     }
 
     @Synchronized
@@ -100,7 +105,37 @@ class SecureTokenStore @Inject constructor(
             prefs.all.keys.filter { it.startsWith("support_draft:") }.forEach { editor.remove(it) }
         }
         editor.apply()
+        invalidateCustomerOrders()
+    }
+
+    fun invalidateCustomerOrders() {
         customerSessionVersion.update { it + 1 }
+        billingIdentityVersion.update { it + 1 }
+    }
+
+    /** Preserve one unresolved checkout across process death until the server confirms the result. */
+    @Synchronized
+    internal fun checkoutRequest(scope: String, proposed: String, now: Long = System.currentTimeMillis()): String {
+        val key = "pending_checkout:$scope"
+        val current = prefs.getString(key, null)?.split(':', limit = 2)
+        val expiry = current?.getOrNull(0)?.toLongOrNull() ?: 0L
+        if (expiry > now) current?.getOrNull(1)?.let { return it }
+
+        val editor = prefs.edit()
+        for ((savedKey, value) in prefs.all) {
+            if (savedKey.startsWith("pending_checkout:") &&
+                ((value as? String)?.substringBefore(':')?.toLongOrNull() ?: 0L) <= now) editor.remove(savedKey)
+        }
+        check(editor.putString(key, "${now + 30 * 60_000L}:$proposed").commit())
+        return proposed
+    }
+
+    @Synchronized
+    internal fun finishCheckoutRequest(scope: String, key: String) {
+        val preference = "pending_checkout:$scope"
+        if (prefs.getString(preference, null)?.substringAfter(':') == key) {
+            prefs.edit().remove(preference).apply()
+        }
     }
 
     companion object {
