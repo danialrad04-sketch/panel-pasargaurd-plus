@@ -50,6 +50,14 @@ sudo bash billing-service/install.sh --update
 
 ## وصل کردن تأیید خودکار
 
+### پایداری ارسال از وب و اندروید
+
+- سفارش ثبت‌شده با همان کلید idempotency و همان مشخصات به همان حساب برمی‌گردد، حتی اگر درگاه ایجاد یا تمدید اشتراک موقتاً از دسترس خارج شود. اختلاف مشخصات در استفادهٔ دوباره از کلید با `ORDER_IDEMPOTENCY_CONFLICT` اعلام می‌شود.
+- پس از ثبت تصویر، تکرار همان عکس و مشخصات همان سفارش پایدار است. تصویرِ یکسان روی سفارش دیگر با `RECEIPT_ALREADY_USED` و تعویض مدرک قبلی همان سفارش با `RECEIPT_CONFLICT` رد می‌شود. در رسید عکس‌محور، می‌توان شمارهٔ پیگیری یا چهار رقم کارت را بعداً همراه همان عکس یا شمارهٔ پیگیری افزود.
+- مدیر هنگام تصمیم‌گیری باید آخرین نسخهٔ مدرک باز شده را داشته باشد. در صورت `RECEIPT_CHANGED`، جزئیات و تصویر دوباره بارگیری می‌شوند.
+- برای نصب موجود، راه‌اندازی اول دادهٔ تصویرهای قبلی را در همان SQLite برای تشخیص تکرار ثبت می‌کند. وضعیت سفارش‌ها و تصویرهای قبلی باقی می‌مانند. تأیید پرداخت و آماده‌شدن اشتراک دو وضعیت مستقل‌اند.
+
+
 اپ می‌تواند عکس فیش را همراه شمارهٔ پیگیری یا به‌تنهایی برای سفارش ارسال کند. عکس در «سفارش‌ها ← جزئیات سفارش» پنل مدیریت قابل مشاهده است. پیوست کردن عکس به سفارش تأییدشده، وضعیت آن را تغییر نمی‌دهد. برای پراکسی خارجی، سقف بدنهٔ درخواست را برای مسیر ثبت رسید دست‌کم روی ۷۶۸ کیلوبایت بگذارید. نصب‌کننده سقف پراکسی‌های Caddy و Nginx خودش را هنگام به‌روزرسانی تنظیم می‌کند.
 
 ارسال‌کننده روی گوشی دریافت‌کنندهٔ پیامک بانک باید پیام‌های فرستندهٔ بانک برای حساب مقصد را با این مشخصات ارسال کند. کلید را از تنظیمات خصوصی همین نصب بخوانید.
@@ -132,3 +140,42 @@ PY
 2. قبل از عرضه، روی یک گوشی و یک حساب آزمایشی، نصب روی نسخهٔ قبلی، خرید جدید، ثبت رسید، دریافت اشتراک، تمدید بدون بازنشانی مصرف و لغو با یک ثبت اعتبار در کیف پول را بررسی کنید.
 3. پس از تأیید، از «تنظیمات ← انتشار برنامه» APK امضاشده را بارگذاری کنید، شمارهٔ نسخه و ساخت و شناسهٔ بسته را وارد کنید و عرضه را فعال کنید. پیوند ثابت را بدون نشست ادمین باز کنید و در اپ «بررسی به‌روزرسانی» را بزنید.
 4. برای توقف عرضه، گزینهٔ نمایش نسخه را غیرفعال کنید. انتخاب فایل قدیمی فقط برای دانلود بعدی اثر دارد. برای رسیدن اصلاح به گوشی‌هایی که نسخهٔ جدید را نصب کرده‌اند، نسخهٔ اصلاح‌شده با شمارهٔ ساخت بالاتر و همان امضا بسازید.
+
+## Donino 2.0 beta
+
+The operations tab lists receipts, unmatched deposits, pending activation and customer conversations. It links to the existing order actions. Support and incident tables are added on startup. Run the upgrade against a restored copy of the production volume before applying it to the live service.
+
+The app's inbox and status page work when Firebase is unavailable. To enable push, register the production Android package `com.pasarguard.vpn` in a Firebase project. Repository Actions variables `DONINO_FCM_APP_ID`, `DONINO_FCM_API_KEY`, `DONINO_FCM_PROJECT_ID` and `DONINO_FCM_SENDER_ID` come from that Android app configuration. Use a separately registered `com.pasarguard.vpn.debug` Firebase app if testing a debug build. On the billing host, keep the Firebase service account JSON in the private billing data volume, readable by the billing container user, and set `FCM_SERVICE_ACCOUNT_FILE` in `.env` to its container path. Grant that account permission to send Firebase messages. Redeploy, then install the matching signed build and grant notification permission. Verify a support reply while the app is closed before enabling public distribution. Delivery retries run independently of order provisioning.
+
+For the public feed, verify that `/download/android.apk` redirects to the signed GitHub asset and that `/v1/app/config?platform=android&package_name=com.pasarguard.vpn&version_code=14&abi=arm64-v8a` offers the new release after publication. A manual release in the panel takes precedence over GitHub. Keep beta builds outside the public feed.
+
+Run the support API regression tests from this directory with `python -m unittest -v test_operations` in a test environment with the service dependencies and HTTPX installed.
+
+### به‌روزرسانی مستقیم در اندروید
+
+نسخهٔ جدید را از بخش انتشار پنل پرداخت با همان نام بسته و همان کلید امضای نسخه‌ای که کاربر نصب کرده و با شمارهٔ ساخت بالاتر منتشر کنید. نسخهٔ امضاشده را می‌توان از پنل بارگذاری کرد. گردش کار انتشار گیت‌هاب نیز اندازه و SHA-256 هر APK را در فایل انتشار ثبت می‌کند. کتابخانهٔ اندروید به‌طور پیش‌فرض به مبدأ HTTPS تنظیم‌شده در `PASARGUARD_BILLING_URL` درخواست می‌فرستد.
+
+در اپلیکیشن، دانلود در پس‌زمینه ادامه می‌یابد و فایل ناقص در فضای خصوصی برنامه می‌ماند. هنگام ادامهٔ دانلود، میزبان فایل باید از HTTP Range پشتیبانی کند. اپلیکیشن اندازه، SHA-256، نام بسته، شمارهٔ ساخت و گواهی امضای APK را پیش از بازکردن نصب‌کنندهٔ اندروید بررسی می‌کند. کاربر نصب را در نصب‌کنندهٔ اندروید تأیید می‌کند.
+
+## مدیریت آپدیت خود پنل
+
+پس از اجرای نصب‌کنندهٔ این نسخه روی میزبان systemd، در پنل به «تنظیمات ← آپدیت پنل» بروید.
+نصب‌کننده برای نصب موجود با `sudo bash billing-service/install.sh --update` اجرا می‌شود.
+پنل نسخهٔ نصب‌شده و آخرین نسخهٔ موجود را نشان می‌دهد. «بررسی GitHub» بررسی را در صف می‌گذارد
+و «نصب آخرین نسخه» دریافت و نصب را آغاز می‌کند. سرویس میزبان معمولاً تا یک دقیقه درخواست
+را دریافت می‌کند. نصب خودکار ابتدا خاموش است و از همان صفحه فعال می‌شود. بدون درخواست
+مدیر، بررسی GitHub هر ۳۰ دقیقه انجام می‌گیرد.
+
+این مسیر فقط انتشارهای عمومی پایدار با برچسب `billing-vMAJOR.MINOR.PATCH` را از
+`danialrad04-sketch/panel-pasargaurd-plus` دنبال می‌کند. گردش GitHub Actions مخزن پس از
+آزمون‌ها انتشار پنل را ایجاد می‌کند. نسخهٔ پنل مسیر انتشار مستقلی از نسخهٔ Android دارد.
+
+سرویس از تگ مشخص ایمیج می‌سازد و قبل از جایگزینی کانتینر از SQLite نسخهٔ پشتیبان آنلاین
+می‌گیرد. کانتینر جدید از همان فایل تنظیمات و جلد داده استفاده می‌کند. اگر بررسی سلامت
+محلی شکست بخورد، سرویس ایمیج قبلی را بالا می‌آورد. پایگاه داده خودکار از نسخهٔ پشتیبان
+بازگردانده نمی‌شود تا ثبت‌های جدید از بین نروند. مهاجرت‌های دیتابیس نسخه‌های قابل نصب
+خودکار باید با ایمیج قبلی سازگار باشند. پنج پشتیبان آخر در مسیر
+`/var/lib/pasarguard-billing-updater/backups/` می‌مانند. لاگ سرویس را با
+`sudo journalctl -u pasarguard-billing-update.service -n 100 --no-pager` ببینید.
+آپدیت داخل پنل کانتینر پرداخت را عوض می‌کند. تغییرات نصب‌کننده، فایل‌های پراکسی یا
+برنامهٔ به‌روزرسانی روی خود میزبان با اجرای دوبارهٔ نصب‌کننده اعمال می‌شوند.

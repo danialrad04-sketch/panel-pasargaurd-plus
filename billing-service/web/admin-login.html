@@ -12,13 +12,13 @@
 </head>
 <body class="login-page">
   <main class="login-layout">
-    <section class="login-panel bg-surface">
+    <section class="login-panel surface" aria-labelledby="login-title">
       <div class="brand login-brand">
         <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
         <span><strong>پاسارگارد پلاس</strong><small>مدیریت پرداخت</small></span>
       </div>
       <div class="login-content">
-        <h1>ورود به پنل مدیریت</h1>
+        <h1 id="login-title">ورود به پنل مدیریت</h1>
         <p class="text-muted">با حساب مدیر پرداخت وارد شوید.</p>
         <form method="post" action="/admin/login" class="login-form grid gap-4">
           <!-- login-error -->
@@ -37,20 +37,7 @@
       </div>
       <footer class="login-footer"><a href="/" class="text-primary">بازگشت به صفحهٔ پرداخت <span aria-hidden="true">↗</span></a></footer>
     </section>
-    <div class="login-visual" aria-hidden="true">
-      <div class="login-illustration">
-        <div class="orbit orbit-outer"></div>
-        <div class="orbit orbit-inner"></div>
-        <div class="ledger-card">
-          <div class="ledger-heading"><span></span><span></span></div>
-          <div class="ledger-row"><span></span><i></i><b></b></div>
-          <div class="ledger-row"><span></span><i></i><b></b></div>
-          <div class="ledger-row"><span></span><i></i><b></b></div>
-          <div class="ledger-row"><span></span><i></i><b></b></div>
-        </div>
-        <div class="ledger-check">✓</div>
-      </div>
-    </div>
+
   </main>
 </body>
 </html>

@@ -5,8 +5,9 @@ const fa = new Intl.NumberFormat("fa-IR");
 const compact = new Intl.NumberFormat("fa-IR", { notation: "compact", maximumFractionDigits: 1 });
 const fullDate = new Intl.DateTimeFormat("fa-IR", { timeZone: "Asia/Tehran", dateStyle: "medium", timeStyle: "short" });
 const dayLabel = new Intl.DateTimeFormat("fa-IR", { timeZone: "Asia/Tehran", month: "numeric", day: "numeric" });
+const localClock = new Intl.DateTimeFormat("fa-IR", { timeZone: "Asia/Tehran", timeStyle: "short" });
 const today = new Intl.DateTimeFormat("fa-IR", { timeZone: "Asia/Tehran", dateStyle: "full" });
-const titles = { overview: "نمای کلی", orders: "سفارش‌ها", deposits: "واریزی‌ها", activity: "فعالیت‌ها", catalog: "پلن‌ها", settings: "تنظیمات" };
+const titles = { operations: "عملیات و پشتیبانی", overview: "نمای کلی", orders: "سفارش‌ها", receipts: "صف فیش‌ها", deposits: "واریزی‌ها", activity: "فعالیت‌ها", catalog: "پلن‌ها", settings: "تنظیمات" };
 const statusLabels = {
   AWAITING_RECEIPT: "در انتظار واریز", PENDING_REVIEW: "در انتظار بررسی",
   APPROVED: "تأییدشده", REJECTED: "ردشده", EXPIRED: "منقضی",
@@ -14,7 +15,7 @@ const statusLabels = {
 };
 const decisionLabels = { ADMIN_MATCHED: "تطبیق دستی واریز و تأیید پرداخت", ADMIN_EXPEDITED: "تسریع فعال‌سازی توسط مدیر", ADMIN_CANCEL: "لغو سفارش پرداخت‌نشده توسط مدیر", SMS_APPROVED: "تأیید خودکار با پیامک بانک", ADMIN_APPROVED: "تأیید دستی مدیر", ADMIN_REJECTED: "رد دستی مدیر" };
 const activityLabels = {
-  ...decisionLabels, LOGIN: "ورود به پنل", LOGOUT: "خروج از پنل",
+  ...decisionLabels, SUPPORT_REPLY: "پاسخ پشتیبان", SUPPORT_TRIAGE: "ارجاع و اولویت گفت‌وگو", SUPPORT_NOTE: "یادداشت داخلی", SUPPORT_STATUS: "تغییر وضعیت گفت‌وگو", SERVICE_INCIDENT: "انتشار اطلاعیه", LOGIN: "ورود به پنل", LOGOUT: "خروج از پنل",
   RELEASE_UPDATED: "تغییر نسخهٔ برنامه", WALLET_PAID: "پرداخت از کیف پول", CUSTOMER_CANCELLED: "لغو اشتراک و ثبت اعتبار کیف پول", CATALOG_UPDATED: "تغییر پلن فروش", CARD_UPDATED: "تغییر کارت مقصد", PROVISIONING_UPDATED: "تغییر تنظیمات ساخت اشتراک",
 };
 const date = (value) => value ? fullDate.format(value) : "—";
@@ -22,9 +23,14 @@ const money = (value) => fa.format(value) + " تومان";
 let active = null;
 let activeLoad = null;
 let orderPage = 1;
+let receiptPage = 1;
+let receiptFilter = "";
 let depositPage = 1;
 let activityPage = 1;
 let detailVersion = 0;
+let detailController;
+let detailTrigger;
+let reviewInProgress = false;
 let saving = false;
 let chosenGroups = [];
 let releases = {};
@@ -79,12 +85,16 @@ async function request(path, options = {}) {
     }
     const detail = (await response.json().catch(() => null))?.detail;
     const messages = {
+      APK_METADATA_MISMATCH: "نام بسته، نسخه، شمارهٔ ساخت یا معماری با اطلاعات فایل APK هماهنگ نیست.",
+      INVALID_APK: "اطلاعات فایل APK معتبر یا قابل خواندن نیست.",
       MATCH_UNAVAILABLE: "این واریز یا سفارش دیگر برای تطبیق در دسترس نیست.",
       DEPOSIT_BELOW_PLAN_PRICE: "مبلغ واریزی کمتر از قیمت پلن است.",
       DEPOSIT_ALREADY_ACCOUNTED: "سفارشی با مبلغ این واریز قبلاً تأیید شده است.",
       MATCH_REASON_REQUIRED: "دلیل تطبیق را وارد کنید.",
+      PANEL_UPDATER_UNAVAILABLE: "سرویس آپدیت روی میزبان در دسترس نیست.",
+      RECEIPT_CHANGED: "رسید یا جزئیات پرداخت تغییر کرده است. نسخهٔ تازه را دوباره بررسی کنید.",
     };
-    if (typeof detail === "string" && Object.hasOwn(messages, detail)) throw new Error(messages[detail]);
+    if (typeof detail === "string" && Object.hasOwn(messages, detail)) throw Object.assign(new Error(messages[detail]), { code: detail });
     const errors = {
       403: "این درخواست از دامنهٔ فعلی پذیرفته نشد.",
       404: "این سفارش پیدا نشد.",
@@ -129,16 +139,17 @@ function table(target, columns, rows, empty) {
   target.replaceChildren(element);
 }
 
-function ordersTable(target, orders) {
+function ordersTable(target, orders, empty = "سفارشی در این فهرست پیدا نشد.") {
   table(target, [["اشتراک و پلن"], ["مبلغ"], ["وضعیت"], ["زمان ثبت", "optional"], ["جزئیات"]], orders.map((order) => {
     const customer = node("div");
     customer.append(node("strong", order.subscriber || "—"), node("p", order.plan_title_fa));
     if (order.has_receipt_image) customer.append(node("span", "عکس فیش", "receipt-flag"));
     return [
       customer, money(order.final_price_toman), status(order.status), date(order.created_at_ms),
-      button(order.status === "PENDING_REVIEW" ? "بررسی" : "باز کردن", () => showOrder(order.id), "text-button"),
+      button(order.status === "PENDING_REVIEW" ? "بررسی فیش" : "جزئیات", () => showOrder(order.id),
+        order.status === "PENDING_REVIEW" ? "subtle" : "text-button"),
     ];
-  }), "سفارشی در این فهرست پیدا نشد.");
+  }), empty);
 }
 
 function pages(target, total, size, current, change) {
@@ -239,6 +250,17 @@ async function overview(signal) {
   renderReviewQueue(data.review_queue);
   chartSeries = data.series;
   renderChart();
+  await recentDeposits(signal);
+}
+
+async function recentDeposits(signal) {
+  const target = get("recent-deposits");
+  try {
+    const data = await request("/api/deposits?page=1", { signal });
+    if (!signal.aborted) depositsTable(target, data.deposits.slice(0, 4));
+  } catch (error) {
+    if (!signal.aborted) target.replaceChildren(node("p", error.message, "empty"));
+  }
 }
 
 function orderFilters() {
@@ -256,15 +278,33 @@ async function orderList(signal) {
   pages(get("orders-pages"), data.total, data.page_size, orderPage, (page) => { orderPage = page; load(); });
 }
 
+async function receiptList(signal) {
+  const query = new URLSearchParams({ status: "PENDING_REVIEW", receipt: receiptFilter, page: receiptPage });
+  const data = await request("/api/orders?" + query, { signal });
+  if (signal.aborted) return;
+  const last = Math.max(1, Math.ceil(data.total / data.page_size));
+  if (receiptPage > last) {
+    receiptPage = last;
+    return receiptList(signal);
+  }
+  get("receipt-count").textContent = fa.format(data.total);
+  ordersTable(get("receipts-table"), data.orders, receiptFilter ? "فیش تصویری در صف نیست." : "در حال حاضر فیشی برای بررسی در صف نیست.");
+  pages(get("receipts-pages"), data.total, data.page_size, receiptPage, (page) => { receiptPage = page; load(); });
+}
+
+function depositsTable(target, deposits) {
+  table(target, [["مبلغ"], ["زمان دریافت"], ["وضعیت تطبیق"], ["سفارش"]], deposits.map((deposit) => [
+    money(deposit.amount), date(deposit.received), status(deposit.order_id ? "matched" : "unmatched"),
+    deposit.order_id ? button("مشاهدهٔ سفارش", () => showOrder(deposit.order_id), "text-button") :
+      button("تطبیق دستی", () => openDepositMatch(deposit), "text-button"),
+  ]), "واریزی در این فهرست پیدا نشد.");
+}
+
 async function depositList(signal) {
   const query = new URLSearchParams({ page: depositPage, match: get("deposit-match").value });
   const data = await request("/api/deposits?" + query, { signal });
   if (signal.aborted) return;
-  table(get("deposits-table"), [["مبلغ"], ["زمان دریافت"], ["وضعیت تطبیق"], ["سفارش"]], data.deposits.map((deposit) => [
-    money(deposit.amount), date(deposit.received), status(deposit.order_id ? "matched" : "unmatched"),
-    deposit.order_id ? button("مشاهده", () => showOrder(deposit.order_id), "text-button") :
-      button("تطبیق دستی", () => openDepositMatch(deposit), "text-button"),
-  ]), "واریزی در این فهرست پیدا نشد.");
+  depositsTable(get("deposits-table"), data.deposits);
   pages(get("deposits-pages"), data.total, data.page_size, depositPage, (page) => { depositPage = page; load(); });
 }
 
@@ -326,6 +366,75 @@ for (const control of document.querySelectorAll("[data-settings]")) {
     }
   });
 }
+
+const panelUpdatePath = "/api/panel-updates";
+const panelUpdatePhases = {
+  idle: "آماده",
+  installing: "در حال دریافت و نصب نسخه…",
+  installed: "نسخهٔ جدید نصب شد.",
+  install_failed: "نصب کامل نشد. جزئیات را در لاگ سرویس بررسی کنید.",
+  rolled_back: "نصب موفق نبود و سرویس با نسخهٔ قبلی بالا آمد.",
+  check_failed: "ارتباط با GitHub برقرار نشد.",
+};
+let panelUpdateBusy = false;
+let panelUpdatePending = false;
+const updatePanelVisible = () => active === "settings" && !get("setting-panel-updates").hidden;
+
+function panelVersionNewer(candidate, installed) {
+  if (!candidate || candidate === installed) return false;
+  const nums = value => (value || "billing-v0.0.0").slice(9).split(".").map(Number);
+  const old = nums(installed);
+  const diff = nums(candidate).map((part, i) => part - old[i]).find(Boolean);
+  return diff > 0;
+}
+
+async function refreshPanelUpdates() {
+  if (panelUpdateBusy) return;
+  try {
+    const state = await request(panelUpdatePath);
+    panelUpdatePending = state.pending || state.phase === "installing";
+    const busy = panelUpdatePending || !state.configured;
+    get("panel-update-installed").textContent = state.installed || "نصب اولیه";
+    get("panel-update-available").textContent = state.available || "—";
+    get("panel-update-checked").textContent = date(state.checked_at * 1000);
+    get("panel-update-automatic").checked = state.automatic === true;
+    get("panel-update-automatic").disabled = busy;
+    get("panel-update-check").disabled = busy;
+    get("panel-update-install").disabled = busy || !panelVersionNewer(state.available, state.installed);
+    get("panel-update-status").textContent = !state.configured
+      ? "مدیریت آپدیت روی میزبان راه‌اندازی نشده است."
+      : state.phase === "installing" ? panelUpdatePhases.installing
+      : panelUpdatePending && !state.online ? "درخواست ثبت شد. سرویس میزبان هنوز پاسخ نداده است."
+      : panelUpdatePending ? "درخواست در صف اجرا است."
+      : !state.online ? "منتظر پاسخ سرویس میزبان…"
+      : panelUpdatePhases[state.phase] || panelUpdatePhases.idle;
+  } catch (error) {
+    get("panel-update-status").textContent = panelUpdatePending ? "در حال اتصال دوباره به پنل…" : error.message;
+  }
+}
+
+async function queuePanelUpdate(action, enabled = false) {
+  if (panelUpdateBusy || panelUpdatePending) return;
+  panelUpdateBusy = true;
+  for (const id of ["panel-update-check", "panel-update-install", "panel-update-automatic"]) get(id).disabled = true;
+  try {
+    await request(panelUpdatePath, {
+      method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({action, enabled}),
+    });
+    panelUpdatePending = true;
+    get("panel-update-status").textContent = "درخواست در صف اجرا است.";
+  } catch (error) {
+    get("panel-update-status").textContent = error.message;
+  } finally {
+    panelUpdateBusy = false;
+  }
+}
+
+document.querySelector('[data-settings="panel-updates"]').addEventListener("click", refreshPanelUpdates);
+get("panel-update-check").addEventListener("click", () => queuePanelUpdate("check"));
+get("panel-update-install").addEventListener("click", () => queuePanelUpdate("install"));
+get("panel-update-automatic").addEventListener("change", event => queuePanelUpdate("automatic", event.target.checked));
+setInterval(() => { if (updatePanelVisible()) refreshPanelUpdates(); }, 5000);
 
 get("display-form").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -417,13 +526,26 @@ function fillApkLibrary() {
   const picker = get("apk-library");
   picker.replaceChildren(new Option("انتخاب فایل", ""));
   for (const file of uploadedAPKs) {
-    const label = date(file.timestamp) + " · " + fa.format(Math.ceil(file.size / 1048576)) + " مگابایت · " + file.sha256.slice(0, 8);
+    const label = (file.latest_version ? file.latest_version + " · " + file.abi + " · " : "") + date(file.timestamp) + " · " + fa.format(Math.ceil(file.size / 1048576)) + " مگابایت · " + file.sha256.slice(0, 8);
     picker.append(new Option(label, file.sha256));
   }
 }
 
 function selectApk(file, abi) {
-  const field = get("release-form").elements.namedItem("assets");
+  const form = get("release-form").elements;
+  const field = form.namedItem("assets");
+  if (file.latest_version) {
+    if (field.value.trim() && (
+      form.namedItem("package_name").value !== file.package_name ||
+      Number(form.namedItem("latest_version_code").value) !== file.latest_version_code ||
+      form.namedItem("latest_version").value !== file.latest_version
+    )) field.value = "";
+    abi = file.abi;
+    form.namedItem("latest_version").value = file.latest_version;
+    form.namedItem("latest_version_code").value = file.latest_version_code;
+    form.namedItem("package_name").value = file.package_name;
+    get("apk-abi").value = abi;
+  }
   const rows = field.value.split("\n").filter(line => line.trim() && line.trim().split(/\s+/)[0] !== abi);
   field.value = [...rows, [abi, file.download_url, file.sha256].join(" ")].join("\n");
   const link = get("apk-link");
@@ -478,7 +600,7 @@ get("apk-upload").addEventListener("click", async (event) => {
     fillApkLibrary();
     get("apk-library").value = stored.sha256;
     selectApk(stored, abi);
-    setNotice("فایل بارگذاری شد. برای انتشار، شمارهٔ ساخت و نمایش نسخه را تنظیم و ذخیره کنید.");
+    setNotice("فایل بارگذاری شد و اطلاعات نسخه از خود APK خوانده شد. برای انتشار، وضعیت نمایش نسخه را ذخیره کنید.");
   } catch (error) {
     setNotice(error.message, true);
   } finally {
@@ -550,20 +672,238 @@ async function saveProvisionRequest(path, data) {
   return request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
 }
 
-const loaders = { overview, orders: orderList, deposits: depositList, activity: activityList, catalog: catalogList, settings };
+const operationKinds = {receipt: "رسید بررسی‌نشده", deposit: "واریز بدون تطبیق", activation: "فعال‌سازی معطل", support: "منتظر پاسخ"};
+const supportStatuses = {waiting: "منتظر پاسخ", investigating: "در حال بررسی", resolved: "حل‌شده"};
+const supportTeams = {unassigned: "بدون مسئول", technical: "فنی", billing: "مالی", general: "پشتیبانی"};
+const supportPriorities = {normal: "عادی", urgent: "فوری"};
+const supportCategories = {connection: "اتصال", payment: "پرداخت", subscription: "اشتراک", other: "سایر"};
+const supportDrafts = new Map();
+let supportPage = 1;
+const incidentScopes = {connection: "اتصال", payment: "پرداخت", update: "به‌روزرسانی"};
+let operationPage = 1;
+let incidentEditing;
+let supportVersion = 0;
+
+async function operationsPage(signal) {
+  const kind = get("operations-kind").value;
+  const offset = (operationPage - 1) * 50;
+  const threadQuery = new URLSearchParams({paginated: true, limit: 25, offset: (supportPage - 1) * 25,
+    q: get("support-query").value, status: get("support-status").value, team: get("support-team").value});
+  const [queue, threads, incidents] = await Promise.all([
+    request("/api/operations?" + new URLSearchParams({kind, offset}), {signal}),
+    request("/api/operations/support?" + threadQuery, {signal}),
+    request("/api/operations/incidents", {signal}),
+  ]);
+  if (signal.aborted) return;
+  get("operations-count").textContent = Object.entries(operationKinds)
+    .map(([key, label]) => label + " " + fa.format(queue.counts[key] || 0)).join(" · ");
+  const total = kind ? queue.counts[kind] || 0 : Object.values(queue.counts).reduce((sum, count) => sum + count, 0);
+  table(get("operations-list"), [["نوع"], ["شناسه یا موضوع"], ["زمان انتظار"], ["اقدام"]], queue.items.map(item => [
+    operationKinds[item.kind],
+    item.subject ? [item.urgent ? "فوری" : "", supportTeams[item.team], item.subject].filter(Boolean).join(" · ") : item.id,
+    fa.format(Math.max(0, Math.floor((Date.now() - item.created) / 60000))) + " دقیقه",
+    button("بررسی", () => {
+      if (item.kind === "support") showSupport(item.id);
+      else if (item.kind === "deposit") openDepositMatch({id:item.id, amount:item.amount, received:item.created});
+      else showOrder(item.id);
+    }),
+  ]), "موردی در این صف نیست.");
+  pages(get("operations-pages"), total, 50, operationPage, page => { operationPage = page; load(); });
+  table(get("support-threads"), [["موضوع و کاربر"], ["وضعیت"], ["تیم و اولویت"], ["آخرین تغییر"], ["اقدام"]],
+    threads.items.map(thread => [
+      thread.subject + " · " + thread.customer_email,
+      supportStatuses[thread.status],
+      supportTeams[thread.team] + " · " + supportPriorities[thread.priority],
+      date(thread.updated),
+      button("باز کردن گفت‌وگو", () => showSupport(thread.id)),
+    ]), "گفت‌وگویی با این فیلتر پیدا نشد.");
+  pages(get("support-pages"), threads.total, 25, supportPage, page => { supportPage = page; load(); });
+  get("incidents-list").replaceChildren(...incidents.map(incident =>
+    button(incident.title + " · " + incidentScopes[incident.scope] + " · " +
+      (incident.status === "resolved" ? "رفع‌شده" : "در حال بررسی"), () => editIncident(incident))
+  ));
+}
+
+async function showSupport(id) {
+  const version = ++supportVersion;
+  const dialog = get("support-dialog");
+  const content = get("support-content");
+  const path = "/api/operations/support/" + encodeURIComponent(id);
+  content.replaceChildren(node("p", "در حال دریافت گفت‌وگو…"));
+  if (!dialog.open) dialog.showModal();
+  try {
+    const thread = await request(path);
+    if (version !== supportVersion || !dialog.open) return;
+    get("support-title").textContent = thread.subject;
+    const status = node("select");
+    status.setAttribute("aria-label", "وضعیت گفت‌وگو");
+    for (const [value, label] of Object.entries(supportStatuses)) {
+      const option = node("option", label);
+      option.value = value;
+      status.append(option);
+    }
+    status.value = thread.status;
+    let savedStatus = thread.status;
+    const notice = node("p", "", "notice");
+    notice.hidden = true;
+    const report = error => setNotice(error.message, true, notice);
+    status.onchange = async () => {
+      status.disabled = true;
+      try { await operationWrite(path + "/status", "PUT", {status:status.value}); savedStatus = status.value; load(); }
+      catch (error) { status.value = savedStatus; report(error); }
+      finally { status.disabled = false; }
+    };
+    const triage = node("div", null, "filters");
+    const select = (label, options, value) => {
+      const field = node("label", label, "field");
+      const input = node("select");
+      for (const [key, text] of Object.entries(options)) {
+        const option = node("option", text);
+        option.value = key;
+        input.append(option);
+      }
+      input.value = value;
+      field.append(input);
+      return [field, input];
+    };
+    const [teamField, team] = select("تیم رسیدگی", supportTeams, thread.triage.team);
+    const [priorityField, priority] = select("اولویت", supportPriorities, thread.triage.priority);
+    const saveTriage = button("ذخیرهٔ ارجاع و اولویت", async () => {
+      saveTriage.disabled = team.disabled = priority.disabled = true;
+      try {
+        const result = await operationWrite(path + "/triage", "PUT", {
+          team: team.value, priority: priority.value, expected_revision: thread.triage.revision,
+        });
+        thread.triage.revision = result.revision;
+        setNotice("ارجاع و اولویت ذخیره شد.", false, notice);
+        load();
+      } catch (error) { report(error); }
+      finally { saveTriage.disabled = team.disabled = priority.disabled = false; }
+    });
+    triage.append(teamField, priorityField, saveTriage);
+    const transcript = node("div", null, "switcher");
+    const renderMessage = message => {
+      const row = node("article", null, "panel");
+      row.append(node("strong", (message.sender === "staff" ? "پشتیبان" : "کاربر") + " · " + date(message.created)),
+        node("p", message.body));
+      if (message.diagnostic) row.append(node("p", Object.values(message.diagnostic).join(" · ")));
+      return row;
+    };
+    transcript.append(...thread.messages.map(renderMessage));
+    let cursor = thread.messages[0]?.sequence;
+    const older = button("پیام‌های قدیمی‌تر", async () => {
+      older.disabled = true;
+      try {
+        const page = await request(path + "?" + new URLSearchParams({before:cursor}));
+        transcript.prepend(...page.messages.map(renderMessage));
+        cursor = page.messages[0]?.sequence ?? cursor;
+        older.hidden = !page.has_more;
+      } catch (error) { report(error); }
+      finally { older.disabled = false; }
+    });
+    older.hidden = !thread.has_more;
+    const makeComposer = (kind, label, action) => {
+      const input = node("textarea");
+      input.maxLength = 4000;
+      input.placeholder = label;
+      input.setAttribute("aria-label", label);
+      const draftKey = id + ":" + kind;
+      let draft = supportDrafts.get(draftKey) ?? {request_id: crypto.randomUUID(), body: ""};
+      input.value = draft.body;
+      input.oninput = () => {
+        draft = {...draft, body: input.value};
+        supportDrafts.set(draftKey, draft);
+      };
+      const send = button(action, async () => {
+        if (!input.value.trim() || send.disabled) return;
+        input.disabled = send.disabled = true;
+        try {
+          await operationWrite(path + "/" + kind, "POST", {...draft, body: input.value.trim()});
+          supportDrafts.delete(draftKey);
+          if (version === supportVersion && dialog.open) await showSupport(id);
+          if (active === "operations") load();
+        } catch (error) { report(error); }
+        finally { input.disabled = send.disabled = false; }
+      }, kind === "messages" ? "primary" : "subtle");
+      return [input, send];
+    };
+    const notes = node("details");
+    notes.append(node("summary", "یادداشت‌های داخلی تیم"));
+    for (const note of thread.notes) notes.append(node("p", date(note.created) + " · " + note.body));
+    notes.append(...makeComposer("notes", "متن یادداشت داخلی", "ثبت یادداشت داخلی"));
+    const statusField = node("label", "وضعیت گفت‌وگو", "field");
+    statusField.append(status);
+    const contentRows = [node("p", thread.customer_email + " · " + supportCategories[thread.category]),
+      statusField, triage, older, transcript, ...makeComposer("messages", "پاسخ پشتیبان", "ارسال پاسخ"), notes, notice];
+    if (thread.order_id) contentRows.unshift(button("باز کردن سفارش", () => { dialog.close(); showOrder(thread.order_id); }));
+    content.replaceChildren(...contentRows);
+  } catch (error) {
+    if (version === supportVersion) content.replaceChildren(node("p", error.message));
+  }
+}
+
+function operationWrite(path, method, data) {
+  return request(path, {method, headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)});
+}
+
+function editIncident(incident = null) {
+  incidentEditing = incident;
+  const fields = get("incident-form").elements;
+  get("incident-form").reset();
+  if (incident) {
+    for (const name of ["title","body","guidance","scope","status"]) fields[name].value = incident[name];
+    fields.server_ids.value = incident.server_ids.join(", ");
+  }
+  setNotice("", false, get("incident-notice"));
+  get("incident-dialog").showModal();
+}
+
+get("support-filters").addEventListener("submit", event => { event.preventDefault(); supportPage = 1; load(); });
+for (const id of ["support-status", "support-team"]) get(id).addEventListener("change", () => { supportPage = 1; load(); });
+get("operations-kind").addEventListener("change", () => { operationPage = 1; load(); });
+get("new-incident").addEventListener("click", () => editIncident());
+get("incident-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const fields = new FormData(event.currentTarget);
+  const submit = event.submitter;
+  if (submit?.disabled) return;
+  if (submit) submit.disabled = true;
+  const id = incidentEditing?.id || crypto.randomUUID().replaceAll("-", "");
+  const data = Object.fromEntries(fields);
+  data.server_ids = data.server_ids.split(/[,،]/).map(value => value.trim()).filter(Boolean);
+  data.expected_revision = incidentEditing?.revision || 0;
+  try {
+    await operationWrite("/api/operations/incidents/" + id, "PUT", data);
+    get("incident-dialog").close();
+    load();
+  } catch (error) { setNotice(error.message, true, get("incident-notice")); }
+  finally { if (submit) submit.disabled = false; }
+});
+
+const loaders = { operations: operationsPage, overview, orders: orderList, receipts: receiptList, deposits: depositList, activity: activityList, catalog: catalogList, settings };
 
 async function load() {
   activeLoad?.abort();
   const controller = new AbortController();
   activeLoad = controller;
   get("refresh").disabled = true;
+  get("sync-state").dataset.sync = "loading";
+  get("sync-time").textContent = "همگام‌سازی…";
   get(active).setAttribute("aria-busy", "true");
   setNotice();
   try {
     await loaders[active](controller.signal);
-    if (!controller.signal.aborted) get("updated").textContent = "آخرین به‌روزرسانی " + date(Date.now());
+    if (!controller.signal.aborted) {
+      get("updated").textContent = "آخرین به‌روزرسانی " + date(Date.now());
+      get("sync-state").dataset.sync = "ready";
+      get("sync-time").textContent = localClock.format(Date.now());
+    }
   } catch (error) {
-    if (!controller.signal.aborted) setNotice(error.message, true);
+    if (!controller.signal.aborted) {
+      get("sync-state").dataset.sync = "error";
+      get("sync-time").textContent = "خطای ارتباط";
+      setNotice(error.message, true);
+    }
   } finally {
     if (activeLoad === controller) {
       get("refresh").disabled = false;
@@ -578,6 +918,7 @@ function navigate() {
   if (active === tab) return;
   active = tab;
   get("title").textContent = titles[tab];
+  window.scrollTo(0, 0);
   for (const view of document.querySelectorAll("[data-view]")) {
     view.hidden = view.id !== tab;
     view.removeAttribute("aria-busy");
@@ -586,6 +927,7 @@ function navigate() {
     if (link.dataset.tab === tab) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
+  if (tab === "orders") syncOrderTabs();
   load();
 }
 
@@ -595,7 +937,7 @@ function detailList(order) {
     ["وضعیت", status(order.status)], ["اشتراک", order.subscriber],
     ...(order.new_subscription ? [["ساخت اشتراک", order.activation_status === "READY" ? "آماده" :
       order.activation_status === "PENDING" ? "در صف فعال‌سازی" : "پس از تأیید پرداخت"]] : []),
-    ["پلن", order.plan_title_fa], ["مبلغ دقیق", money(order.final_price_toman)],
+    ["پلن", order.plan_title_fa],
     ["شماره پیگیری", order.tracking_number], ["چهار رقم کارت پرداخت‌کننده", order.payer_card_last4],
     ["کارت مقصد هنگام ثبت", order.destination_card?.card_number ? last4(order.destination_card.card_number.slice(-4)) : "—"],
     ["دلیل تطبیق دستی", order.reconciliation_reason],
@@ -615,27 +957,73 @@ function detailList(order) {
   return list;
 }
 
-async function showOrder(orderId) {
+async function showOrder(orderId, message = "") {
   const version = ++detailVersion;
+  detailController?.abort();
+  const controller = new AbortController();
+  detailController = controller;
   const dialog = get("order-dialog");
   const content = get("detail-content");
   get("detail-id").textContent = orderId;
-  content.replaceChildren(node("p", "در حال دریافت سفارش…"));
-  if (!dialog.open) dialog.showModal();
+  const loading = node("p", "در حال دریافت سفارش…", "empty");
+  loading.role = "status";
+  content.replaceChildren(loading);
+  if (!dialog.open) {
+    detailTrigger = document.activeElement;
+    dialog.showModal();
+  }
   try {
-    const data = await request("/api/orders/" + encodeURIComponent(orderId));
+    const data = await request("/api/orders/" + encodeURIComponent(orderId), { signal: controller.signal });
     if (version !== detailVersion || !dialog.open) return;
     const errorNotice = node("p", "", "notice");
     errorNotice.role = "status";
     errorNotice.hidden = true;
+    if (message) setNotice(message, true, errorNotice);
     const activity = node("ul", null, "activity");
     for (const event of data.decisions) {
       const entry = node("li", (decisionLabels[event.decision] || "بررسی سفارش") + " · " + date(event.timestamp));
       if (event.reason) entry.append(node("p", event.reason));
       activity.append(entry);
     }
-    content.replaceChildren(errorNotice, detailList(data.order), node("h3", "سابقهٔ بررسی"),
-      data.decisions.length ? activity : node("p", "هنوز تصمیمی ثبت نشده است."));
+    const detail = node("div", null, "detail-main");
+    const facts = node("section", null, "detail-facts");
+    const amount = node("div", null, "detail-amount");
+    amount.append(node("span", "مبلغ سفارش"), node("strong", money(data.order.final_price_toman)));
+    facts.append(amount, detailList(data.order));
+    const receiptArea = node("section", null, "receipt-preview");
+    receiptArea.append(node("h3", "رسید پرداخت"));
+    let approve;
+    let viewedReceipt = !data.order.has_receipt_image;
+    if (data.order.has_receipt_image) {
+      const receipt = node("a");
+      const revision = data.order.receipt_revision;
+      const params = Number.isInteger(revision) ? "?" + new URLSearchParams({ revision }) : "";
+      receipt.href = "/admin/api/orders/" + encodeURIComponent(orderId) + "/receipt" + params;
+      receipt.target = "_blank";
+      receipt.rel = "noopener noreferrer";
+      const image = node("img");
+      image.alt = "عکس فیش پرداخت";
+      image.referrerPolicy = "no-referrer";
+      image.addEventListener("load", () => {
+        viewedReceipt = true;
+        if (approve) approve.disabled = false;
+      });
+      image.addEventListener("error", () => {
+        receipt.replaceWith(node("p", "تصویر فیش بارگیری نشد.", "text-muted"),
+          button("بارگیری دوباره", () => showOrder(orderId)));
+      });
+      image.src = receipt.href;
+      receipt.append(image, node("span", "باز کردن تصویر کامل"));
+      receiptArea.append(receipt);
+    } else {
+      const guidance = data.order.status === "PENDING_REVIEW"
+        ? "عکس فیش ثبت نشده است. شمارهٔ پیگیری را با گردش حساب تطبیق دهید."
+        : "عکس فیش برای این سفارش ثبت نشده است.";
+      receiptArea.append(node("p", guidance, "text-muted"));
+    }
+    detail.append(facts, receiptArea);
+    content.replaceChildren(errorNotice, detail, node("h3", "سابقهٔ بررسی"),
+      data.decisions.length ? activity : node("p", "هنوز تصمیمی ثبت نشده است.", "text-muted"));
     if (data.activation && !data.activation.ready) {
       const job = data.activation;
       const inFlight = job.lease_until > Date.now();
@@ -670,21 +1058,9 @@ async function showOrder(orderId) {
       }
       content.append(panel);
     }
-    if (data.order.has_receipt_image) {
-      const receipt = node("a", null, "receipt-preview");
-      receipt.href = "/admin/api/orders/" + encodeURIComponent(orderId) + "/receipt";
-      receipt.target = "_blank";
-      receipt.rel = "noopener";
-      const image = node("img");
-      image.src = receipt.href;
-      image.alt = "عکس فیش پرداخت";
-      image.addEventListener("error", () => {
-        image.replaceWith(node("p", "پیش‌نمایش بارگیری نشد."));
-      });
-      receipt.append(image, node("span", "باز کردن تصویر کامل فیش"));
-      errorNotice.after(receipt);
-    }
     if (["PENDING_REVIEW", "AWAITING_RECEIPT"].includes(data.order.status)) {
+      const actionTray = node("section", null, "order-decisions");
+      actionTray.setAttribute("aria-label", "ثبت تصمیم");
       const actions = node("div", null, "dialog-actions");
       const confirmation = node("div", null, "confirmation");
       confirmation.hidden = true;
@@ -704,11 +1080,15 @@ async function showOrder(orderId) {
           reason.focus();
           return;
         }
+        reviewInProgress = true;
+        get("close-order").disabled = true;
         confirm.disabled = true;
         cancel.disabled = true;
         setNotice("", false, errorNotice);
         try {
-          await request("/orders/" + encodeURIComponent(orderId), { method: "POST", body: new URLSearchParams({ decision, reason: reasonField.hidden ? "" : reason.value.trim() }) });
+          const payload = new URLSearchParams({ decision, reason: reasonField.hidden ? "" : reason.value.trim() });
+          if (Number.isInteger(data.order.receipt_revision)) payload.set("receipt_revision", data.order.receipt_revision);
+          await request("/orders/" + encodeURIComponent(orderId), { method: "POST", body: payload });
           if (version === detailVersion && dialog.open) {
             await showOrder(orderId);
             dialog.querySelector("button").focus();
@@ -716,10 +1096,19 @@ async function showOrder(orderId) {
           await load();
           setNotice("نتیجهٔ بررسی ثبت شد.");
         } catch (error) {
-          setNotice(error.message, true, errorNotice);
-          errorNotice.scrollIntoView({ block: "nearest" });
+          if (error.code === "RECEIPT_CHANGED" && dialog.open && version === detailVersion) {
+            await showOrder(orderId, error.message);
+            await load();
+          } else {
+            setNotice(error.message, true, errorNotice);
+            errorNotice.scrollIntoView({ block: "nearest" });
+          }
           confirm.disabled = false;
           cancel.disabled = false;
+        } finally {
+          reviewInProgress = false;
+          get("close-order").disabled = false;
+          if (!content.contains(confirm) && dialog.open) get("close-order").focus();
         }
       }, "primary");
       const cancel = button("انصراف", () => {
@@ -734,27 +1123,46 @@ async function showOrder(orderId) {
         reason.value = "";
         reasonField.hidden = value === "APPROVED";
         reasonCaption.textContent = value === "REJECTED" ? "دلیل قابل نمایش به مشتری" : "دلیل داخلی لغو";
-        confirm.className = value === "APPROVED" ? "button primary" : "button danger";
+        confirm.className = value === "APPROVED" ? "button success" : "button danger";
         actions.hidden = true;
         confirmation.hidden = false;
         cancel.focus();
       }
       if (data.order.status === "AWAITING_RECEIPT") {
         actions.append(button("لغو سفارش پرداخت‌نشده", event => ask(event, "CANCEL", "این سفارش بسته شود؟ پس از لغو، ارسال رسید برای آن ممکن نیست."), "danger"));
-      } else actions.append(
-        button("تأیید واریز", (event) => ask(event, "APPROVED", "واریز را با گردش حساب بانک تطبیق داده‌اید؟"), "primary"),
-        button("رد رسید", (event) => ask(event, "REJECTED", "رسید این سفارش رد شود؟"), "danger"),
-      );
+      } else {
+        approve = button("تأیید واریز", (event) => ask(event, "APPROVED", "واریز را با گردش حساب بانک تطبیق داده‌اید؟"), "success");
+        approve.disabled = !viewedReceipt;
+        actions.append(button("رد رسید", (event) => ask(event, "REJECTED", "رسید این سفارش رد شود؟"), "danger"), approve);
+      }
       choices.append(confirm, cancel);
       confirmation.append(question, reasonField, choices);
-      content.append(actions, confirmation);
+      actionTray.append(actions, confirmation);
+      content.append(actionTray);
     }
   } catch (error) {
-    if (version === detailVersion && dialog.open) content.replaceChildren(node("p", error.message, "empty"));
+    if (version === detailVersion && dialog.open && !controller.signal.aborted) {
+      content.replaceChildren(node("p", error.message, "empty"), button("تلاش دوباره", () => showOrder(orderId)));
+    }
   }
 }
 
-get("order-dialog").addEventListener("close", () => { detailVersion++; });
+get("order-dialog").addEventListener("cancel", (event) => {
+  if (reviewInProgress) event.preventDefault();
+});
+get("order-dialog").addEventListener("close", () => {
+  detailController?.abort();
+  detailVersion++;
+  get("detail-content").replaceChildren();
+  if (detailTrigger instanceof HTMLElement && detailTrigger.isConnected) detailTrigger.focus();
+  else if (active) {
+    const heading = get(active).querySelector("h1");
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.focus();
+    }
+  }
+});
 window.addEventListener("hashchange", navigate);
 document.querySelector(".skip").addEventListener("click", (event) => {
   event.preventDefault();
@@ -764,9 +1172,29 @@ document.querySelector(".skip").addEventListener("click", (event) => {
 get("today").textContent = today.format(Date.now());
 get("refresh").addEventListener("click", () => load());
 get("period").addEventListener("change", () => load());
+function syncOrderTabs() {
+  const selected = get("order-status").value;
+  document.querySelectorAll("[data-order-status]").forEach((tab) => tab.setAttribute("aria-pressed", String(tab.dataset.orderStatus === selected)));
+}
+for (const tab of document.querySelectorAll("[data-order-status]")) {
+  tab.addEventListener("click", () => {
+    get("order-status").value = tab.dataset.orderStatus;
+    syncOrderTabs();
+    orderPage = 1;
+    load();
+  });
+}
+for (const tab of document.querySelectorAll("[data-receipt-filter]")) {
+  tab.addEventListener("click", () => {
+    receiptFilter = tab.dataset.receiptFilter;
+    receiptPage = 1;
+    document.querySelectorAll("[data-receipt-filter]").forEach((item) => item.setAttribute("aria-pressed", String(item === tab)));
+    load();
+  });
+}
 get("order-filters").addEventListener("submit", (event) => { event.preventDefault(); orderPage = 1; load(); });
-for (const id of ["order-status", "receipt-filter"]) {
-  get(id).addEventListener("change", () => { orderPage = 1; load(); });
+for (const id of ["order-status", "receipt-filter", "activation-filter"]) {
+  get(id).addEventListener("change", () => { syncOrderTabs(); orderPage = 1; load(); });
 }
 get("global-search-form").addEventListener("submit", (event) => {
   event.preventDefault();
@@ -775,7 +1203,7 @@ get("global-search-form").addEventListener("submit", (event) => {
   get("receipt-filter").value = "";
   get("activation-filter").value = "";
   orderPage = 1;
-  if (active === "orders") load();
+  if (active === "orders") { syncOrderTabs(); load(); }
   else location.hash = "orders";
 });
 get("chart-count-toggle").addEventListener("click", (event) => {
@@ -809,9 +1237,14 @@ function applyStatus(status) {
   get("receipt-filter").value = "";
   get("activation-filter").value = "";
   orderPage = 1;
+  syncOrderTabs();
 }
 for (const id of ["pending-link", "review-metric-link"]) {
-  get(id).addEventListener("click", () => applyStatus("PENDING_REVIEW"));
+  get(id).addEventListener("click", () => {
+    receiptFilter = "";
+    receiptPage = 1;
+    document.querySelectorAll("[data-receipt-filter]").forEach((item) => item.setAttribute("aria-pressed", String(!item.dataset.receiptFilter)));
+  });
 }
 get("paid-link").addEventListener("click", () => applyStatus("APPROVED"));
 get("awaiting-link").addEventListener("click", () => applyStatus("AWAITING_RECEIPT"));
@@ -946,6 +1379,10 @@ function filterSections() {
 function openSections() {
   sectionQuery.value = "";
   filterSections();
+  get("section-links").querySelectorAll('a[href^="#"]').forEach((link) => {
+    if (link.hash.slice(1) === active) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  });
   sectionsDialog.showModal();
   sectionQuery.focus();
 }

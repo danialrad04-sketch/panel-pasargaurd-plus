@@ -8,6 +8,8 @@ services:
       - "127.0.0.1:8087:8080"
     volumes:
       - billing-data:/data
+      - /var/lib/pasarguard-billing-updater:/panel-updates:ro
+      - /var/lib/pasarguard-billing-updater/requests:/panel-updates/requests
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8080/healthz', timeout=3).close()"]

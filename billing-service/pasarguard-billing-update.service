@@ -1,0 +1,11 @@
+[Unit]
+Description=PasarGuard Plus billing panel updater
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/lib/pasarguard-billing-updater/update-panel.py
+TimeoutStartSec=40min
+UMask=0077

@@ -1,0 +1,10 @@
+[Unit]
+Description=Process billing update requests and check GitHub periodically
+
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

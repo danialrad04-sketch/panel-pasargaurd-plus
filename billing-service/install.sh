@@ -208,7 +208,7 @@ import json, sys
 
 env = dict(value.split("=", 1) for value in json.load(sys.stdin))
 required = ("BILLING_PUBLIC_URL", "PANEL_URL", "BILLING_KEY", "ADMIN_PASSWORD", "SMS_WEBHOOK_SECRET")
-optional = ("PANEL_PUBLIC_URL", "BILLING_ACME_EMAIL", "DESTINATION_CARD", "CARD_HOLDER", "CARD_BANK", "SMS_FORMAT", "SMS_ACCOUNT")
+optional = ("PANEL_PUBLIC_URL", "BILLING_ACME_EMAIL", "DESTINATION_CARD", "CARD_HOLDER", "CARD_BANK", "SMS_FORMAT", "SMS_ACCOUNT", "ANDROID_RELEASE_REPOSITORY", "FCM_SERVICE_ACCOUNT_FILE")
 if any(not env.get(key) for key in required):
     sys.exit("The existing container is missing required settings")
 for key in (*required, *optional):
@@ -315,6 +315,11 @@ if [[ ! -f $env_file ]]; then
     mv -- "$temp_env" "$env_file"
     temp_env=
     created_env=true
+fi
+
+# Configure the public release feed for this deployment, preserving custom values.
+if [[ $billing_host == pay.esfahanmarket.shop ]] && ! grep -Eq '^[[:space:]]*ANDROID_RELEASE_REPOSITORY=' "$env_file"; then
+    printf '\nANDROID_RELEASE_REPOSITORY=danialrad04-sketch/panel-pasargaurd-plus\n' >> "$env_file"
 fi
 
 install_nginx_tls() {
@@ -427,6 +432,10 @@ update_existing_receipt_limit() {
     fi
 }
 
+updater_state=/var/lib/pasarguard-billing-updater
+install -d -m 755 -o root -g root "$updater_state"
+install -d -m 700 -o 10001 -g 10001 "$updater_state/requests"
+
 step "Building and starting the billing backend"
 if [[ $tls_mode == caddy ]]; then
     export BILLING_HOST="$billing_host" CADDY_ACME_CONTACT="${acme_email:+email $acme_email}"
@@ -476,6 +485,33 @@ else
     printf 'External HTTPS proxy target: http://127.0.0.1:8087\n'
 fi
 nginx_changed=false
+if command -v systemctl >/dev/null && [[ -d /run/systemd/system ]]; then
+    step "Registering the billing panel updater"
+    command -v git >/dev/null || install_packages git
+    updater_program=/usr/local/lib/pasarguard-billing-updater
+    install -d -m 755 -o root -g root "$updater_program"
+    install -m 644 "$service_dir/update-panel.py" "$service_dir/panel_updates.py" "$updater_program/"
+    printf '%s' "$service_dir" > "$temporary_dir/service-path"
+    install -m 600 "$temporary_dir/service-path" "$updater_state/service-path"
+    install -m 644 "$service_dir"/pasarguard-billing-update.{service,timer} /etc/systemd/system/
+    installed_tag=$(git -C "$service_dir" describe --tags --exact-match --match 'billing-v*' HEAD 2>/dev/null || true)
+    if [[ $installed_tag =~ ^billing-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+        python3 - "$installed_tag" "$updater_program" "$updater_state" <<'PYTHON'
+import sys
+from pathlib import Path
+
+sys.path.insert(0, sys.argv[2])
+from panel_updates import read_record, write_record
+
+status_file = Path(sys.argv[3]) / "status.json"
+status = read_record(status_file)
+status.update(installed=sys.argv[1], phase="installed", failed="")
+write_record(status_file, status, 0o644)
+PYTHON
+    fi
+    systemctl daemon-reload
+    systemctl enable --now pasarguard-billing-update.timer
+fi
 printf '\nCheckout: https://%s/\nAdmin (user admin): https://%s/admin\n' "$billing_host" "$billing_host"
 printf 'Bank SMS webhook: https://%s/web/shop/payments/card-deposit/webhook\n' "$billing_host"
 printf 'Settings stored in %s (mode 600)\n' "$env_file"
