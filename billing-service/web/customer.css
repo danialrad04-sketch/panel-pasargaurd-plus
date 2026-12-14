@@ -1,0 +1,16 @@
+@font-face {
+  font-family: Vazir;
+  src: url("/assets/fonts/vazirmatn.woff2") format("woff2");
+  font-display: swap;
+}
+body { font-family: Vazir, system-ui, sans-serif; overflow-wrap: anywhere; }
+h1 { margin-bottom: 1rem; }
+.summary { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .75rem; margin-bottom: 1rem; }
+.summary p { margin-bottom: 0; }
+#balance { color: var(--accent); font-size: 1.5rem; }
+article { border-top: 1px solid var(--line); padding-block: 1rem; }
+article button { margin: .35rem 0 0 .4rem; }
+article h3 { margin: 0; font-size: 1rem; }
+article small { display: block; font-family: monospace; }
+article .cancel { background: #fae8ea; color: #8d252e; }
+input,select { display: block; margin-top: .3rem; }

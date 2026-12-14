@@ -11,6 +11,7 @@
 [hidden] { display: none !important; }
 body { margin: 0; }
 header {
+  flex-wrap: wrap;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -59,7 +60,18 @@ button:disabled { opacity: .55; cursor: wait; }
 :focus-visible { outline: 3px solid #137d9a; outline-offset: 3px; }
 .account-tools { display: flex; justify-content: end; margin-bottom: .85rem; }
 .workspace { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 1rem; align-items: start; }
-.history-title { margin-top: 1.6rem; }
+#order { grid-column: 2; grid-row: 1 / span 2; }
+#history button[aria-pressed=true] { border-color: var(--accent); }
+input, select, form, .card { min-width: 0; }
+form { grid-template-columns: minmax(0, 1fr); }
+.card .secondary { width: 100%; background: #fff; }
+.card strong { overflow-wrap: anywhere; }
+#amount { color: var(--accent); }
+.embedded .admin-link, .embedded .brand, .embedded .account-tools { display: none; }
+.embedded main { padding: 1rem 0; }
+.embedded h1 { font-size: 1.5rem; }
+#notice { position: sticky; top: .25rem; z-index: 1; }
+#history { max-height: 22rem; overflow: auto; }
 #history { list-style: none; padding: 0; margin: .5rem 0 0; }
 #history li + li { margin-top: .45rem; }
 #history button { width: 100%; text-align: start; }
@@ -78,6 +90,6 @@ details { margin: .6rem 0; }
 summary { cursor: pointer; min-height: 44px; padding: .45rem 0; }
 #notice { background: #e8f1f7; color: #173a52; border-radius: .65rem; padding: .6rem .85rem; margin: 0 0 1rem; }
 @media (max-width: 700px) {
-  .workspace { grid-template-columns: 1fr; }
-  #order { grid-row: 1; }
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+  #order { grid-column: 1; grid-row: 2; }
 }

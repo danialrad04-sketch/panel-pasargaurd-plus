@@ -1,0 +1,68 @@
+<!-- pg-renew:start -->
+<script>
+(() => {
+  "use strict";
+  const payment = "__PAYMENT_ORIGIN__";
+  const match = location.pathname.match(/^\/sub\/([A-Za-z0-9_~.-]{4,1024})\/?$/);
+  if (!match || location.protocol !== "https:" || window !== window.top ||
+      document.getElementById("pg-renew")) return;
+
+  const host = document.createElement("div");
+  host.id = "pg-renew";
+  host.dir = "rtl";
+  host.lang = "fa";
+  const root = host.attachShadow({mode: "open"});
+  root.innerHTML = `
+    <style>
+      :host {display:block; font: 16px/1.6 system-ui,sans-serif; text-align:center}
+      button {font:inherit; border:0; border-radius:14px; padding:10px 20px; cursor:pointer}
+      #open {background:#096655; color:white; margin:14px auto; font-weight:bold}
+      dialog {width:min(980px,96vw); height:92vh; height:92dvh; border:none;
+        padding:0; border-radius:20px; color:#152e43; background:#fff}
+      dialog[open] {display:flex; flex-direction:column}
+      dialog::backdrop {background:#07192cb5}
+      nav {display:flex; align-items:center; justify-content:space-between; padding:8px 14px; gap:8px}
+      a {color:#086756}
+      iframe {width:100%; flex:1; min-height:0; border:0}
+      button:focus-visible,a:focus-visible {outline:3px solid #d59a13}
+    </style>
+    <button id="open" type="button" aria-haspopup="dialog">تمدید سرویس و پرداخت کارت‌به‌کارت</button>
+    <dialog aria-label="تمدید اشتراک">
+      <nav><button id="close" type="button">بستن</button>
+        <a target="_blank" rel="noopener noreferrer">ورود دستی به سایت پرداخت ↗</a></nav>
+    </dialog>`;
+  const dialog = root.querySelector("dialog");
+  const launch = root.querySelector("#open");
+  root.querySelector("a").href = payment + "/";
+  let frame;
+  let sent = false;
+  window.addEventListener("message", event => {
+    if (!dialog.open || !frame || event.origin !== payment || event.source !== frame.contentWindow) return;
+    if (event.data?.type === "pg-ready") {
+      sent = true;
+      frame.contentWindow.postMessage({type: "pg-login", token: match[1]}, payment);
+    } else if (event.data?.type === "pg-renewed" && sent) {
+      launch.textContent = "اشتراک تمدید شد · به‌روزرسانی صفحه";
+      launch.onclick = () => location.reload();
+    }
+  });
+  launch.onclick = () => {
+    dialog.showModal();
+    frame = document.createElement("iframe");
+    frame.title = "پرداخت و پیگیری تمدید";
+    frame.referrerPolicy = "no-referrer";
+    frame.allow = "clipboard-write";
+    frame.src = payment + "/subscription";
+    dialog.append(frame);
+  };
+  root.querySelector("#close").onclick = () => dialog.close();
+  dialog.onclose = () => {
+    frame?.remove();
+    frame = null;
+    sent = false;
+    launch.focus();
+  };
+  document.body.prepend(host);
+})();
+</script>
+<!-- pg-renew:end -->

@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex,nofollow">
   <title>پرداخت پاسارگارد پلاس</title>
   <link rel="stylesheet" href="/checkout.css">
@@ -11,15 +12,17 @@
 <body>
   <header>
     <a class="brand" href="/">پاسارگارد پلاس</a>
-    <a href="/admin">پنل مدیریت</a>
+    <a href="/customer" target="_blank" rel="noopener noreferrer">حساب کاربری و کیف پول</a>
+    <a class="admin-link" href="/admin">پنل مدیریت</a>
   </header>
   <main>
     <div class="intro">
-      <h1>پرداخت کارت‌به‌کارت</h1>
-      <p>پلن‌تان را انتخاب کنید و وضعیت واریز را همین‌جا پیگیری کنید.</p>
+      <h1>تمدید اشتراک</h1>
+      <p>پلن را انتخاب کنید، مبلغ دقیق را کارت‌به‌کارت کنید و نتیجهٔ تمدید را همین‌جا ببینید.</p>
     </div>
     <noscript>برای ثبت و پیگیری پرداخت، جاوااسکریپت مرورگر را فعال کنید.</noscript>
     <p id="notice" role="status" hidden></p>
+    <button id="retry" hidden type="button">تلاش دوباره</button>
     <section class="surface" id="signin">
       <h2>ورود با اشتراک</h2>
       <form id="signin-form">
@@ -32,19 +35,22 @@
       <div class="account-tools"><button type="button" class="secondary" id="signout">خروج از اشتراک</button></div>
       <div class="workspace">
         <section class="surface">
-          <h2>سفارش جدید</h2>
+          <h2>انتخاب پلن تمدید</h2>
+          <p>این سفارش فقط در تاریخچهٔ لینک ذخیره می‌شود. اگر از حساب اپ خرید کرده‌اید، برای حفظ امکان لغو و بازگشت وجه از <a href="/customer" target="_blank" rel="noopener noreferrer">حساب کاربری ← تمدید اشتراک</a> اقدام کنید.</p>
           <form id="plan-form">
-            <label for="plan">پلن</label>
+            <label for="plan">مدت، حجم و قیمت</label>
             <select id="plan" required></select>
-            <button type="submit">ثبت سفارش</button>
+            <button type="submit">دریافت مبلغ و شماره کارت</button>
           </form>
+        </section>
+        <section class="surface history-panel">
           <h2 class="history-title">سفارش‌های قبلی</h2>
           <p id="empty-history">هنوز سفارشی ثبت نشده.</p>
           <ul id="history"></ul>
         </section>
         <section class="surface" id="order" aria-labelledby="order-title" hidden>
           <div class="order-head">
-            <h2 id="order-title">وضعیت سفارش</h2>
+            <h2 id="order-title" tabindex="-1">وضعیت سفارش</h2>
             <span id="status" class="status" role="status"></span>
           </div>
           <p id="plan-name"></p>
@@ -60,16 +66,20 @@
               <strong id="card-number" dir="ltr"></strong>
               <span id="card-owner"></span>
               <button type="button" class="secondary" id="copy">کپی شماره کارت</button>
+              <button type="button" class="secondary" id="copy-amount">کپی مبلغ به تومان</button>
             </div>
-            <details>
-              <summary>ثبت شماره پیگیری برای بررسی دستی</summary>
+          </div>
+          <details id="receipt-panel" hidden>
+              <summary>ارسال تصویر رسید یا شمارهٔ پیگیری</summary>
               <form id="receipt-form">
                 <label for="tracking">شماره پیگیری بانکی</label>
-                <input id="tracking" dir="ltr" inputmode="numeric" required minlength="4" maxlength="64">
-                <button type="submit">ارسال برای بررسی</button>
+                <input id="tracking" dir="ltr" inputmode="numeric" autocomplete="off" minlength="4" maxlength="64">
+                <label for="photo">تصویر رسید بانکی</label>
+                <input type="file" id="photo" accept="image/jpeg,image/png,image/webp">
+                <small>مشخصات محرمانهٔ کارت را پیش از ارسال از تصویر حذف کنید.</small>
+                <button type="submit">ارسال رسید</button>
               </form>
-            </details>
-          </div>
+          </details>
           <button type="button" class="secondary" id="refresh">به‌روزرسانی وضعیت</button>
         </section>
       </div>

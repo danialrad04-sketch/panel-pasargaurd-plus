@@ -1,0 +1,142 @@
+"""Run from billing-service using pytest with httpx and the service dependencies."""
+import io
+import os
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+import main
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE / "panel-addon"))
+import attach
+
+PAY = "https://payment.test"
+PANEL = "https://panel.test:8443"
+TOKEN = {"X-Subscription-Token": "synthetic123"}
+ORIGIN = {"Origin": PAY, "Accept": "application/json"}
+
+
+@pytest.fixture
+def service(tmp_path, monkeypatch):
+    for key in ("ADMIN_PASSWORD", "SMS_WEBHOOK_SECRET", "BILLING_KEY"):
+        monkeypatch.setenv(key, uuid4().hex)
+    monkeypatch.delenv("PANEL_PUBLIC_URL", raising=False)
+    monkeypatch.setenv("PANEL_URL", PANEL)
+    monkeypatch.setenv("BILLING_PUBLIC_URL", PAY)
+    monkeypatch.setenv("BILLING_DB", str(tmp_path / "test.db"))
+    monkeypatch.setenv("BILLING_PLANS", str(HERE.parent / "android-client/app/src/main/assets/plans_config.json"))
+    monkeypatch.setenv("DESTINATION_CARD", "0" * 16)
+    monkeypatch.setenv("SMS_ACCOUNT", "")
+    main.initialize()
+    account = {"username": "demo", "status": "expired", "data_limit": 100, "used_traffic": 50}
+    monkeypatch.setattr(main, "provision_config", lambda: ("test", [1]))
+    monkeypatch.setattr(main.provisioning, "renewal_account", lambda name, config: account.copy())
+
+    def update(path, key, *, method, payload):
+        assert method == "PUT" and path.endswith("/demo")
+        account.update(payload)
+
+    monkeypatch.setattr(main.provisioning, "panel_request", update)
+
+    class Panel:
+        def open(self, request, timeout):
+            assert request.full_url.startswith(PANEL + "/sub/")
+            name = "demo" if "/synthetic123/" in request.full_url else "other"
+            return io.BytesIO(main.json.dumps({"username": name}).encode())
+
+    monkeypatch.setattr(main, "build_opener", lambda *_: Panel())
+    return TestClient(main.app, base_url=PAY), account
+
+
+def test_template():
+    html = "<body>original\r\n</body>"
+    result = attach.render(html, PAY)
+    assert attach.render(result, PAY) == result
+    assert attach.render(result, None) == html
+    assert PAY not in attach.render(result, "https://another.test")
+    for url in ["http://test", "https://x/evil", 'https://x"']:
+        with pytest.raises(ValueError):
+            attach.render(html, url)
+
+
+def test_embedding(service, monkeypatch):
+    client, _ = service
+    for route in ["/", "/customer", "/admin/login"]:
+        assert "frame-ancestors 'none'" in client.get(route).headers["content-security-policy"]
+    response = client.get("/subscription")
+    assert f"frame-ancestors {PANEL};" in response.headers["content-security-policy"]
+    assert f'content="{PANEL}"' in response.text
+    assert response.headers["cache-control"] == "no-store"
+    monkeypatch.setenv("PANEL_PUBLIC_URL", "https://another.test:443")
+    assert 'content="https://another.test"' in client.get("/subscription").text
+    monkeypatch.setenv("PANEL_PUBLIC_URL", "https://x; script-src *")
+    assert client.get("/subscription").status_code == 503
+    assert client.get("/v1/billing/plans", headers={**TOKEN, "X-Require-Customer": "1"}).status_code == 401
+
+
+def test_renewal(service):
+    client, account = service
+    url = "/v1/billing/orders"
+    plan = client.get("/v1/billing/plans", headers=TOKEN).json()["plans"][0]
+    headers = {**TOKEN, "Idempotency-Key": str(uuid4())}
+    body = {"plan_id": plan["id"], "final_price_toman": 1}
+    order = client.post(url, headers=headers, json=body).json()
+    assert order["final_price_toman"] == plan["price_toman"]
+    assert client.post(url, headers=headers, json=body).json() == order
+    assert client.post(url, headers=headers, json={"plan_id": "changed"}).status_code == 409
+    target = url + "/" + order["id"]
+    assert client.get(target, headers={"X-Subscription-Token": "someoneelse"}).status_code == 404
+    receipt = target + "/receipt"
+    assert client.post(receipt, headers=TOKEN, files={"receipt_image": b"invalid"}).status_code == 400
+    image = io.BytesIO()
+    Image.new("RGB", (10, 10)).save(image, "JPEG")
+    for _ in range(2):
+        result = client.post(receipt, headers=TOKEN, files={"receipt_image": image.getvalue()})
+        assert result.json()["status"] == "PENDING_REVIEW"
+    review = "/admin/orders/" + order["id"]
+
+    def approve(_):
+        return client.post(review, headers=ORIGIN, data={"decision": "APPROVED"}).status_code
+
+    assert approve(None) == 401
+    client.post("/admin/login", headers=ORIGIN, data={"username": "admin", "password": os.environ["ADMIN_PASSWORD"]})
+    with ThreadPoolExecutor(2) as pool:
+        assert sorted(pool.map(approve, range(2))) == [204, 409]
+    assert client.get(target, headers=TOKEN).json()["activation_status"] == "PENDING"
+    main.process_provisioning_job()
+    main.process_provisioning_job()
+    assert account["status"] == "active" and account["expire"]
+    assert account["data_limit"] == 100 + plan["data_limit_gb"] * 1024**3
+    assert client.get(target, headers=TOKEN).json()["activation_status"] == "READY"
+
+
+def test_wallet_price_and_owner(service):
+    client, _ = service
+    password = "test-customer-password"
+    with main.transaction() as db:
+        db.execute("INSERT INTO customer_accounts VALUES (?, ?, ?, ?)",
+                   ("demo", "demo@gmail.com", main.customer_accounts.password_hash(password), main.now()))
+        db.execute("INSERT INTO orders VALUES ('old','demo','old',42,'APPROVED',1,2,'{}')")
+        db.execute("INSERT INTO customer_refunds VALUES ('old','demo',1,2,1,10000000,3)")
+        db.execute("INSERT INTO wallet_entries VALUES ('old','demo',10000000,3)")
+    login = client.post("/v1/customer/login", headers=ORIGIN, json={"email": "demo@gmail.com", "password": password})
+    assert login.status_code == 204
+    url = "/v1/billing/orders"
+    plan = client.get("/v1/billing/plans").json()["plans"][0]
+    headers = {**ORIGIN, **TOKEN, "Idempotency-Key": str(uuid4()), "X-Require-Customer": "1"}
+    body = {"plan_id": plan["id"], "payment_method": "WALLET", "expected_price_toman": 1}
+    assert client.post(url, headers=headers, json=body).json()["detail"] == "PRICE_CHANGED"
+    body["expected_price_toman"] = plan["price_toman"]
+    assert client.post(url, headers={**headers, "Origin": PANEL}, json=body).status_code == 403
+    order = client.post(url, headers=headers, json=body).json()
+    assert order["activation_status"] == "PENDING"
+    assert client.post(url, headers=headers, json=body).json() == order
+    headers["X-Subscription-Token"] = "another"
+    assert client.post(url, headers=headers, json=body).status_code == 409
+    assert client.get("/v1/customer/wallet").json()["balance_toman"] == 10000000 - plan["price_toman"]

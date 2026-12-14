@@ -57,7 +57,7 @@ RIAL_NUMBER = r"(?:[0-9]{1,3}(?:[,٬،][0-9]{3}){1,3}|[0-9]{1,12})"
 WEB = Path(__file__).with_name("web")
 CHECKOUT_HEADERS = {
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; "
-    "connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'",
+    "img-src blob: data:; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'",
     "Referrer-Policy": "no-referrer",
     "X-Content-Type-Options": "nosniff",
 }
@@ -390,6 +390,38 @@ def checkout():
     return FileResponse(WEB / "checkout.html", headers=CHECKOUT_HEADERS)
 
 
+@app.get("/subscription")
+def embedded_checkout():
+    # Keep the normal checkout, customer pages and admin unframeable.
+    origin = os.getenv("PANEL_PUBLIC_URL") or setting("PANEL_URL")
+    if not re.fullmatch(r"https://[a-zA-Z0-9.-]+(?::[0-9]+)?", origin):
+        raise HTTPException(503)
+    origin = origin.lower().removesuffix(":443")
+    headers = {**CHECKOUT_HEADERS, "Cache-Control": "no-store"}
+    policy = headers["Content-Security-Policy"]
+    headers["Content-Security-Policy"] = policy.replace("frame-ancestors 'none'", f"frame-ancestors {origin}")
+    html = (WEB / "checkout.html").read_text(encoding="utf-8")
+    return HTMLResponse(html.replace("<head>", f'<head><meta name="panel-origin" content="{origin}">', 1),
+                        headers=headers)
+
+
+@app.get("/customer")
+def customer_page():
+    return FileResponse(WEB / "customer.html", headers={
+        **CHECKOUT_HEADERS, "Cache-Control": "no-store", "Referrer-Policy": "same-origin",
+    })
+
+
+@app.get("/customer.js")
+def customer_script():
+    return FileResponse(WEB / "customer.js", media_type="text/javascript", headers=CHECKOUT_HEADERS)
+
+
+@app.get("/customer.css")
+def customer_styles():
+    return FileResponse(WEB / "customer.css", media_type="text/css", headers=CHECKOUT_HEADERS)
+
+
 @app.get("/checkout.js")
 def checkout_script():
     return FileResponse(WEB / "checkout.js", media_type="text/javascript", headers=CHECKOUT_HEADERS)
@@ -448,6 +480,8 @@ def billing_actor(request: IncomingRequest, x_subscription_token: str = Header(d
             customers.protect(request)
         subscriber = customer(x_subscription_token) if x_subscription_token else None
         return BillingActor(account_owner(account["id"]), subscriber, account["id"])
+    if request.headers.get("x-require-customer") == "1":
+        raise HTTPException(401)
     if x_purchase_token:
         if x_subscription_token or not re.fullmatch(r"[0-9a-f]{64}", x_purchase_token):
             raise HTTPException(401)
@@ -564,6 +598,7 @@ class OrderRequest(BaseModel):
     plan_id: str = Field(max_length=100)
     payment_method: str = "CARD_TO_CARD"
     discount_code: str | None = None
+    expected_price_toman: int | None = None
 
 
 @app.post("/v1/billing/orders")
@@ -591,7 +626,8 @@ def create_order(body: OrderRequest, idempotency_key: Annotated[UUID, Header()],
         ).fetchone()
         if previous:
             details = json.loads(previous["details"])
-            if details["plan_id"] != body.plan_id or details["payment_method"] != body.payment_method:
+            if (details["plan_id"] != body.plan_id or details["payment_method"] != body.payment_method
+                    or details.get("renewal_target") != actor.subscriber):
                 raise HTTPException(409)
             return present(previous)
         current = now()
@@ -628,6 +664,8 @@ def create_order(body: OrderRequest, idempotency_key: Annotated[UUID, Header()],
                 raise HTTPException(409, "RENEWAL_NOT_APPLICABLE")
         price = plan["price_toman"]
         if with_wallet:
+            if body.expected_price_toman is not None and body.expected_price_toman != price:
+                raise HTTPException(409, "PRICE_CHANGED")
             if wallet_balance(db, actor.account_id) < price:
                 raise HTTPException(409, "INSUFFICIENT_WALLET")
             # Wallet orders cannot match a positive bank deposit. The amount column remains

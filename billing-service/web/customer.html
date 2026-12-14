@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>حساب من | پاسارگارد پلاس</title>
+  <link rel="stylesheet" href="/checkout.css">
+  <link rel="stylesheet" href="/customer.css">
+  <script src="/customer.js" defer></script>
+</head>
+<body>
+  <header><a class="brand" href="/">پاسارگارد پلاس</a><a href="/">تمدید بدون ورود</a></header>
+  <main>
+    <h1>حساب من</h1>
+    <p role="status" id="notice">در حال بررسی حساب…</p>
+    <noscript>جاوااسکریپت مرورگر را فعال کنید.</noscript>
+    <section class="surface" id="signin" hidden>
+      <h2>ورود با حساب اپ</h2>
+      <form id="login" method="post">
+        <label>نشانی جیمیل<input id="email" type="email" dir="ltr" autocomplete="username" required maxlength="128"></label>
+        <label id="code-label" hidden>کد شش‌رقمی ایمیل<input id="code" dir="ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+        <label><span id="password-label">رمز عبور</span><input id="password" type="password" dir="ltr" autocomplete="current-password" maxlength="128" required></label>
+        <button id="submit-login">ورود</button>
+        <button type="button" class="secondary" id="send">ثبت‌نام یا بازیابی رمز با کد ایمیل</button>
+        <button type="button" class="secondary" id="back" hidden>بازگشت به ورود</button>
+      </form>
+    </section>
+    <div id="account" hidden>
+      <section class="surface summary">
+        <div><bdi id="identity"></bdi><p>موجودی کیف پول</p><strong id="balance"></strong></div>
+        <div><button id="refresh" class="secondary">به‌روزرسانی</button> <button id="logout" class="secondary">خروج</button></div>
+      </section>
+      <div class="workspace">
+        <section class="surface">
+          <h2>خرید و تمدید</h2>
+          <form id="purchase" method="post">
+            <label>نوع سفارش<select id="kind"><option value="new">اشتراک جدید</option><option value="renew">تمدید اشتراک</option></select></label>
+            <label id="link-label" hidden>لینک یا توکن اشتراک<input id="link" dir="ltr" type="password" autocomplete="off" maxlength="2048"></label>
+            <label>پلن<select id="plan" required></select></label>
+            <label>روش پرداخت<select id="method"><option value="CARD_TO_CARD">کارت‌به‌کارت</option><option value="WALLET">کیف پول</option></select></label>
+            <button id="buy">ثبت سفارش</button>
+          </form>
+        </section>
+        <section class="surface">
+          <h2>سفارش‌های حساب</h2>
+          <p>برای مشاهده نتیجه پرداخت، به‌روزرسانی را بزنید.</p>
+          <div id="orders"></div>
+        </section>
+      </div>
+    </div>
+    <template id="receipt">
+      <form method="post">
+        <label>شماره پیگیری یا تصویر رسید<input dir="ltr" placeholder="شماره پیگیری" inputmode="numeric" maxlength="64"></label>
+        <label>تصویر رسید تا ۵۱۲ کیلوبایت<input type="file" accept="image/jpeg,image/webp,image/png"></label>
+        <button>ارسال برای بررسی</button>
+      </form>
+    </template>
+  </main>
+</body>
+</html>

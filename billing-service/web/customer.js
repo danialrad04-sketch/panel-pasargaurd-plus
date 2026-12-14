@@ -1,0 +1,249 @@
+"use strict";
+
+const el = id => document.getElementById(id);
+const money = n => n.toLocaleString("fa-IR") + " تومان";
+const digits = s => s.trim().replace(/[۰-۹٠-٩]/g, c => String(c.charCodeAt(0) & 15));
+const attempts = new Map();
+const errors = {
+  INSUFFICIENT_WALLET: "موجودی کیف پول کافی نیست.",
+  PRICE_CHANGED: "قیمت تغییر کرده است. صفحه را دوباره بارگیری کنید.",
+  REFUND_QUOTE_CHANGED: "مبلغ بازگشت تغییر کرده یا مهلت تأیید گذشته است. دوباره استعلام بگیرید.",
+  INVALID_VERIFICATION_CODE: "کد درست نیست یا زمان اعتبارش گذشته است.",
+  INVALID_CUSTOMER_LOGIN: "جیمیل یا رمز درست نیست.",
+  CUSTOMER_EMAIL_UNAVAILABLE: "سرویس ارسال کد در دسترس نیست.",
+  GMAIL_REQUIRED: "نشانی جیمیل وارد کنید.",
+  SUBSCRIPTION_DISABLED: "تمدید اشتراک غیرفعال ممکن نیست.",
+  DESTINATION_CARD_NOT_CONFIGURED: "کارت مقصد هنوز تنظیم نشده است.",
+};
+let busy = false;
+
+function notice(text) {
+  el("notice").textContent = text;
+  el("notice").hidden = !text;
+}
+
+async function run(action) {
+  if (busy) return;
+  busy = true;
+  document.querySelector("main").inert = true;
+  notice("در حال دریافت اطلاعات…");
+  try {
+    notice(await action() || "");
+  } catch (error) {
+    notice(error instanceof TypeError || error instanceof DOMException
+      ? "ارتباط برقرار نشد. پیش از تلاش دوباره وضعیت سفارش را بررسی کنید." : error.message);
+  } finally {
+    document.querySelector("main").inert = false;
+    busy = false;
+  }
+}
+
+async function api(path, body, headers = {}) {
+  const json = body && !(body instanceof FormData);
+  const response = await fetch("/v1/" + path, {
+    method: body ? "POST" : "GET",
+    headers: { "X-Require-Customer": "1", ...(json ? { "Content-Type": "application/json" } : {}), ...headers },
+    body: json ? JSON.stringify(body) : body,
+    credentials: "same-origin", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(25000),
+  });
+  if (!response.ok) {
+    const { detail } = await response.json().catch(() => ({}));
+    if (response.status === 401 && !headers["X-Subscription-Token"] && !el("account").hidden) location.reload();
+    const status = {
+      400: "تصویر رسید یا شماره پیگیری را بررسی کنید.",
+      401: "اعتبار حساب یا لینک اشتراک را بررسی کنید.",
+      409: "این درخواست برای وضعیت فعلی سفارش امکان‌پذیر نیست. وضعیت را به‌روز کنید.",
+      413: "تصویر رسید را کوچک‌تر کنید.",
+      422: "اطلاعات واردشده را بررسی کنید.",
+      429: "سفارش باز دارید یا تعداد درخواست‌ها زیاد است. کمی بعد دوباره تلاش کنید.",
+    };
+    const error = new Error(errors[detail] || status[response.status] || "انجام درخواست ممکن نشد. دوباره تلاش کنید.");
+    error.status = response.status;
+    throw error;
+  }
+  if (response.status !== 204 && response.status !== 202) return response.json();
+}
+
+function verification(enabled) {
+  el("code-label").hidden = el("back").hidden = !enabled;
+  el("code").required = enabled;
+  el("email").readOnly = enabled;
+  el("password").value = "";
+  el("password").minLength = enabled ? 12 : 1;
+  el("password").autocomplete = enabled ? "new-password" : "current-password";
+  el("password-label").textContent = enabled ? "رمز جدید، حداقل ۱۲ نویسه" : "رمز عبور";
+  el("submit-login").textContent = enabled ? "تأیید کد و ثبت رمز" : "ورود";
+  el("send").textContent = enabled ? "ارسال دوباره کد" : "ثبت‌نام یا بازیابی رمز با کد ایمیل";
+}
+
+el("send").onclick = () => {
+  if (!el("email").reportValidity()) return;
+  run(async () => {
+    await api("customer/code", { email: el("email").value });
+    verification(true);
+    return "کد تا ده دقیقه معتبر است. ثبت رمز جدید، نشست‌های قبلی را می‌بندد.";
+  });
+};
+el("back").onclick = () => { verification(false); notice(""); };
+el("login").onsubmit = event => {
+  event.preventDefault();
+  run(async () => {
+    const fields = { email: el("email").value, password: el("password").value };
+    const verify = el("code").required;
+    if (verify) fields.code = digits(el("code").value);
+    await api(verify ? "customer/verify" : "customer/login", fields);
+    el("login").reset();
+    return load();
+  });
+};
+el("logout").onclick = () => run(async () => {
+  await api("customer/logout", {});
+  location.replace("/customer");
+});
+
+function add(parent, tag, text) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  parent.append(node);
+  return node;
+}
+
+function renderOrder(order, refund) {
+  const row = add(el("orders"), "article", "");
+  const id = encodeURIComponent(order.id);
+  const path = "billing/orders/" + id;
+  const cancel = "customer/orders/" + id + "/cancel";
+  const ready = order.activation_status === "READY";
+  const labels = {
+    AWAITING_RECEIPT: "در انتظار واریز", PENDING_REVIEW: "در حال بررسی رسید",
+    APPROVED: ready ? "فعال شد" : "پرداخت تأیید شد، در انتظار فعال‌سازی",
+    EXPIRED: "پایان مهلت", REJECTED: "رد شد",
+  };
+  add(row, "h3", order.plan_title_fa + " · " + money(order.final_price_toman));
+  add(row, "small", order.id).dir = "ltr";
+  if (refund) {
+    add(row, "p", refund.finished ? "برگشت به کیف پول · " + money(refund.amount) : "در حال لغو و بازگشت وجه");
+    return;
+  }
+  add(row, "p", labels[order.status] || "در حال بررسی");
+  if (order.status === "AWAITING_RECEIPT") {
+    const card = order.destination_card;
+    add(row, "p", "مبلغ دقیق بالا را تا " + new Date(order.expires_at_ms).toLocaleString("fa-IR") + " واریز کنید.");
+    const box = add(row, "div", "");
+    box.className = "card";
+    add(box, "strong", card.card_number).dir = "ltr";
+    add(box, "span", card.holder_name_fa + " · " + card.bank_name_fa);
+    add(box, "button", "کپی شماره کارت").onclick = () => run(async () => {
+      await navigator.clipboard.writeText(card.card_number);
+      return "شماره کارت کپی شد.";
+    });
+    const form = el("receipt").content.firstElementChild.cloneNode(true);
+    row.append(form);
+    form.onsubmit = event => {
+      event.preventDefault();
+      run(async () => {
+        const tracking = digits(form.elements[0].value);
+        const file = form.elements[1].files[0];
+        if (!tracking && !file) return "شماره پیگیری یا تصویر رسید را وارد کنید.";
+        if (file?.size > 512 * 1024) return "حجم تصویر نباید بیشتر از ۵۱۲ کیلوبایت باشد.";
+        const body = new FormData();
+        if (tracking) body.append("tracking_number", tracking);
+        if (file) body.append("receipt_image", file, "receipt");
+        await api(path + "/receipt", body);
+        await refresh();
+        return "رسید ثبت شد.";
+      });
+    };
+  }
+  if (ready && order.new_subscription && order.status === "APPROVED") {
+    add(row, "button", "دریافت لینک").onclick = () => run(async () => {
+      const { subscription_url } = await api(path + "/subscription");
+      const link = row.querySelector("input") || add(row, "input", "");
+      link.readOnly = true;
+      link.dir = "ltr";
+      link.setAttribute("aria-label", "لینک خصوصی اشتراک");
+      link.value = subscription_url;
+      return "لینک خصوصی است. آن را در برنامه اتصال وارد کنید.";
+    });
+    const button = add(row, "button", "برآورد مبلغ لغو");
+    button.className = "cancel";
+    button.onclick = () => run(async () => {
+      const { amount, quote } = await api(cancel + "-preview");
+      if (!confirm("اشتراک غیرفعال خواهد شد و " + money(amount) + " به کیف پول برمی‌گردد. لغو شود؟")) return;
+      await api(cancel, { quote });
+      await refresh();
+      return "درخواست لغو ثبت شد.";
+    });
+  }
+}
+
+async function refresh() {
+  const [wallet, history] = await Promise.all([api("customer/wallet"), api("billing/orders?limit=100")]);
+  el("balance").textContent = money(wallet.balance_toman);
+  el("orders").replaceChildren();
+  if (!history.orders.length) add(el("orders"), "p", "هنوز سفارشی ندارید.");
+  for (const order of history.orders) renderOrder(order, wallet.refunds.find(item => item.order_id === order.id));
+}
+
+async function load() {
+  const account = await api("customer/me");
+  el("identity").textContent = account.email;
+  el("signin").hidden = true;
+  el("account").hidden = false;
+  await refresh();
+  const { plans } = await api("billing/plans");
+  el("plan").replaceChildren(...plans.map(plan => {
+    const option = new Option(plan.title_fa + " · " + money(plan.price_toman), plan.id);
+    option.dataset.price = plan.price_toman;
+    return option;
+  }));
+  el("buy").disabled = !plans.length;
+  if (!plans.length) return "فعلاً پلنی برای فروش وجود ندارد.";
+}
+
+el("refresh").onclick = () => run(load);
+el("kind").onchange = () => {
+  const renewal = el("kind").value === "renew";
+  el("link-label").hidden = !renewal;
+  el("link").required = renewal;
+  if (!renewal) el("link").value = "";
+};
+el("purchase").onsubmit = event => {
+  event.preventDefault();
+  run(async () => {
+    const plan = el("plan").selectedOptions[0];
+    const body = { plan_id: plan.value, payment_method: el("method").value };
+    const headers = {};
+    if (el("kind").value === "renew") {
+      const match = el("link").value.trim().match(/^(?:https:\/\/[^/\s]+\/sub\/)?([\w~.-]{4,1024})\/?$/);
+      if (!match) return "لینک یا توکن اشتراک معتبر نیست.";
+      headers["X-Subscription-Token"] = match[1];
+    }
+    if (body.payment_method === "WALLET") {
+      body.expected_price_toman = Number(plan.dataset.price);
+      if (!confirm(el("kind").selectedOptions[0].text + " · " + plan.text + " از کیف پول پرداخت شود؟")) return;
+    }
+    const key = JSON.stringify([body, headers]);
+    if (!attempts.has(key)) attempts.set(key, crypto.randomUUID());
+    headers["Idempotency-Key"] = attempts.get(key);
+    await api("billing/orders", body, headers);
+    attempts.delete(key);
+    el("link").value = "";
+    await refresh();
+    el("orders").scrollIntoView({ block: "nearest" });
+    return "سفارش ثبت شد. وضعیت آن را در سفارش‌های حساب ببینید.";
+  });
+};
+run(async () => {
+  try {
+    return await load();
+  } catch (error) {
+    if (!el("account").hidden) throw error;
+    el("signin").hidden = false;
+    if (error.status !== 401) throw error;
+  }
+});
+
+window.addEventListener("pageshow", event => {
+  if (event.persisted) location.reload();
+});

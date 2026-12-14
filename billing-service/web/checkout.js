@@ -5,16 +5,17 @@ const money = new Intl.NumberFormat("fa-IR");
 const datetime = new Intl.DateTimeFormat("fa-IR", { dateStyle: "medium", timeStyle: "short" });
 const statuses = {
   AWAITING_RECEIPT: ["در انتظار واریز", "مبلغ دقیق را تا پایان مهلت به کارت مقصد بفرستید. پس از شناسایی واریز، وضعیت خودکار به‌روز می‌شود."],
-  PENDING_REVIEW: ["در انتظار بررسی", "شمارهٔ پیگیری ثبت شد. پس از بررسی واریز، نتیجه اینجا نمایش داده می‌شود."],
+  PENDING_REVIEW: ["در انتظار بررسی", "رسید ثبت شد. پس از بررسی واریز، نتیجه اینجا نمایش داده می‌شود."],
   APPROVED: ["پرداخت تأیید شد", "واریز تأیید شد. اعمال پلن روی اشتراک از طریق پنل پاسارگارد انجام می‌شود."],
   REJECTED: ["پرداخت رد شد", "واریز در بررسی دستی تأیید نشد."],
   EXPIRED: ["مهلت پایان یافت", "برای پرداخت، سفارش تازه‌ای ثبت کنید."],
 };
 const errors = {
-  400: "شمارهٔ پیگیری بانکی را بررسی کنید.",
+  400: "تصویر رسید یا شمارهٔ پیگیری را بررسی کنید.",
   401: "لینک یا توکن اشتراک معتبر نیست. دوباره با اطلاعات اشتراک وارد شوید.",
   404: "سفارش یا پلن پیدا نشد.",
   409: "مهلت سفارش گذشته یا وضعیت آن تغییر کرده است. وضعیت را به‌روز کنید.",
+  413: "حجم تصویر بیش از حد مجاز است. تصویر کوچک‌تری انتخاب کنید.",
   429: "درخواست‌های زیادی ثبت شده. کمی بعد دوباره امتحان کنید.",
 };
 const orderList = new Map();
@@ -23,6 +24,19 @@ let token = "";
 let selected = null;
 let polling = null;
 let busy = false;
+const panelOrigin = location.pathname === "/subscription" && parent !== window
+  ? document.querySelector('meta[name="panel-origin"]')?.content : null;
+
+function statusText(order) {
+  if (order.status === "APPROVED") {
+    if (order.activation_status === "READY") return ["تمدید شد", "پلن روی اشتراک شما اعمال شد."];
+    if (order.activation_status === "PENDING") return ["در حال تمدید", "واریز تأیید شد. منتظر اعمال پلن بمانید و دوباره پرداخت نکنید."];
+  }
+  if (order.status === "REJECTED" && order.rejection_reason_fa) {
+    return ["پرداخت رد شد", order.rejection_reason_fa];
+  }
+  return statuses[order.status] || ["در حال بررسی", ""];
+}
 
 function notice(message = "") {
   byId("notice").textContent = message;
@@ -51,8 +65,14 @@ async function request(path, { headers = {}, ...options } = {}) {
     signal: AbortSignal.timeout(12000),
   });
   if (!response.ok) {
-    if (response.status === 503) {
+    if ([409, 503].includes(response.status)) {
       const problem = await response.json().catch(() => ({}));
+      if (problem.detail === "RENEWAL_UNAVAILABLE") {
+        throw new Error("در حال حاضر تمدید از پنل ممکن نیست. کمی بعد دوباره امتحان کنید.");
+      }
+      if (problem.detail === "SUBSCRIPTION_DISABLED") {
+        throw new Error("اشتراک غیرفعال است. برای تمدید با پشتیبانی تماس بگیرید.");
+      }
       if (problem.detail === "DESTINATION_CARD_NOT_CONFIGURED") {
         throw new Error("کارت مقصد هنوز در پنل مدیریت ثبت نشده است.");
       }
@@ -72,10 +92,13 @@ function renderHistory() {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "secondary";
-    const label = statuses[order.status]?.[0] || "در حال بررسی";
+    const label = statusText(order)[0];
     button.textContent = order.plan_title_fa + " · " + label;
     button.setAttribute("aria-pressed", order.id === selected?.id);
-    button.addEventListener("click", () => run(() => showOrder(order)));
+    button.addEventListener("click", () => run(async () => {
+      showOrder(await request("orders/" + encodeURIComponent(order.id)));
+      byId("order-title").focus();
+    }));
     row.append(button);
     list.append(row);
   }
@@ -86,9 +109,13 @@ function showOrder(order) {
     byId("receipt-form").reset();
     byId("receipt-form").closest("details").open = false;
   }
+  if (panelOrigin && selected?.id === order.id && selected.activation_status !== "READY" &&
+      order.status === "APPROVED" && order.activation_status === "READY") {
+    parent.postMessage({ type: "pg-renewed" }, panelOrigin);
+  }
   selected = order;
   orderList.set(order.id, order);
-  const [label, description] = statuses[order.status] || ["در حال بررسی", ""];
+  const [label, description] = statusText(order);
   byId("order").hidden = false;
   if (byId("status").textContent !== label) byId("status").textContent = label;
   byId("status").dataset.state = order.status;
@@ -100,6 +127,13 @@ function showOrder(order) {
   byId("deadline-row").hidden = !awaiting;
   byId("deadline").textContent = datetime.format(order.expires_at_ms);
   byId("payment-details").hidden = !awaiting;
+  byId("receipt-panel").hidden = order.has_receipt_image ||
+    !["AWAITING_RECEIPT", "PENDING_REVIEW", "APPROVED"].includes(order.status);
+  byId("tracking").disabled = !awaiting;
+  byId("tracking").hidden = !awaiting;
+  document.querySelector('label[for="tracking"]').hidden = !awaiting;
+  byId("receipt-panel").querySelector("summary").textContent =
+    awaiting ? "ارسال تصویر رسید یا شمارهٔ پیگیری" : "پیوست تصویر رسید";
   if (awaiting) {
     const card = order.destination_card;
     byId("card-number").textContent = card.card_number.replace(/(.{4})(?=.)/g, "$1 ");
@@ -119,6 +153,7 @@ async function refreshOrder() {
 async function run(action, { background = false } = {}) {
   if (busy) return;
   busy = true;
+  if (!background) document.querySelector("main").setAttribute("aria-busy", "true");
   window.clearTimeout(polling);
   if (!background) notice();
   try {
@@ -129,37 +164,58 @@ async function run(action, { background = false } = {}) {
       : error.message;
     if (!background || byId("notice").hidden) notice(text);
   } finally {
+    document.querySelector("main").removeAttribute("aria-busy");
     busy = false;
-    if (["AWAITING_RECEIPT", "PENDING_REVIEW"].includes(selected?.status)) {
+    if (["AWAITING_RECEIPT", "PENDING_REVIEW"].includes(selected?.status) || selected?.activation_status === "PENDING") {
       polling = window.setTimeout(() => run(refreshOrder, { background: true }), 10000);
     }
   }
 }
 
+async function signIn(value) {
+  try {
+    token = subscriptionToken(value);
+    notice("در حال دریافت پلن‌ها و سفارش‌ها…");
+    const [catalog, history] = await Promise.all([request("plans"), request("orders")]);
+    const plans = catalog.plans.map((plan) => new Option(
+      plan.title_fa + " · " + money.format(plan.price_toman) + " تومان", plan.id,
+    ));
+    byId("plan").replaceChildren(...plans);
+    byId("plan-form").querySelector("button").disabled = !plans.length;
+    for (const order of history.orders) orderList.set(order.id, order);
+    byId("signin-form").reset();
+    byId("signin").hidden = true;
+    byId("account").hidden = false;
+    notice(plans.length ? "" : "در حال حاضر پلنی برای تمدید عرضه نشده است.");
+    if (history.orders.length) showOrder(history.orders[0]);
+    else renderHistory();
+    if (!panelOrigin) byId("plan").focus();
+  } catch (error) {
+    token = "";
+    if (panelOrigin) byId("retry").hidden = false;
+    throw error;
+  }
+}
+
 byId("signin-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  run(async () => {
-    try {
-      token = subscriptionToken(byId("subscription").value);
-      const [catalog, history] = await Promise.all([request("plans"), request("orders")]);
-      const plans = catalog.plans.map((plan) => new Option(
-        plan.title_fa + " · " + money.format(plan.price_toman) + " تومان", plan.id,
-      ));
-      byId("plan").replaceChildren(...plans);
-      byId("plan-form").querySelector("button").disabled = !plans.length;
-      for (const order of history.orders) orderList.set(order.id, order);
-      byId("signin-form").reset();
-      byId("signin").hidden = true;
-      byId("account").hidden = false;
-      if (history.orders.length) showOrder(history.orders[0]);
-      else renderHistory();
-      byId("plan").focus();
-    } catch (error) {
-      token = "";
-      throw error;
-    }
-  });
+  run(() => signIn(byId("subscription").value));
 });
+
+if (panelOrigin) {
+  document.body.classList.add("embedded");
+  byId("retry").addEventListener("click", () => location.reload());
+  byId("signin").hidden = true;
+  notice("در حال اتصال به اشتراک…");
+  function receiveLogin(event) {
+    if (event.source !== parent || event.origin !== panelOrigin ||
+        event.data?.type !== "pg-login" || typeof event.data.token !== "string") return;
+    window.removeEventListener("message", receiveLogin);
+    run(() => signIn(event.data.token));
+  }
+  window.addEventListener("message", receiveLogin);
+  parent.postMessage({ type: "pg-ready" }, panelOrigin);
+}
 
 byId("signout").addEventListener("click", () => run(() => {
   token = "";
@@ -182,25 +238,62 @@ byId("plan-form").addEventListener("submit", (event) => {
   event.preventDefault();
   run(async () => {
     const plan = byId("plan").value;
+    notice("در حال ثبت سفارش…");
     if (!pendingKeys.has(plan)) pendingKeys.set(plan, crypto.randomUUID());
     const order = await request("orders", {
       method: "POST",
       headers: { "Content-Type": "application/json", "Idempotency-Key": pendingKeys.get(plan) },
       body: JSON.stringify({ plan_id: plan, payment_method: "CARD_TO_CARD" }),
     });
+    notice();
     pendingKeys.delete(plan);
     showOrder(order);
+    byId("order-title").focus();
   });
 });
+
+async function compressReceipt(file) {
+  if (file.size > 12 * 1024 * 1024 || !["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+    throw new Error("تصویر JPG، PNG یا WebP تا ۱۲ مگابایت انتخاب کنید.");
+  }
+  const image = await createImageBitmap(file).catch(() => {
+    throw new Error("تصویر خوانده نشد. تصویر دیگری انتخاب کنید.");
+  });
+  try {
+    const canvas = document.createElement("canvas");
+    for (const limit of [1600, 1200, 900, 640]) {
+      const ratio = Math.min(1, limit / Math.max(image.width, image.height));
+      canvas.width = Math.max(1, Math.round(image.width * ratio));
+      canvas.height = Math.max(1, Math.round(image.height * ratio));
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "white";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.82));
+      if (blob && blob.size <= 350 * 1024) return blob;
+    }
+    throw new Error(errors[413]);
+  } finally {
+    image.close();
+  }
+}
 
 byId("receipt-form").addEventListener("submit", (event) => {
   event.preventDefault();
   run(async () => {
-    if (selected?.status !== "AWAITING_RECEIPT") return;
-    const body = new URLSearchParams({ tracking_number: byId("tracking").value.trim() });
+    if (!selected || byId("receipt-panel").hidden) return;
+    const body = new FormData();
+    const file = byId("photo").files[0];
+    const tracking = byId("tracking").disabled ? "" : byId("tracking").value.trim();
+    if (!file && !tracking) throw new Error("تصویر رسید یا شمارهٔ پیگیری را وارد کنید.");
+    if (tracking) body.append("tracking_number", tracking);
+    notice("در حال ارسال رسید…");
+    if (file) body.append("receipt_image", await compressReceipt(file), "receipt.jpg");
     const order = await request("orders/" + encodeURIComponent(selected.id) + "/receipt", { method: "POST", body });
     byId("receipt-form").reset();
+    byId("receipt-panel").open = false;
     showOrder(order);
+    notice("رسید ثبت شد.");
   });
 });
 
@@ -208,4 +301,9 @@ byId("refresh").addEventListener("click", () => run(refreshOrder));
 byId("copy").addEventListener("click", () => run(async () => {
   await navigator.clipboard.writeText(selected.destination_card.card_number);
   notice("شمارهٔ کارت کپی شد.");
+}));
+
+byId("copy-amount").addEventListener("click", () => run(async () => {
+  await navigator.clipboard.writeText(String(selected.final_price_toman));
+  notice("مبلغ به تومان کپی شد.");
 }));
