@@ -69,3 +69,45 @@ def test_browser(service):
         page.locator("#email").wait_for()
         assert not failures
         browser.close()
+
+
+def test_renewal_navigation(service):
+    playwright = pytest.importorskip("playwright.sync_api")
+    client, _ = service
+
+    def serve(route):
+        req = route.request
+        assert req.url.startswith(PAY + "/")
+        result = client.request(req.method, req.url, headers=req.all_headers(), content=req.post_data_buffer)
+        route.fulfill(status=result.status_code, headers=dict(result.headers), body=result.content)
+
+    with playwright.sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
+        page = browser.new_page()
+        page.route("**/*", serve)
+        page.set_default_timeout(4000)
+        failures = []
+        page.on("pageerror", lambda error: failures.append(str(error)))
+        for width in (320, 768, 1366):
+            page.set_viewport_size({"width": width, "height": 800})
+            page.goto(PAY + "/")
+            page.evaluate("document.fonts.ready")
+            assert page.evaluate("document.fonts.check('16px Vazirmatn')")
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            page.click("#help")
+            page.locator("#guide[open]").wait_for()
+            page.keyboard.press("Escape")
+            if width > 850:
+                page.click("#next-tip")
+                assert "۲" in page.inner_text("#step")
+            page.fill("#subscription", "synthetic123")
+            page.click("#signin-form button[type=submit]")
+            page.locator("#choices input").nth(1).check()
+            page.click("#plan-form button")
+            page.locator("#payment-details").wait_for()
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            page.click("#signout")
+            assert page.input_value("#subscription") == ""
+            assert not page.locator("#history li").count()
+        assert not failures
+        browser.close()

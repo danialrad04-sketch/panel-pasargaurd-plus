@@ -15,47 +15,51 @@
   <div class="shell">
     <aside class="sidebar">
       <a class="brand" href="#overview">
-        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <svg class="brand-mark" aria-hidden="true" viewBox="0 0 48 48" fill="none">
+          <path d="M24 2 44 10v12c0 11-9 19-20 24C13 41 4 33 4 22V10Z" fill="currentColor"/>
+          <path d="M24 2v44C13 41 4 33 4 22V10Z" fill="#fff" opacity=".19"/>
+          <path d="m15 23 6 6 13-14" stroke="#09253a" stroke-width="4.3" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
         <span><strong>پاسارگارد پلاس</strong><small>مدیریت پرداخت</small></span>
       </a>
       <div class="sidebar-menus">
         <p class="nav-label">میز کار پرداخت</p>
         <nav class="navigation" aria-label="میز کار پرداخت">
-          <a href="#overview" data-tab="overview" aria-current="page"><i class="icon i-grid" aria-hidden="true"></i>نمای کلی</a>
-          <a href="#orders" data-tab="orders"><i class="icon i-order" aria-hidden="true"></i>سفارش‌ها</a>
-          <a href="#receipts" data-tab="receipts"><i class="icon i-receipt" aria-hidden="true"></i>صف فیش‌ها</a>
-          <a href="#deposits" data-tab="deposits"><i class="icon i-deposit" aria-hidden="true"></i>واریزی‌ها</a>
+          <a href="#overview" data-tab="overview" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"/></svg>نمای کلی</a>
+          <a href="#orders" data-tab="orders"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16l1 12q0 2-2 2H5q-2 0-2-2z M8 10V6a4 4 0 0 1 8 0v4"/></svg>سفارش‌ها</a>
+          <a href="#receipts" data-tab="receipts"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22V3l3 2 4-2 4 2 3-2v19l-3-2-4 2-4-2z M9 10h6 M9 14h4"/></svg>صف فیش‌ها</a>
+          <a href="#deposits" data-tab="deposits"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v12 M7 9l5 5 5-5 M4 14v4q0 2 2 2h12q2 0 2-2v-4"/></svg>واریزی‌ها</a>
         </nav>
         <p class="nav-label">مدیریت سرویس</p>
         <nav class="navigation" aria-label="مدیریت سرویس">
-          <a href="#catalog" data-tab="catalog"><i class="icon i-card" aria-hidden="true"></i>پلن‌ها</a>
-          <a href="#operations" data-tab="operations"><i class="icon i-support" aria-hidden="true"></i>عملیات و پشتیبانی</a>
-          <a href="#activity" data-tab="activity"><i class="icon i-activity" aria-hidden="true"></i>فعالیت‌ها</a>
-          <a href="#settings" data-tab="settings"><i class="icon i-settings" aria-hidden="true"></i>تنظیمات</a>
+          <a href="#catalog" data-tab="catalog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2Z M2 10h20 M6 15h4"/></svg>پلن‌ها</a>
+          <a href="#operations" data-tab="operations"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v-4a8 8 0 0 1 16 0v6q0 4-5 4h-3 M4 11h3v6H4a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2 M20 11h-3v6h3a2 2 0 0 0 2-2v-2a2 2 0 0 0-2-2"/></svg>عملیات و پشتیبانی</a>
+          <a href="#activity" data-tab="activity"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2-6L3 8m0-5v5h5 M12 7v5l3 2"/></svg>فعالیت‌ها</a>
+          <a href="#settings" data-tab="settings"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h9m6 0h3 M3 17h3m6 0h9 M12 7a3 3 0 1 0 6 0 3 3 0 0 0-6 0 M6 17a3 3 0 1 0 6 0 3 3 0 0 0-6 0"/></svg>تنظیمات</a>
         </nav>
       </div>
       <div class="sidebar-footer">
-        <a href="/" target="_blank" rel="noopener"><i class="icon i-external" aria-hidden="true"></i>صفحهٔ پرداخت</a>
+        <a href="/" target="_blank" rel="noopener"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h7v7 M21 3 11 13 M9 5H5q-2 0-2 2v12q0 2 2 2h12q2 0 2-2v-4"/></svg>صفحهٔ پرداخت</a>
         <div class="profile"><span aria-hidden="true">م</span><div><strong>مدیر پرداخت</strong><small>پاسارگارد پلاس</small></div></div>
       </div>
     </aside>
     <main id="main" tabindex="-1">
       <header class="topbar">
         <div class="topbar-start">
-          <button type="button" id="open-sections" class="button subtle icon-button" aria-label="باز کردن منو" title="باز کردن منو" aria-haspopup="dialog" aria-controls="sections-dialog"><i class="icon i-menu" aria-hidden="true"></i></button>
+          <button type="button" id="open-sections" class="button subtle icon-button" aria-label="باز کردن منو" title="باز کردن منو" aria-haspopup="dialog" aria-controls="sections-dialog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18 M3 12h18 M3 19h18"/></svg></button>
           <div class="crumb"><span>میز کار</span><i class="crumb-divider" aria-hidden="true"></i><strong id="title">نمای کلی</strong></div>
         </div>
         <form id="global-search-form" class="top-search" role="search">
           <label class="sr-only" for="global-search">جست‌وجوی سفارش</label>
-          <button class="button icon-button" type="submit" aria-label="جست‌وجوی سفارش"><i class="icon i-search" aria-hidden="true"></i></button>
+          <button class="button icon-button" type="submit" aria-label="جست‌وجوی سفارش"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a7 7 0 1 0 14 0 7 7 0 0 0-14 0 M15 15l6 6"/></svg></button>
           <input id="global-search" name="q" type="search" autocomplete="off" maxlength="100" placeholder="جست‌وجوی سفارش…">
         </form>
         <div class="toolbar">
           <span id="sync-state" class="sync-state" aria-label="وضعیت همگام‌سازی"><span class="live-dot" aria-hidden="true"></span><span id="sync-time">—</span></span>
-          <button type="button" id="theme" class="button subtle icon-button" aria-label="حالت تاریک" title="تغییر پوسته" aria-pressed="false"><i class="icon i-theme" aria-hidden="true"></i></button>
-          <button type="button" id="refresh" class="button subtle" aria-label="به‌روزرسانی داده‌ها"><span class="refresh-mark" aria-hidden="true">↻</span><span class="refresh-label">به‌روزرسانی</span></button>
+          <button type="button" id="theme" class="button subtle icon-button" aria-label="حالت تاریک" title="تغییر پوسته" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 14A9 9 0 1 1 10 3a8 8 0 0 0 11 11Z"/></svg></button>
+          <button type="button" id="refresh" class="button subtle" aria-label="به‌روزرسانی داده‌ها"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 0 1 15-6l3 3m0-5v5h-5 M21 13a9 9 0 0 1-15 6l-3-3m0 5v-5h5"/></svg><span class="refresh-label">به‌روزرسانی</span></button>
           <form action="/admin/logout" method="post" class="logout-form">
-            <button class="button subtle icon-button" type="submit" aria-label="خروج از پنل" title="خروج از پنل"><i class="icon i-logout" aria-hidden="true"></i></button>
+            <button class="button subtle icon-button" type="submit" aria-label="خروج از پنل" title="خروج از پنل"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3H5q-2 0-2 2v14q0 2 2 2h6 M10 12h11m-5-5 5 5-5 5"/></svg></button>
           </form>
         </div>
       </header>
@@ -66,11 +70,11 @@
           <section class="payment-hero surface" aria-labelledby="overview-title">
             <div class="hero-copy">
               <p id="today" class="hero-date"></p>
-              <h1 id="overview-title">دفتر مدیریت پرداخت</h1>
-              <p>سفارش‌ها، فیش‌های منتظر بررسی و واریزی‌ها</p>
+              <h1 id="overview-title">گزارش پرداخت‌ها</h1>
+              <p>پیگیری سفارش‌ها و تطبیق واریزهای بانکی</p>
               <div class="hero-actions">
-                <a class="button primary" href="#receipts"><i class="icon i-receipt" aria-hidden="true"></i>بررسی فیش‌ها</a>
-                <a class="button subtle" href="#orders"><i class="icon i-order" aria-hidden="true"></i>همهٔ سفارش‌ها</a>
+                <a class="button primary" href="#receipts"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22V3l3 2 4-2 4 2 3-2v19l-3-2-4 2-4-2z M9 10h6 M9 14h4"/></svg>بررسی فیش‌ها</a>
+                <a class="button subtle" href="#orders"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16l1 12q0 2-2 2H5q-2 0-2-2z M8 10V6a4 4 0 0 1 8 0v4"/></svg>همهٔ سفارش‌ها</a>
               </div>
             </div>
             <div class="hero-ledger">
@@ -80,10 +84,10 @@
             </div>
           </section>
           <div class="metrics">
-            <a href="#orders" id="paid-link" class="metric metric-ok"><div><span>تأییدشده در بازه</span><strong id="paid-metric">—</strong></div><i class="icon i-card" aria-hidden="true"></i></a>
-            <a href="#receipts" id="review-metric-link" class="metric metric-warn"><div><span>در صف بررسی</span><strong id="review-metric">—</strong></div><i class="icon i-receipt" aria-hidden="true"></i></a>
-            <a href="#orders" id="awaiting-link" class="metric"><div><span>در انتظار واریز</span><strong id="awaiting-metric">—</strong></div><i class="icon i-order" aria-hidden="true"></i></a>
-            <a href="#deposits" class="metric metric-alert" id="unmatched-link"><div><span>واریز بدون سفارش</span><strong id="unmatched">—</strong></div><i class="icon i-deposit" aria-hidden="true"></i></a>
+            <a href="#orders" id="paid-link" class="metric metric-ok"><div><span>تأییدشده در بازه</span><strong id="paid-metric">—</strong></div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2Z M2 10h20 M6 15h4"/></svg></a>
+            <a href="#receipts" id="review-metric-link" class="metric metric-warn"><div><span>در صف بررسی</span><strong id="review-metric">—</strong></div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22V3l3 2 4-2 4 2 3-2v19l-3-2-4 2-4-2z M9 10h6 M9 14h4"/></svg></a>
+            <a href="#orders" id="awaiting-link" class="metric"><div><span>در انتظار واریز</span><strong id="awaiting-metric">—</strong></div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16l1 12q0 2-2 2H5q-2 0-2-2z M8 10V6a4 4 0 0 1 8 0v4"/></svg></a>
+            <a href="#deposits" class="metric metric-alert" id="unmatched-link"><div><span>واریز بدون سفارش</span><strong id="unmatched">—</strong></div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v12 M7 9l5 5 5-5 M4 14v4q0 2 2 2h12q2 0 2-2v-4"/></svg></a>
           </div>
           <div class="activation-strip surface">
             <div><h2>فعال‌سازی اشتراک</h2><p id="oldest-activation" class="text-muted"></p></div>
@@ -150,7 +154,7 @@
         </section>
         <section id="orders" data-view hidden>
           <div class="page-heading page-heading-row"><div><h1>سفارش‌ها</h1><p>پیگیری سفارش و بررسی تصویر فیش</p></div>
-            <button type="button" id="export-orders" class="button subtle"><i class="icon i-deposit" aria-hidden="true"></i>خروجی CSV</button>
+            <button type="button" id="export-orders" class="button subtle"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v12 M7 9l5 5 5-5 M4 14v4q0 2 2 2h12q2 0 2-2v-4"/></svg>خروجی CSV</button>
           </div>
           <article class="surface listing">
             <div class="list-tabs" role="group" aria-label="فیلتر سریع سفارش‌ها">
@@ -173,6 +177,7 @@
           </article>
         </section>
         <section id="operations" data-view hidden>
+          <div class="page-heading"><h1>عملیات و پشتیبانی</h1><p>رسیدگی به پرداخت‌ها، پیام‌های مشتریان و اطلاعیه‌ها</p></div>
           <div class="panel">
             <h2>صف رسیدگی</h2>
             <label class="field">دستهٔ کار
@@ -346,7 +351,7 @@
     </form>
   </dialog>
   <dialog id="order-dialog" aria-labelledby="detail-title">
-    <div class="dialog-head"><div class="dialog-title-group"><span class="dialog-icon"><i class="icon i-receipt" aria-hidden="true"></i></span><div><h2 id="detail-title">جزئیات سفارش</h2><p id="detail-id" dir="ltr"></p></div></div><form method="dialog"><button id="close-order" class="button subtle icon-button" type="submit" aria-label="بستن جزئیات سفارش"><i class="icon i-close" aria-hidden="true"></i></button></form></div>
+    <div class="dialog-head"><div class="dialog-title-group"><span class="dialog-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22V3l3 2 4-2 4 2 3-2v19l-3-2-4 2-4-2z M9 10h6 M9 14h4"/></svg></span><div><h2 id="detail-title">جزئیات سفارش</h2><p id="detail-id" dir="ltr"></p></div></div><form method="dialog"><button id="close-order" class="button subtle icon-button" type="submit" aria-label="بستن جزئیات سفارش"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5"/></svg></button></form></div>
     <div id="detail-content"></div>
   </dialog>
   <dialog id="plan-dialog" aria-labelledby="plan-dialog-title">

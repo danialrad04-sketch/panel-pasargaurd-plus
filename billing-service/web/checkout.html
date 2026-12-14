@@ -9,39 +9,65 @@
   <link rel="stylesheet" href="/checkout.css">
   <script src="/checkout.js" defer></script>
 </head>
-<body>
-  <header>
-    <a class="brand" href="/">پاسارگارد پلاس</a>
-    <a href="/customer" target="_blank" rel="noopener noreferrer">حساب کاربری و کیف پول</a>
-    <a class="admin-link" href="/admin">پنل مدیریت</a>
+<body class="renewal">
+  <header class="site-header">
+    <a class="brand" href="/"><svg class="brand-mark" aria-hidden="true" viewBox="0 0 48 48" fill="none">
+          <path d="M24 2 44 10v12c0 11-9 19-20 24C13 41 4 33 4 22V10Z" fill="currentColor"/>
+          <path d="M24 2v44C13 41 4 33 4 22V10Z" fill="#fff" opacity=".19"/>
+          <path d="m15 23 6 6 13-14" stroke="#09253a" stroke-width="4.3" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>پاسارگارد پلاس</a>
+    <nav>
+      <button type="button" class="plain" id="help" aria-label="راهنمای تمدید"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM9.4 9a2.7 2.7 0 1 1 4.2 2.3q-1.6 1-1.6 2.5M12 17h.01"/></svg><span>راهنما</span></button>
+      <a class="nav-action" href="/customer"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21a8 7 0 0 1 16 0"/></svg>حساب کاربری</a>
+    </nav>
   </header>
   <main>
-    <div class="intro">
-      <h1>تمدید اشتراک</h1>
-      <p>پلن را انتخاب کنید، مبلغ دقیق را کارت‌به‌کارت کنید و نتیجهٔ تمدید را همین‌جا ببینید.</p>
-    </div>
-    <noscript>برای ثبت و پیگیری پرداخت، جاوااسکریپت مرورگر را فعال کنید.</noscript>
+    <noscript>جاوااسکریپت مرورگر را فعال کنید.</noscript>
     <p id="notice" role="status" hidden></p>
     <button id="retry" hidden type="button">تلاش دوباره</button>
-    <section class="surface" id="signin">
-      <h2>ورود با اشتراک</h2>
-      <form id="signin-form">
-        <label for="subscription">لینک یا توکن اشتراک</label>
-        <input id="subscription" type="password" dir="ltr" required maxlength="2048" autocomplete="off" spellcheck="false">
-        <button type="submit">نمایش پلن‌ها و سفارش‌ها</button>
-      </form>
+    <section id="signin">
+      <div class="entry">
+        <div class="entry-icon"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 1 0-7-7L12 5M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 1 0 7 7L12 19"/></svg></div>
+        <h1>تمدید اشتراک</h1>
+        <p>برای مشاهدهٔ پلن‌ها و پیگیری پرداخت، لینک اشتراکتان را وارد کنید.</p>
+        <form id="signin-form">
+          <label for="subscription">لینک یا توکن اشتراک</label>
+          <div class="token-field">
+            <input id="subscription" type="password" dir="ltr" required maxlength="2048" placeholder="https://…/sub/…" autocomplete="off" spellcheck="false">
+            <button type="button" id="paste" class="secondary"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5H5v16h14V5h-4M9 3h6v4H9zM9 12h6M9 16h4"/></svg> چسباندن</button>
+          </div>
+          <button type="submit" class="primary">مشاهدهٔ پلن‌ها <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
+        </form>
+        <div class="split">یا</div>
+        <a class="new-link" href="/customer"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 8V6a2 2 0 0 0-2-2H5a3 3 0 0 0 0 6h15v10H5a3 3 0 0 1-3-3V7M21 13h-4a2 2 0 1 0 0 4h4z"/></svg><span>خرید اشتراک جدید<small>ورود به حساب و کیف پول</small></span><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg></a>
+      </div>
+      <aside class="landscape" aria-label="مراحل تمدید">
+        <div class="guide">
+          <div class="guide-top"><span id="step">گام ۱ از ۳</span>
+            <div class="dots"><button aria-label="گام اول" aria-pressed="true"></button><button aria-label="گام دوم" aria-pressed="false"></button><button aria-label="گام سوم" aria-pressed="false"></button></div>
+          </div>
+          <div aria-live="polite">
+            <h2 id="tip-title">پلن مناسب را انتخاب کنید</h2>
+            <p id="tip-text">مدت، حجم و قیمت پلن‌ها را با هم مقایسه کنید.</p>
+          </div>
+          <button id="next-tip" aria-label="گام بعدی"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
+        </div>
+      </aside>
     </section>
     <div id="account" hidden>
-      <div class="account-tools"><button type="button" class="secondary" id="signout">خروج از اشتراک</button></div>
+      <div class="account-tools">
+        <h1>تمدید اشتراک</h1>
+        <button type="button" class="secondary" id="signout">تغییر اشتراک</button>
+        <a class="nav-action" target="_blank" rel="noopener noreferrer" href="/customer"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 8V6a2 2 0 0 0-2-2H5a3 3 0 0 0 0 6h15v10H5a3 3 0 0 1-3-3V7M21 13h-4a2 2 0 1 0 0 4h4z"/></svg>حساب و کیف پول</a>
+      </div>
       <div class="workspace">
-        <section class="surface">
-          <h2>انتخاب پلن تمدید</h2>
-          <p>این سفارش فقط در تاریخچهٔ لینک ذخیره می‌شود. اگر از حساب اپ خرید کرده‌اید، برای حفظ امکان لغو و بازگشت وجه از <a href="/customer" target="_blank" rel="noopener noreferrer">حساب کاربری ← تمدید اشتراک</a> اقدام کنید.</p>
+        <section class="surface catalog">
+          <h2>انتخاب پلن</h2>
           <form id="plan-form">
-            <label for="plan">مدت، حجم و قیمت</label>
-            <select id="plan" required></select>
-            <button type="submit">دریافت مبلغ و شماره کارت</button>
+            <fieldset id="choices"><legend>پلن‌های تمدید</legend></fieldset>
+            <button type="submit" class="primary">دریافت مبلغ و شماره کارت <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
           </form>
+          <p>این سفارش در تاریخچهٔ لینک ثبت می‌شود. برای حفظ امکان لغو خریدهای اپ، از <a href="/customer" target="_blank" rel="noopener noreferrer">حساب کاربری</a> تمدید کنید.</p>
         </section>
         <section class="surface history-panel">
           <h2 class="history-title">سفارش‌های قبلی</h2>
@@ -85,5 +111,19 @@
       </div>
     </div>
   </main>
+  <footer>
+    <span><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 10V7a5 5 0 1 1 10 0v3M5 10h14v11H5zM12 14v3"/></svg>لینک اشتراک را خصوصی نگه دارید.</span>
+    <a href="/admin">ورود مدیران</a>
+  </footer>
+  <dialog id="guide" aria-labelledby="guide-title">
+    <button class="plain" id="close-help" aria-label="بستن">×</button>
+    <h2 id="guide-title">راهنمای تمدید</h2>
+    <h3>لینک اشتراک کجاست؟</h3>
+    <p>لینک را از پیام خرید یا قسمت اشتراک در برنامهٔ اتصال کپی کنید. اگر با حساب اپ خرید کرده‌اید، از بخش سفارش‌های حساب، «دریافت لینک» را بزنید.</p>
+    <h3>چرا مبلغ واریز کمی متفاوت است؟</h3>
+    <p>برای شناسایی واریز، مبلغ سفارش ممکن است تا ۹۹۹ تومان بیشتر از قیمت پلن باشد. همان مبلغ دقیق را فقط یک بار بفرستید.</p>
+    <h3>بعد از واریز چه کار کنم؟</h3>
+    <p>سفارش را با همان لینک پیگیری کنید. برای بررسی دستی، تصویر رسید یا شمارهٔ پیگیری را بفرستید. پس از تأیید پرداخت، تا نمایش «تمدید شد» صبر کنید.</p>
+  </dialog>
 </body>
 </html>

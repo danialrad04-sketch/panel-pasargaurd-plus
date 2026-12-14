@@ -10,41 +10,69 @@
   <script src="/customer.js" defer></script>
 </head>
 <body>
-  <header><a class="brand" href="/">پاسارگارد پلاس</a><a href="/">تمدید بدون ورود</a></header>
+  <header class="site-header"><a class="brand" href="/"><svg class="brand-mark" aria-hidden="true" viewBox="0 0 48 48" fill="none">
+          <path d="M24 2 44 10v12c0 11-9 19-20 24C13 41 4 33 4 22V10Z" fill="currentColor"/>
+          <path d="M24 2v44C13 41 4 33 4 22V10Z" fill="#fff" opacity=".19"/>
+          <path d="m15 23 6 6 13-14" stroke="#09253a" stroke-width="4.3" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>پاسارگارد پلاس</a><a href="/" class="nav-action">تمدید با لینک</a></header>
   <main>
-    <h1>حساب من</h1>
+
     <p role="status" id="notice">در حال بررسی حساب…</p>
     <noscript>جاوااسکریپت مرورگر را فعال کنید.</noscript>
-    <section class="surface" id="signin" hidden>
-      <h2>ورود با حساب اپ</h2>
+    <section id="signin" hidden>
+      <div class="scenery">
+        <h1>حساب <span>پاسارگارد پلاس</span></h1>
+        <p>خرید، تمدید و پیگیری پرداخت‌های شما در وب و اپلیکیشن</p>
+      </div>
+      <div class="credentials">
+      <svg class="profile" width="48" height="48" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2"/></svg>
+      <h2>ورود به حساب</h2>
       <form id="login" method="post">
-        <label>نشانی جیمیل<input id="email" type="email" dir="ltr" autocomplete="username" required maxlength="128"></label>
+        <label>نشانی جیمیل<input placeholder="name@gmail.com" id="email" type="email" dir="ltr" autocomplete="username" required maxlength="128"></label>
         <label id="code-label" hidden>کد شش‌رقمی ایمیل<input id="code" dir="ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
-        <label><span id="password-label">رمز عبور</span><input id="password" type="password" dir="ltr" autocomplete="current-password" maxlength="128" required></label>
-        <button id="submit-login">ورود</button>
+        <label><span id="password-label">رمز عبور</span><input id="password" placeholder="••••••••••••" type="password" dir="ltr" autocomplete="current-password" maxlength="128" required></label>
+        <button id="submit-login">ورود به حساب</button>
         <button type="button" class="secondary" id="send">ثبت‌نام یا بازیابی رمز با کد ایمیل</button>
         <button type="button" class="secondary" id="back" hidden>بازگشت به ورود</button>
       </form>
+      </div>
     </section>
     <div id="account" hidden>
-      <section class="surface summary">
-        <div><bdi id="identity"></bdi><p>موجودی کیف پول</p><strong id="balance"></strong></div>
-        <div><button id="refresh" class="secondary">به‌روزرسانی</button> <button id="logout" class="secondary">خروج</button></div>
-      </section>
+      <div class="identity-bar">
+        <div><h1>حساب من</h1><bdi id="identity"></bdi></div>
+        <button id="logout" class="secondary">خروج از حساب</button>
+      </div>
       <div class="workspace">
-        <section class="surface">
+        <div class="sidebar">
+          <section class="wallet">
+            <div>
+              <svg width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11V8a2 2 0 0 0-2-2H5a2 2 0 0 1 0-4h11v4M3 4v15a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-3"/><rect x="14" y="11" width="8" height="5" rx="2"/><circle cx="17" cy="13.5" r=".4"/></svg>
+              موجودی کیف پول
+            </div>
+            <strong id="balance">…</strong>
+          </section>
+          <section class="surface">
           <h2>خرید و تمدید</h2>
           <form id="purchase" method="post">
             <label>نوع سفارش<select id="kind"><option value="new">اشتراک جدید</option><option value="renew">تمدید اشتراک</option></select></label>
             <label id="link-label" hidden>لینک یا توکن اشتراک<input id="link" dir="ltr" type="password" autocomplete="off" maxlength="2048"></label>
             <label>پلن<select id="plan" required></select></label>
             <label>روش پرداخت<select id="method"><option value="CARD_TO_CARD">کارت‌به‌کارت</option><option value="WALLET">کیف پول</option></select></label>
-            <button id="buy">ثبت سفارش</button>
+            <div class="total"><span>قیمت پلن</span><strong id="price">…</strong></div>
+            <button id="buy" disabled>ثبت سفارش</button>
           </form>
-        </section>
+          </section>
+        </div>
         <section class="surface">
-          <h2>سفارش‌های حساب</h2>
-          <p>برای مشاهده نتیجه پرداخت، به‌روزرسانی را بزنید.</p>
+          <div class="orders-heading">
+            <h2>سفارش‌های من</h2>
+            <button id="refresh" class="secondary">به‌روزرسانی</button>
+          </div>
+          <div id="empty" hidden>
+            <svg width="68" height="68" viewBox="0 0 56 56" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 5h32v46l-8-5-8 5-8-5-8 5Z" fill="white"/><path d="M20 15h16m-16 8h9m-9 12h16"/></svg>
+            <h3>هنوز سفارشی ندارید</h3>
+            <p>پس از انتخاب پلن، جزئیات پرداخت و وضعیت فعال‌سازی را اینجا می‌بینید.</p>
+          </div>
           <div id="orders"></div>
         </section>
       </div>
@@ -57,5 +85,11 @@
       </form>
     </template>
   </main>
+  <dialog id="decision" aria-labelledby="question" aria-describedby="explanation">
+    <h2 id="question"></h2>
+    <p id="explanation"></p>
+    <strong id="decision-price"></strong>
+    <div><button id="dismiss" class="secondary" autofocus>انصراف</button><button id="proceed"></button></div>
+  </dialog>
 </body>
 </html>

@@ -38,6 +38,22 @@ async function run(action) {
   }
 }
 
+function confirmPayment(title, detail, amount, action, danger = false) {
+  const dialog = el("decision");
+  el("question").textContent = title;
+  el("explanation").textContent = detail;
+  el("decision-price").textContent = money(amount);
+  el("proceed").textContent = action;
+  el("proceed").classList.toggle("danger", danger);
+  return new Promise(resolve => {
+    dialog.returnValue = "";
+    dialog.onclose = () => resolve(dialog.returnValue === "yes");
+    el("dismiss").onclick = () => dialog.close();
+    el("proceed").onclick = () => dialog.close("yes");
+    dialog.showModal();
+  });
+}
+
 async function api(path, body, headers = {}) {
   const json = body && !(body instanceof FormData);
   const response = await fetch("/v1/" + path, {
@@ -65,6 +81,7 @@ async function api(path, body, headers = {}) {
 }
 
 function verification(enabled) {
+  document.querySelector(".credentials h2").textContent = enabled ? "تأیید ایمیل" : "ورود به حساب";
   el("code-label").hidden = el("back").hidden = !enabled;
   el("code").required = enabled;
   el("email").readOnly = enabled;
@@ -119,26 +136,39 @@ function renderOrder(order, refund) {
     APPROVED: ready ? "فعال شد" : "پرداخت تأیید شد، در انتظار فعال‌سازی",
     EXPIRED: "پایان مهلت", REJECTED: "رد شد",
   };
-  add(row, "h3", order.plan_title_fa + " · " + money(order.final_price_toman));
+  const heading = add(row, "div", "");
+  heading.className = "order-title";
+  add(heading, "h3", order.plan_title_fa);
+  const state = add(heading, "span", labels[order.status] || "در حال بررسی");
+  state.className = "state";
+  if (ready && !refund) state.classList.add("ready");
+  if (refund || ["EXPIRED", "REJECTED"].includes(order.status)) state.classList.add("closed");
+  const invoice = add(row, "div", "");
+  invoice.className = "invoice";
+  add(invoice, "strong", money(order.final_price_toman));
+  add(invoice, "span", order.payment_method === "WALLET" ? "کیف پول" : "کارت‌به‌کارت");
+  if (order.created_at_ms) add(invoice, "time", new Date(order.created_at_ms).toLocaleDateString("fa-IR"));
   add(row, "small", order.id).dir = "ltr";
   if (refund) {
-    add(row, "p", refund.finished ? "برگشت به کیف پول · " + money(refund.amount) : "در حال لغو و بازگشت وجه");
+    state.textContent = refund.finished ? "لغو شد" : "در حال لغو";
+    add(row, "p", refund.finished ? "برگشت به کیف پول · " + money(refund.amount) : "در حال بررسی بازگشت وجه");
     return;
   }
-  add(row, "p", labels[order.status] || "در حال بررسی");
   if (order.status === "AWAITING_RECEIPT") {
     const card = order.destination_card;
     add(row, "p", "مبلغ دقیق بالا را تا " + new Date(order.expires_at_ms).toLocaleString("fa-IR") + " واریز کنید.");
     const box = add(row, "div", "");
     box.className = "card";
-    add(box, "strong", card.card_number).dir = "ltr";
+    add(box, "strong", card.card_number.replace(/(.{4})(?=.)/g, "$1 ")).dir = "ltr";
     add(box, "span", card.holder_name_fa + " · " + card.bank_name_fa);
     add(box, "button", "کپی شماره کارت").onclick = () => run(async () => {
       await navigator.clipboard.writeText(card.card_number);
       return "شماره کارت کپی شد.";
     });
     const form = el("receipt").content.firstElementChild.cloneNode(true);
-    row.append(form);
+    const details = add(row, "details", "");
+    add(details, "summary", "ثبت رسید و شماره پیگیری");
+    details.append(form);
     form.onsubmit = event => {
       event.preventDefault();
       run(async () => {
@@ -169,7 +199,7 @@ function renderOrder(order, refund) {
     button.className = "cancel";
     button.onclick = () => run(async () => {
       const { amount, quote } = await api(cancel + "-preview");
-      if (!confirm("اشتراک غیرفعال خواهد شد و " + money(amount) + " به کیف پول برمی‌گردد. لغو شود؟")) return;
+      if (!await confirmPayment("لغو اشتراک", order.plan_title_fa + " غیرفعال می‌شود. مبلغ زیر به کیف پول شما برمی‌گردد.", amount, "تأیید لغو", true)) return;
       await api(cancel, { quote });
       await refresh();
       return "درخواست لغو ثبت شد.";
@@ -181,7 +211,7 @@ async function refresh() {
   const [wallet, history] = await Promise.all([api("customer/wallet"), api("billing/orders?limit=100")]);
   el("balance").textContent = money(wallet.balance_toman);
   el("orders").replaceChildren();
-  if (!history.orders.length) add(el("orders"), "p", "هنوز سفارشی ندارید.");
+  el("empty").hidden = history.orders.length > 0;
   for (const order of history.orders) renderOrder(order, wallet.refunds.find(item => item.order_id === order.id));
 }
 
@@ -193,15 +223,22 @@ async function load() {
   await refresh();
   const { plans } = await api("billing/plans");
   el("plan").replaceChildren(...plans.map(plan => {
-    const option = new Option(plan.title_fa + " · " + money(plan.price_toman), plan.id);
+    const option = new Option(plan.title_fa, plan.id);
     option.dataset.price = plan.price_toman;
     return option;
   }));
   el("buy").disabled = !plans.length;
+  updatePurchase();
   if (!plans.length) return "فعلاً پلنی برای فروش وجود ندارد.";
 }
 
-el("refresh").onclick = () => run(load);
+function updatePurchase() {
+  const plan = el("plan").selectedOptions[0];
+  el("price").textContent = plan ? money(Number(plan.dataset.price)) : "—";
+  el("buy").textContent = el("method").value === "WALLET" ? "بررسی و پرداخت" : "ثبت سفارش و دریافت شماره کارت";
+}
+el("plan").onchange = el("method").onchange = updatePurchase;
+el("refresh").onclick = () => run(refresh);
 el("kind").onchange = () => {
   const renewal = el("kind").value === "renew";
   el("link-label").hidden = !renewal;
@@ -221,7 +258,7 @@ el("purchase").onsubmit = event => {
     }
     if (body.payment_method === "WALLET") {
       body.expected_price_toman = Number(plan.dataset.price);
-      if (!confirm(el("kind").selectedOptions[0].text + " · " + plan.text + " از کیف پول پرداخت شود؟")) return;
+      if (!await confirmPayment("پرداخت از کیف پول", el("kind").selectedOptions[0].text + " · " + plan.text, body.expected_price_toman, "تأیید پرداخت")) return;
     }
     const key = JSON.stringify([body, headers]);
     if (!attempts.has(key)) attempts.set(key, crypto.randomUUID());
@@ -230,7 +267,7 @@ el("purchase").onsubmit = event => {
     attempts.delete(key);
     el("link").value = "";
     await refresh();
-    el("orders").scrollIntoView({ block: "nearest" });
+    el("orders").firstElementChild?.scrollIntoView({ block: "start" });
     return "سفارش ثبت شد. وضعیت آن را در سفارش‌های حساب ببینید.";
   });
 };

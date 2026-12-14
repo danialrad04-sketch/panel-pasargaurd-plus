@@ -93,7 +93,16 @@ function renderHistory() {
     button.type = "button";
     button.className = "secondary";
     const label = statusText(order)[0];
-    button.textContent = order.plan_title_fa + " · " + label;
+    const name = document.createElement("span");
+    name.textContent = order.plan_title_fa;
+    const timestamp = document.createElement("small");
+    timestamp.textContent = datetime.format(order.created_at_ms);
+    name.append(timestamp);
+    const state = document.createElement("span");
+    state.className = "status";
+    state.textContent = label;
+    state.dataset.state = order.activation_status || order.status;
+    button.append(name, state);
     button.setAttribute("aria-pressed", order.id === selected?.id);
     button.addEventListener("click", () => run(async () => {
       showOrder(await request("orders/" + encodeURIComponent(order.id)));
@@ -118,7 +127,7 @@ function showOrder(order) {
   const [label, description] = statusText(order);
   byId("order").hidden = false;
   if (byId("status").textContent !== label) byId("status").textContent = label;
-  byId("status").dataset.state = order.status;
+  byId("status").dataset.state = order.activation_status || order.status;
   byId("plan-name").textContent = order.plan_title_fa;
   byId("status-description").textContent = description;
   byId("amount").textContent = money.format(order.final_price_toman) + " تومان";
@@ -177,10 +186,28 @@ async function signIn(value) {
     token = subscriptionToken(value);
     notice("در حال دریافت پلن‌ها و سفارش‌ها…");
     const [catalog, history] = await Promise.all([request("plans"), request("orders")]);
-    const plans = catalog.plans.map((plan) => new Option(
-      plan.title_fa + " · " + money.format(plan.price_toman) + " تومان", plan.id,
-    ));
-    byId("plan").replaceChildren(...plans);
+    const plans = catalog.plans.map((plan, index) => {
+      const row = document.createElement("label");
+      const radio = document.createElement("input");
+      radio.type = "radio";
+      radio.name = "plan";
+      radio.value = plan.id;
+      radio.checked = index === 0;
+      const title = document.createElement("span");
+      title.textContent = plan.title_fa;
+      const features = document.createElement("small");
+      features.textContent = [plan.duration_days && money.format(plan.duration_days) + " روز",
+        plan.max_devices && money.format(plan.max_devices) + " دستگاه"].filter(Boolean).join(" · ");
+      title.append(features);
+      const price = document.createElement("strong");
+      price.textContent = money.format(plan.price_toman);
+      const unit = document.createElement("small");
+      unit.textContent = "تومان";
+      price.append(unit);
+      row.append(radio, title, price);
+      return row;
+    });
+    byId("choices").replaceChildren(...plans);
     byId("plan-form").querySelector("button").disabled = !plans.length;
     for (const order of history.orders) orderList.set(order.id, order);
     byId("signin-form").reset();
@@ -189,7 +216,7 @@ async function signIn(value) {
     notice(plans.length ? "" : "در حال حاضر پلنی برای تمدید عرضه نشده است.");
     if (history.orders.length) showOrder(history.orders[0]);
     else renderHistory();
-    if (!panelOrigin) byId("plan").focus();
+    if (!panelOrigin) byId("choices").querySelector("input")?.focus();
   } catch (error) {
     token = "";
     if (panelOrigin) byId("retry").hidden = false;
@@ -222,7 +249,7 @@ byId("signout").addEventListener("click", () => run(() => {
   selected = null;
   orderList.clear();
   pendingKeys.clear();
-  byId("plan").replaceChildren();
+  byId("choices").replaceChildren();
   byId("history").replaceChildren();
   byId("receipt-form").reset();
   for (const id of ["status", "plan-name", "status-description", "amount", "order-id", "deadline", "card-number", "card-owner"]) {
@@ -237,7 +264,8 @@ byId("signout").addEventListener("click", () => run(() => {
 byId("plan-form").addEventListener("submit", (event) => {
   event.preventDefault();
   run(async () => {
-    const plan = byId("plan").value;
+    const plan = byId("choices").querySelector(":checked")?.value;
+    if (!plan) return;
     notice("در حال ثبت سفارش…");
     if (!pendingKeys.has(plan)) pendingKeys.set(plan, crypto.randomUUID());
     const order = await request("orders", {
@@ -307,3 +335,37 @@ byId("copy-amount").addEventListener("click", () => run(async () => {
   await navigator.clipboard.writeText(String(selected.final_price_toman));
   notice("مبلغ به تومان کپی شد.");
 }));
+
+byId("help").addEventListener("click", () => byId("guide").showModal());
+byId("close-help").addEventListener("click", () => byId("guide").close());
+byId("paste").addEventListener("click", async () => {
+  const input = byId("subscription");
+  input.focus();
+  try {
+    const value = (await navigator.clipboard.readText()).trim();
+    if (!value || value.length > input.maxLength) throw new Error();
+    if (!byId("signin").hidden) return;
+    input.value = value;
+    notice();
+  } catch {
+    notice("لینک را کپی کنید و در کادر اشتراک بچسبانید.");
+  }
+});
+
+const tips = [
+  ["پلن مناسب را انتخاب کنید", "مدت، حجم و قیمت پلن‌ها را با هم مقایسه کنید."],
+  ["مبلغ دقیق را واریز کنید", "مبلغ سفارش را بدون گرد کردن کارت‌به‌کارت کنید."],
+  ["تمدید را پیگیری کنید", "وضعیت سفارش را از همین لینک دنبال کنید."],
+];
+let step = 0;
+const dots = document.querySelectorAll(".dots button");
+function showTip(index) {
+  step = index;
+  byId("step").textContent = "گام " + money.format(index + 1) + " از ۳";
+  byId("tip-title").textContent = tips[index][0];
+  byId("tip-text").textContent = tips[index][1];
+  dots.forEach((dot, i) => dot.setAttribute("aria-pressed", i === index));
+}
+dots.forEach((dot, index) => dot.addEventListener("click", () => showTip(index)));
+byId("next-tip").addEventListener("click", () => showTip((step + 1) % tips.length));
+showTip(0);

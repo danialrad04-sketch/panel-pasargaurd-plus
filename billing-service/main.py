@@ -59,7 +59,7 @@ RIAL_NUMBER = r"(?:[0-9]{1,3}(?:[,٬،][0-9]{3}){1,3}|[0-9]{1,12})"
 WEB = Path(__file__).with_name("web")
 CHECKOUT_HEADERS = {
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; "
-    "img-src blob: data:; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'",
+    "font-src 'self'; img-src 'self' blob: data:; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'",
     "Referrer-Policy": "no-referrer",
     "X-Content-Type-Options": "nosniff",
 }
@@ -498,6 +498,12 @@ def checkout_script():
 @app.get("/checkout.css")
 def checkout_styles():
     return FileResponse(WEB / "checkout.css", media_type="text/css", headers=CHECKOUT_HEADERS)
+
+
+@app.get("/assets/summit.svg")
+def summit_art():
+    return FileResponse(WEB / "summit.svg", media_type="image/svg+xml",
+                        headers={"Cache-Control": "public, max-age=604800", "X-Content-Type-Options": "nosniff"})
 
 
 @app.get("/assets/fonts/{name}")

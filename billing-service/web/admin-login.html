@@ -12,14 +12,22 @@
 </head>
 <body class="login-page">
   <main class="login-layout">
+    <div class="login-scenery" aria-hidden="true">
+      <div class="login-wordmark">PASARGUARD <b>+</b></div>
+      <p>مدیریت پرداخت و اشتراک</p>
+    </div>
     <section class="login-panel surface" aria-labelledby="login-title">
       <div class="brand login-brand">
-        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <svg class="brand-mark" aria-hidden="true" viewBox="0 0 48 48" fill="none">
+          <path d="M24 2 44 10v12c0 11-9 19-20 24C13 41 4 33 4 22V10Z" fill="currentColor"/>
+          <path d="M24 2v44C13 41 4 33 4 22V10Z" fill="#fff" opacity=".19"/>
+          <path d="m15 23 6 6 13-14" stroke="#09253a" stroke-width="4.3" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
         <span><strong>پاسارگارد پلاس</strong><small>مدیریت پرداخت</small></span>
       </div>
       <div class="login-content">
         <h1 id="login-title">ورود به پنل مدیریت</h1>
-        <p class="text-muted">با حساب مدیر پرداخت وارد شوید.</p>
+        <p class="text-muted">نام کاربری و رمز عبور مدیر پرداخت را وارد کنید.</p>
         <form method="post" action="/admin/login" class="login-form grid gap-4">
           <!-- login-error -->
           <label class="field" for="login-username">نام کاربری
