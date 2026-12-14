@@ -1,3 +1,4 @@
+import hashlib
 import io
 import json
 import runpy
@@ -8,7 +9,7 @@ from unittest.mock import Mock
 import pytest
 
 
-@pytest.mark.parametrize("fail", [False, True])
+@pytest.mark.parametrize("fail", [False, "html", "asset"])
 def test_deploy(tmp_path, fail):
     deploy = runpy.run_path(str(Path(__file__).with_name("deploy-renewal.py")))["deploy"]
     service = Path(__file__).parent.resolve()
@@ -22,8 +23,18 @@ def test_deploy(tmp_path, fail):
             "Config": {"Env": [k + "=test" for k in env], "Labels": {
                 "com.docker.compose.project.working_dir": str(target),
                 "com.docker.compose.project": "billing-service", "com.docker.compose.service": "billing"}}}
-    deploy.__globals__.update(SERVICE=target, STATE=tmp_path, urlopen=lambda *a, **kw: io.BytesIO(
-        b"missing" if fail else b"panel-origin /customer.js"))
+
+    def fetch(url, timeout):
+        name = url.split("/")[-1].split("?")[0]
+        if "?v=" in url:
+            return io.BytesIO(b"stale" if fail == "asset" else (service / "web" / name).read_bytes())
+        page = "panel-origin"
+        for asset in ("checkout.css", "checkout.js", "customer.css", "customer.js"):
+            digest = hashlib.sha256((service / "web" / asset).read_bytes()).hexdigest()[:16]
+            page += f" /{asset}?v={digest}"
+        return io.BytesIO(b"missing" if fail == "html" else page.encode())
+
+    deploy.__globals__.update(SERVICE=target, STATE=tmp_path, urlopen=fetch)
 
     def backup(container, directory):
         directory.mkdir()
@@ -35,7 +46,7 @@ def test_deploy(tmp_path, fail):
         "services": {"billing": {"environment": env}}}), "cid"]),
         "run": Mock(), "check_health": Mock(), "backup_database": backup, "switch_image": switch}
     if fail:
-        with pytest.raises(RuntimeError, match="Missing renewal"):
+        with pytest.raises(RuntimeError, match="Missing renewal|Renewal asset mismatch"):
             deploy(updater)
         assert switch.call_count == 2 and ":before-" in switch.call_args.args[1]
     else:

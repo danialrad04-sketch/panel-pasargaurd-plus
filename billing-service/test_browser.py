@@ -25,6 +25,13 @@ def test_browser(service):
             route.fulfill(content_type="text/html; charset=utf-8", body=page_html)
             return
         assert req.url.startswith(PAY + "/") and token not in req.url
+        # Simulate the old unversioned assets still being present in a browser cache.
+        if req.url in (PAY + "/checkout.js", PAY + "/customer.js"):
+            route.fulfill(content_type="text/javascript", body="throw Error('stale script')")
+            return
+        if req.url in (PAY + "/checkout.css", PAY + "/customer.css"):
+            route.fulfill(content_type="text/css", body="body { display: none !important }")
+            return
         headers = req.all_headers()
         assert token not in headers.get("referer", "")
         result = client.request(req.method, req.url, headers=headers, content=req.post_data_buffer,

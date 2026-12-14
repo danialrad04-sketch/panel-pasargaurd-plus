@@ -1,4 +1,5 @@
 """Run from billing-service using pytest with httpx and the service dependencies."""
+import hashlib
 import io
 import os
 import sys
@@ -140,3 +141,18 @@ def test_wallet_price_and_owner(service):
     headers["X-Subscription-Token"] = "another"
     assert client.post(url, headers=headers, json=body).status_code == 409
     assert client.get("/v1/customer/wallet").json()["balance_toman"] == 10000000 - plan["price_toman"]
+
+@pytest.mark.parametrize("route", ["/", "/subscription", "/customer"])
+def test_customer_page_asset_versions(service, route):
+    client, _ = service
+    page = client.get(route)
+    assert page.headers["cache-control"] == "no-store"
+    names = ["checkout.css", "customer.css", "customer.js"] if route == "/customer" else ["checkout.css", "checkout.js"]
+    for name in names:
+        revision = hashlib.sha256((HERE / "web" / name).read_bytes()).hexdigest()[:16]
+        url = f"/{name}?v={revision}"
+        assert f'"{url}"' in page.text
+        assert f'"/{name}"' not in page.text
+        asset = client.get(url)
+        assert asset.headers["cache-control"] == "no-store"
+        assert hashlib.sha256(asset.content).hexdigest()[:16] == revision

@@ -234,9 +234,15 @@ if (panelOrigin) {
   byId("retry").addEventListener("click", () => location.reload());
   byId("signin").hidden = true;
   notice("در حال اتصال به اشتراک…");
+  const handshakeTimeout = window.setTimeout(() => {
+    notice("لینک از پنل دریافت نشد. پنجرهٔ پرداخت را ببندید و از صفحهٔ اشتراک دوباره باز کنید.");
+    byId("retry").hidden = false;
+  }, 8000);
   function receiveLogin(event) {
     if (event.source !== parent || event.origin !== panelOrigin ||
         event.data?.type !== "pg-login" || typeof event.data.token !== "string") return;
+    window.clearTimeout(handshakeTimeout);
+    byId("retry").hidden = true;
     window.removeEventListener("message", receiveLogin);
     run(() => signIn(event.data.token));
   }

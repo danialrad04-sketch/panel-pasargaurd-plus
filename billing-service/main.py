@@ -57,7 +57,22 @@ DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "0123456789" 
 SEPARATORS = str.maketrans("", "", ",٬،")
 RIAL_NUMBER = r"(?:[0-9]{1,3}(?:[,٬،][0-9]{3}){1,3}|[0-9]{1,12})"
 WEB = Path(__file__).with_name("web")
+# Keep each customer page paired with its own scripts and stylesheet on upgrades.
+WEB_REVISIONS = {
+    name: hashlib.sha256((WEB / name).read_bytes()).hexdigest()[:16]
+    for name in ("checkout.css", "checkout.js", "customer.css", "customer.js")
+}
+
+
+def customer_html(filename):
+    html = (WEB / filename).read_text(encoding="utf-8")
+    for name, revision in WEB_REVISIONS.items():
+        html = html.replace(f'"/{name}"', f'"/{name}?v={revision}"')
+    return html
+
+
 CHECKOUT_HEADERS = {
+    "Cache-Control": "no-store",
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; "
     "font-src 'self'; img-src 'self' blob: data:; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'",
     "Referrer-Policy": "no-referrer",
@@ -455,7 +470,7 @@ def health():
 
 @app.get("/")
 def checkout():
-    return FileResponse(WEB / "checkout.html", headers=CHECKOUT_HEADERS)
+    return HTMLResponse(customer_html("checkout.html"), headers=CHECKOUT_HEADERS)
 
 
 @app.get("/subscription")
@@ -468,14 +483,14 @@ def embedded_checkout():
     headers = {**CHECKOUT_HEADERS, "Cache-Control": "no-store"}
     policy = headers["Content-Security-Policy"]
     headers["Content-Security-Policy"] = policy.replace("frame-ancestors 'none'", f"frame-ancestors {origin}")
-    html = (WEB / "checkout.html").read_text(encoding="utf-8")
+    html = customer_html("checkout.html")
     return HTMLResponse(html.replace("<head>", f'<head><meta name="panel-origin" content="{origin}">', 1),
                         headers=headers)
 
 
 @app.get("/customer")
 def customer_page():
-    return FileResponse(WEB / "customer.html", headers={
+    return HTMLResponse(customer_html("customer.html"), headers={
         **CHECKOUT_HEADERS, "Cache-Control": "no-store", "Referrer-Policy": "same-origin",
     })
 

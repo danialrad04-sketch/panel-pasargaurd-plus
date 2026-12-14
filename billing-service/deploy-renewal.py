@@ -1,5 +1,6 @@
 """Install the renewal image on an existing billing-v1.0.0 host only."""
 import fcntl
+import hashlib
 import json
 import os
 import runpy
@@ -65,10 +66,23 @@ def deploy(updater):
         db.execute("SELECT id FROM orders LIMIT 1")
     try:
         switch(SERVICE, candidate)
-        for route, marker in [("/subscription", b'panel-origin'), ("/customer", b"/customer.js")]:
-            with urlopen("http://127.0.0.1:8087" + route, timeout=8) as response:
-                if marker not in response.read(100000):
-                    raise RuntimeError("Missing renewal page: " + route)
+        base = "http://127.0.0.1:8087"
+        for route in ("/", "/subscription", "/customer"):
+            with urlopen(base + route, timeout=8) as response:
+                page = response.read(100000)
+            if route == "/subscription" and b"panel-origin" not in page:
+                raise RuntimeError("Missing renewal page: " + route)
+            names = ("checkout.css", "customer.css", "customer.js") if route == "/customer" else ("checkout.css", "checkout.js")
+            for name in names:
+                expected = (HERE / "web" / name).read_bytes()
+                revision = hashlib.sha256(expected).hexdigest()[:16]
+                path = f"/{name}?v={revision}"
+                if path.encode() not in page:
+                    raise RuntimeError("Missing renewal asset reference: " + path)
+                with urlopen(base + path, timeout=8) as asset:
+                    if asset.read(len(expected) + 1) != expected:
+                        raise RuntimeError("Renewal asset mismatch: " + path)
+        print("Verified checkout, subscription and customer assets")
     except BaseException:
         print("Restoring previous image", flush=True)
         switch(SERVICE, previous)
