@@ -555,3 +555,30 @@ dialog::backdrop { background: #031a2d85; backdrop-filter: blur(4px); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
 }
+
+.storefront-editor {
+  display: grid;
+  gap: 1rem;
+  min-inline-size: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.storefront-group {
+  display: grid;
+  gap: .75rem;
+  min-inline-size: 0;
+  margin: 0;
+  padding: .8rem 1rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.storefront-group legend { padding-inline: .35rem; font-weight: 720; }
+.storefront-help { margin: 0; color: var(--muted); font-size: .85rem; }
+.storefront-faq { display: grid; gap: .75rem; }
+.storefront-faq:empty { display: none; }
+.storefront-faq-item { background: var(--surface-alt); }
+.storefront-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+@media (max-width: 580px) {
+  .storefront-group .field-pair { grid-template-columns: minmax(0, 1fr); }
+}

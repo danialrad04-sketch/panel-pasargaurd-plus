@@ -48,7 +48,7 @@ from fastapi import (
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from jdatetime import datetime as JalaliDateTime
 from PIL import Image, ImageOps
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 WINDOW_MS = 30 * 60 * 1000
@@ -270,6 +270,9 @@ def initialize():
         )""")
         db.execute("""CREATE TABLE IF NOT EXISTS billing_plan_overrides (
             id TEXT PRIMARY KEY, config TEXT NOT NULL
+        )""")
+        db.execute("""CREATE TABLE IF NOT EXISTS android_storefront (
+            id INTEGER PRIMARY KEY CHECK(id=1), config TEXT NOT NULL
         )""")
         operations.initialize(db)
         repair_uploaded_release_version(db)
@@ -668,8 +671,44 @@ def present(row, *, admin=False):
 def list_plans(actor=Depends(billing_actor)):
     with transaction(write=False) as db:
         result = catalog(db)
-        result["plans"] = sale_plans(db, result)
+        result["plans"] = [dict(plan, offer_revision=offer_revision(plan)) for plan in sale_plans(db, result)]
+        storefront = storefront_config(db)
+        if not any(plan["id"] == storefront.featured_plan_id for plan in result["plans"]):
+            storefront.featured_plan_id = None
+        result["storefront"] = storefront.model_dump()
         return result
+
+
+class StorefrontQuestion(BaseModel):
+    model_config = ConfigDict(strict=True, str_strip_whitespace=True, extra="forbid")
+
+    question_fa: str = Field(min_length=1, max_length=120)
+    question_en: str = Field(min_length=1, max_length=120)
+    answer_fa: str = Field(min_length=1, max_length=500)
+    answer_en: str = Field(min_length=1, max_length=500)
+
+
+class StorefrontConfig(BaseModel):
+    model_config = ConfigDict(strict=True, str_strip_whitespace=True, extra="forbid")
+
+    title_fa: str = Field(default="", max_length=100)
+    title_en: str = Field(default="", max_length=100)
+    subtitle_fa: str = Field(default="", max_length=280)
+    subtitle_en: str = Field(default="", max_length=280)
+    banner_title_fa: str = Field(default="", max_length=100)
+    banner_title_en: str = Field(default="", max_length=100)
+    banner_body_fa: str = Field(default="", max_length=280)
+    banner_body_en: str = Field(default="", max_length=280)
+    featured_plan_id: str | None = Field(default=None, min_length=1, max_length=100)
+    layout: Literal["LIST", "GRID"] = "LIST"
+    show_unit_prices: bool = True
+    show_compare: bool = True
+    faq: list[StorefrontQuestion] = Field(default_factory=list, max_length=8)
+
+
+def storefront_config(db):
+    row = db.execute("SELECT config FROM android_storefront WHERE id=1").fetchone()
+    return StorefrontConfig.model_validate_json(row["config"]) if row else StorefrontConfig()
 
 
 def display_limit(db):
@@ -691,11 +730,19 @@ def reserved_amounts(db, price):
     )}
 
 
+def offer_revision(plan):
+    terms = [plan["id"], plan["category"], plan["title_fa"], plan["title_en"],
+             plan["price_toman"], plan["duration_days"], plan["data_limit_gb"], plan["max_devices"],
+             plan.get("features_fa", []), plan.get("features_en", [])]
+    return hashlib.sha256(json.dumps(terms, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
+
+
 class OrderRequest(BaseModel):
     plan_id: str = Field(max_length=100)
     payment_method: str = "CARD_TO_CARD"
     discount_code: str | None = None
     expected_price_toman: int | None = None
+    expected_offer_revision: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
 
 
 def replay_order(db, actor, key, body):
@@ -761,6 +808,11 @@ def create_order(body: OrderRequest, idempotency_key: Annotated[UUID, Header()],
             raise HTTPException(404)
         if plan["category"] != "RENEW":
             raise HTTPException(422)
+        price = plan["price_toman"]
+        if body.expected_price_toman is not None and body.expected_price_toman != price:
+            raise HTTPException(409, "PRICE_CHANGED")
+        if body.expected_offer_revision is not None and body.expected_offer_revision != offer_revision(plan):
+            raise HTTPException(409, "OFFER_CHANGED")
         if not actor.is_guest:
             try:
                 changes, _ = provisioning.renewal_changes(account, plan, current)
@@ -768,10 +820,7 @@ def create_order(body: OrderRequest, idempotency_key: Annotated[UUID, Header()],
                 raise HTTPException(503, "RENEWAL_UNAVAILABLE") from None
             if not any(account.get(key) != value for key, value in changes.items()):
                 raise HTTPException(409, "RENEWAL_NOT_APPLICABLE")
-        price = plan["price_toman"]
         if with_wallet:
-            if body.expected_price_toman is not None and body.expected_price_toman != price:
-                raise HTTPException(409, "PRICE_CHANGED")
             if wallet_balance(db, actor.account_id) < price:
                 raise HTTPException(409, "INSUFFICIENT_WALLET")
             # Wallet orders cannot match a positive bank deposit. The amount column remains
@@ -1957,6 +2006,26 @@ def admin_catalog():
         capacity = {price: 1000 - len(reserved_amounts(db, price)) for price in prices}
         return {"plans": plans, "maximum": display_limit(db), "offered": offered, "excluded": reasons,
                 "amount_capacity": capacity}
+
+
+@admin.get("/api/android-storefront")
+def admin_android_storefront() -> StorefrontConfig:
+    with transaction(write=False) as db:
+        return storefront_config(db)
+
+
+@admin.put("/api/android-storefront", status_code=204)
+def save_android_storefront(body: StorefrontConfig, request: IncomingRequest):
+    verify_admin_origin(request)
+    with transaction() as db:
+        if body.featured_plan_id is not None:
+            offered = sale_plans(db, {"plans": configured_plans(db)})
+            if not any(plan["id"] == body.featured_plan_id for plan in offered):
+                raise HTTPException(422, "STOREFRONT_PLAN_NOT_OFFERED")
+        db.execute("""INSERT INTO android_storefront (id, config) VALUES (1, ?)
+                      ON CONFLICT(id) DO UPDATE SET config=excluded.config""", (body.model_dump_json(),))
+        log_admin_activity(db, "ANDROID_STOREFRONT_UPDATED", now())
+    return Response(status_code=204)
 
 
 @admin.post("/api/catalog-display")

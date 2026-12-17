@@ -16,7 +16,7 @@ const statusLabels = {
 const decisionLabels = { ADMIN_MATCHED: "تطبیق دستی واریز و تأیید پرداخت", ADMIN_EXPEDITED: "تسریع فعال‌سازی توسط مدیر", ADMIN_CANCEL: "لغو سفارش پرداخت‌نشده توسط مدیر", SMS_APPROVED: "تأیید خودکار با پیامک بانک", ADMIN_APPROVED: "تأیید دستی مدیر", ADMIN_REJECTED: "رد دستی مدیر" };
 const activityLabels = {
   ...decisionLabels, SUPPORT_REPLY: "پاسخ پشتیبان", SUPPORT_TRIAGE: "ارجاع و اولویت گفت‌وگو", SUPPORT_NOTE: "یادداشت داخلی", SUPPORT_STATUS: "تغییر وضعیت گفت‌وگو", SERVICE_INCIDENT: "انتشار اطلاعیه", LOGIN: "ورود به پنل", LOGOUT: "خروج از پنل",
-  RELEASE_UPDATED: "تغییر نسخهٔ برنامه", WALLET_PAID: "پرداخت از کیف پول", CUSTOMER_CANCELLED: "لغو اشتراک و ثبت اعتبار کیف پول", CATALOG_UPDATED: "تغییر پلن فروش", CARD_UPDATED: "تغییر کارت مقصد", PROVISIONING_UPDATED: "تغییر تنظیمات ساخت اشتراک",
+  RELEASE_UPDATED: "تغییر نسخهٔ برنامه", WALLET_PAID: "پرداخت از کیف پول", CUSTOMER_CANCELLED: "لغو اشتراک و ثبت اعتبار کیف پول", CATALOG_UPDATED: "تغییر پلن فروش", ANDROID_STOREFRONT_UPDATED: "تغییر فروشگاه اندروید", CARD_UPDATED: "تغییر کارت مقصد", PROVISIONING_UPDATED: "تغییر تنظیمات ساخت اشتراک",
 };
 const date = (value) => value ? fullDate.format(value) : "—";
 const money = (value) => fa.format(value) + " تومان";
@@ -87,6 +87,7 @@ async function request(path, options = {}) {
     const messages = {
       APK_METADATA_MISMATCH: "نام بسته، نسخه، شمارهٔ ساخت یا معماری با اطلاعات فایل APK هماهنگ نیست.",
       INVALID_APK: "اطلاعات فایل APK معتبر یا قابل خواندن نیست.",
+      STOREFRONT_PLAN_NOT_OFFERED: "پلن پیشنهادی دیگر قابل خرید نیست. پلن دیگری یا انتخاب خودکار را برگزینید.",
       MATCH_UNAVAILABLE: "این واریز یا سفارش دیگر برای تطبیق در دسترس نیست.",
       DEPOSIT_BELOW_PLAN_PRICE: "مبلغ واریزی کمتر از قیمت پلن است.",
       DEPOSIT_ALREADY_ACCOUNTED: "سفارشی با مبلغ این واریز قبلاً تأیید شده است.",
@@ -359,11 +360,14 @@ async function catalogList(signal) {
 
 for (const control of document.querySelectorAll("[data-settings]")) {
   control.addEventListener("click", () => {
+    if (control.getAttribute("aria-pressed") === "true") return;
+    const wasStorefront = !get("setting-android-storefront").hidden;
     for (const item of document.querySelectorAll("[data-settings]")) {
       const active = item === control;
       item.setAttribute("aria-pressed", String(active));
       get(item.getAttribute("aria-controls")).hidden = !active;
     }
+    if (wasStorefront || control.dataset.settings === "android-storefront") load();
   });
 }
 
@@ -478,7 +482,185 @@ function last4(value) {
   return element;
 }
 
+const storefrontPath = "/api/android-storefront";
+const storefrontForm = get("storefront-form");
+const storefrontEditor = get("storefront-editor");
+const storefrontFaq = get("storefront-faq");
+const storefrontAddFaq = get("storefront-add-faq");
+const storefrontNotice = get("storefront-notice");
+const storefrontFeatured = get("storefront-featured");
+const storefrontTextFields = [
+  "title_fa", "title_en", "subtitle_fa", "subtitle_en",
+  "banner_title_fa", "banner_title_en", "banner_body_fa", "banner_body_en",
+];
+const faqLimit = 8;
+let storefrontSaving = false;
+
+function syncFaqControls() {
+  const rows = [...storefrontFaq.children];
+  for (const [index, row] of rows.entries()) {
+    row.querySelector("legend").textContent = "پرسش " + fa.format(index + 1);
+    row.querySelector("[data-faq-up]").disabled = index === 0;
+    row.querySelector("[data-faq-down]").disabled = index === rows.length - 1;
+  }
+  storefrontAddFaq.disabled = rows.length >= faqLimit;
+  get("storefront-faq-count").textContent = fa.format(rows.length) + " پرسش از " + fa.format(faqLimit) + " پرسش مجاز. برای هر پرسش، هر دو زبان را وارد کنید.";
+}
+
+function createFaqRow(values = {}) {
+  const row = node("fieldset", null, "storefront-group storefront-faq-item");
+  row.append(node("legend"));
+  for (const [part, title] of [["question", "پرسش"], ["answer", "پاسخ"]]) {
+    const pair = node("div", null, "field-pair");
+    for (const [lang, language] of [["fa", "فارسی"], ["en", "انگلیسی"]]) {
+      const field = node("label", title + " " + language, "field");
+      const control = node(part === "answer" ? "textarea" : "input");
+      const name = part + "_" + lang;
+      control.dataset.faqField = name;
+      control.lang = lang;
+      control.dir = lang === "en" ? "ltr" : "rtl";
+      control.required = true;
+      control.maxLength = part === "answer" ? 500 : 120;
+      if (part === "answer") control.rows = 2;
+      control.value = values[name] ?? "";
+      control.addEventListener("input", () => control.setCustomValidity(""));
+      field.append(control);
+      pair.append(field);
+    }
+    row.append(pair);
+  }
+
+  const actions = node("div", null, "storefront-actions");
+  const up = button("انتقال به بالا", () => {
+    const previous = row.previousElementSibling;
+    if (!previous) return;
+    previous.before(row);
+    syncFaqControls();
+    (up.disabled ? down : up).focus();
+  });
+  const down = button("انتقال به پایین", () => {
+    const next = row.nextElementSibling;
+    if (!next) return;
+    next.after(row);
+    syncFaqControls();
+    (down.disabled ? up : down).focus();
+  });
+  up.dataset.faqUp = "";
+  down.dataset.faqDown = "";
+  actions.append(up, down, button("حذف پرسش", () => {
+    const neighbor = row.nextElementSibling || row.previousElementSibling;
+    row.remove();
+    syncFaqControls();
+    (neighbor?.querySelector("input") || storefrontAddFaq).focus();
+  }, "text-button"));
+  row.append(actions);
+  return row;
+}
+
+function fillFeaturedChoices(catalog, selected) {
+  const offered = new Set(catalog.offered);
+  storefrontFeatured.replaceChildren(new Option("انتخاب خودکار برنامه", ""));
+  for (const plan of catalog.plans) {
+    if (offered.has(plan.id)) storefrontFeatured.add(new Option(plan.title_fa + " · " + money(plan.price_toman), plan.id));
+  }
+  const stale = Boolean(selected && !offered.has(selected));
+  if (stale) {
+    const unavailable = new Option("پلن فعلی قابل خرید نیست (" + selected + ")", selected);
+    unavailable.disabled = true;
+    storefrontFeatured.add(unavailable);
+  }
+  storefrontFeatured.value = selected ?? "";
+  get("storefront-featured-help").textContent = stale
+    ? "پلن پیشنهادی قبلی از فهرست فروش خارج شده است. پلن دیگری یا انتخاب خودکار را برگزینید."
+    : "از میان پلن‌های قابل خرید انتخاب کنید. قیمت، حجم، مدت و ترتیب نمایش را در بخش پلن‌ها ویرایش کنید.";
+}
+
+async function loadStorefront(signal) {
+  if (storefrontSaving) return;
+  storefrontEditor.disabled = true;
+  setNotice("در حال دریافت تنظیمات فروشگاه…", false, storefrontNotice);
+  try {
+    const [config, catalog] = await Promise.all([
+      request(storefrontPath, { signal }), request("/api/catalog", { signal }),
+    ]);
+    if (signal.aborted) return;
+    for (const name of storefrontTextFields) storefrontForm.elements.namedItem(name).value = config[name] ?? "";
+    storefrontForm.elements.namedItem("layout").value = config.layout;
+    for (const name of ["show_unit_prices", "show_compare"]) storefrontForm.elements.namedItem(name).checked = config[name];
+    fillFeaturedChoices(catalog, config.featured_plan_id);
+    storefrontFaq.replaceChildren(...config.faq.map(createFaqRow));
+    syncFaqControls();
+    storefrontEditor.disabled = false;
+    setNotice("", false, storefrontNotice);
+  } catch (error) {
+    if (!signal.aborted) {
+      setNotice("دریافت تنظیمات فروشگاه ممکن نشد. دوباره بارگیری کنید.", true, storefrontNotice);
+      throw error;
+    }
+  }
+}
+
+storefrontAddFaq.addEventListener("click", () => {
+  if (storefrontFaq.children.length >= faqLimit) return;
+  const row = createFaqRow();
+  storefrontFaq.append(row);
+  syncFaqControls();
+  row.querySelector("input").focus();
+});
+
+storefrontForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (storefrontEditor.disabled) return;
+  if (storefrontFeatured.selectedOptions[0]?.disabled) {
+    setNotice("برای ذخیره، یک پلن قابل خرید یا انتخاب خودکار را برگزینید.", true, storefrontNotice);
+    storefrontFeatured.focus();
+    return;
+  }
+  const faq = [];
+  for (const row of storefrontFaq.children) {
+    const fields = {};
+    for (const control of row.querySelectorAll("[data-faq-field]")) {
+      const value = control.value.trim();
+      if (!value) {
+        control.setCustomValidity("این قسمت را تکمیل کنید.");
+        control.reportValidity();
+        return;
+      }
+      fields[control.dataset.faqField] = value;
+    }
+    faq.push(fields);
+  }
+  const formData = new FormData(storefrontForm);
+  const data = Object.fromEntries(storefrontTextFields.map(name => [name, formData.get(name).trim()]));
+  Object.assign(data, {
+    layout: formData.get("layout"),
+    featured_plan_id: formData.get("featured_plan_id") || null,
+    show_unit_prices: formData.has("show_unit_prices"),
+    show_compare: formData.has("show_compare"),
+    faq,
+  });
+  storefrontSaving = true;
+  storefrontEditor.disabled = true;
+  setNotice("در حال ذخیرهٔ تنظیمات…", false, storefrontNotice);
+  try {
+    await request(storefrontPath, {
+      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
+    });
+    setNotice("ذخیره شد. کاربران با باز کردن دوبارهٔ فروشگاه در نسخهٔ سازگار برنامه، تغییرات را می‌بینند.", false, storefrontNotice);
+  } catch (error) {
+    if (error.code === "STOREFRONT_PLAN_NOT_OFFERED") {
+      const catalog = await request("/api/catalog").catch(() => null);
+      if (catalog) fillFeaturedChoices(catalog, data.featured_plan_id);
+    }
+    setNotice(error.message, true, storefrontNotice);
+  } finally {
+    storefrontSaving = false;
+    storefrontEditor.disabled = false;
+  }
+});
+
 async function settings(signal) {
+  if (!get("setting-android-storefront").hidden) return loadStorefront(signal);
   const [data, provision, appReleases, library] = await Promise.all([
     request("/api/card", { signal }), request("/api/provisioning", { signal }),
     request("/api/releases", { signal }), request("/api/apk", { signal }),

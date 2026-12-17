@@ -142,6 +142,114 @@ def test_wallet_price_and_owner(service):
     assert client.post(url, headers=headers, json=body).status_code == 409
     assert client.get("/v1/customer/wallet").json()["balance_toman"] == 10000000 - plan["price_toman"]
 
+
+def test_storefront_settings_follow_admin_changes_without_changing_plans(service):
+    client, _ = service
+    plans_url = "/v1/billing/plans"
+    admin_url = "/admin/api/android-storefront"
+    before = client.get(plans_url, headers=TOKEN)
+    assert before.status_code == 200
+    defaults = before.json()["storefront"]
+    assert defaults == main.StorefrontConfig().model_dump()
+    plans = before.json()["plans"]
+    featured = plans[0]["id"]
+    settings = {
+        **defaults,
+        "title_fa": "  فروشگاه تمدید  ",
+        "title_en": "Renewal shop",
+        "layout": "GRID",
+        "featured_plan_id": featured,
+        "show_unit_prices": False,
+        "show_compare": False,
+        "faq": [{
+            "question_fa": "تمدید چگونه انجام می‌شود؟",
+            "question_en": "How does renewal work?",
+            "answer_fa": "پس از تأیید پرداخت، تمدید انجام می‌شود.",
+            "answer_en": "Renewal follows payment confirmation.",
+        }],
+    }
+    assert client.get(admin_url).status_code == 401
+    assert client.put(admin_url, headers=ORIGIN, json=settings).status_code == 401
+    login = client.post("/admin/login", headers=ORIGIN, follow_redirects=False,
+                        data={"username": "admin", "password": os.environ["ADMIN_PASSWORD"]})
+    assert login.status_code == 303
+    assert client.put(admin_url, headers={**ORIGIN, "Origin": PANEL}, json=settings).status_code == 403
+    assert client.put(admin_url, headers=ORIGIN, json={**settings, "layout": "unknown"}).status_code == 422
+    assert client.put(admin_url, headers=ORIGIN, json={**settings, "show_compare": "false"}).status_code == 422
+    assert client.put(admin_url, headers=ORIGIN, json={**settings, "faq": settings["faq"] * 9}).status_code == 422
+    unavailable = client.put(admin_url, headers=ORIGIN, json={**settings, "featured_plan_id": "unavailable"})
+    assert (unavailable.status_code, unavailable.json()["detail"]) == (422, "STOREFRONT_PLAN_NOT_OFFERED")
+    assert client.get(admin_url).json() == defaults
+    assert client.put(admin_url, headers=ORIGIN, json=settings).status_code == 204
+    settings["title_fa"] = settings["title_fa"].strip()
+    # Startup on an existing database leaves the saved storefront intact.
+    main.initialize()
+    assert client.get(admin_url).json() == settings
+    public = client.get(plans_url, headers=TOKEN)
+    assert public.headers["cache-control"] == "no-store"
+    assert public.json() == {**before.json(), "storefront": settings}
+    with main.transaction(write=False) as db:
+        assert db.execute("SELECT action FROM admin_activity").fetchall()[-1]["action"] == "ANDROID_STOREFRONT_UPDATED"
+
+    hidden = {**plans[0], "visible": False}
+    del hidden["id"]
+    assert client.put(f"/admin/api/catalog/{featured}", headers=ORIGIN, json=hidden).status_code == 204
+    public = client.get(plans_url, headers=TOKEN).json()
+    assert public["storefront"]["featured_plan_id"] is None
+    assert featured not in [plan["id"] for plan in public["plans"]]
+    assert client.get(admin_url).json()["featured_plan_id"] == featured
+
+
+def test_card_order_rejects_stale_price_and_preserves_a_replay(service):
+    client, _ = service
+    orders_url = "/v1/billing/orders"
+    plan = client.get("/v1/billing/plans", headers=TOKEN).json()["plans"][0]
+    body = {"plan_id": plan["id"], "expected_price_toman": plan["price_toman"]}
+    headers = {**TOKEN, "Idempotency-Key": str(uuid4())}
+    created = client.post(orders_url, headers=headers, json=body)
+    assert created.status_code == 200
+    login = client.post("/admin/login", headers=ORIGIN, follow_redirects=False,
+                        data={"username": "admin", "password": os.environ["ADMIN_PASSWORD"]})
+    assert login.status_code == 303
+    update = {**plan, "price_toman": plan["price_toman"] + 2000, "old_price_toman": None}
+    del update["id"]
+    assert client.put(f"/admin/api/catalog/{plan['id']}", headers=ORIGIN, json=update).status_code == 204
+    assert client.post(orders_url, headers=headers, json=body).json() == created.json()
+
+    headers["Idempotency-Key"] = str(uuid4())
+    stale = client.post(orders_url, headers=headers, json=body)
+    assert (stale.status_code, stale.json()["detail"]) == (409, "PRICE_CHANGED")
+    assert len(client.get(orders_url, headers=TOKEN).json()["orders"]) == 1
+    updated = client.post(orders_url, headers=headers, json={**body, "expected_price_toman": update["price_toman"]})
+    assert updated.status_code == 200
+    assert updated.json()["base_price_toman"] == update["price_toman"]
+
+
+def test_card_order_rejects_stale_terms_at_the_same_price(service):
+    client, _ = service
+    plans_url = "/v1/billing/plans"
+    original = client.get(plans_url, headers=TOKEN).json()["plans"][0]
+    login = client.post("/admin/login", headers=ORIGIN, follow_redirects=False,
+                        data={"username": "admin", "password": os.environ["ADMIN_PASSWORD"]})
+    assert login.status_code == 303
+    update = {**original, "duration_days": original["duration_days"] + 10}
+    for key in ("id", "offer_revision"):
+        del update[key]
+    assert client.put(f"/admin/api/catalog/{original['id']}", headers=ORIGIN, json=update).status_code == 204
+
+    current = client.get(plans_url, headers=TOKEN).json()["plans"][0]
+    assert current["offer_revision"] != original["offer_revision"]
+    headers = {**TOKEN, "Idempotency-Key": str(uuid4())}
+    body = {"plan_id": original["id"], "expected_price_toman": original["price_toman"],
+            "expected_offer_revision": original["offer_revision"]}
+    stale = client.post("/v1/billing/orders", headers=headers, json=body)
+    assert (stale.status_code, stale.json()["detail"]) == (409, "OFFER_CHANGED")
+    assert client.get("/v1/billing/orders", headers=TOKEN).json()["orders"] == []
+    accepted = client.post("/v1/billing/orders", headers=headers,
+                           json={**body, "expected_offer_revision": current["offer_revision"]})
+    assert accepted.status_code == 200
+
+
 @pytest.mark.parametrize("route", ["/", "/subscription", "/customer"])
 def test_customer_page_asset_versions(service, route):
     client, _ = service

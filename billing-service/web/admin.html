@@ -237,7 +237,7 @@
         </section>
         <section id="settings" data-view hidden>
           <div class="page-heading"><h1>تنظیمات پرداخت</h1><p>کارت مقصد و اتصال به پنل پاسارگارد</p></div>
-          <div class="settings-work"><nav class="settings-menu" aria-label="بخش تنظیمات"><button type="button" class="button" data-settings="card" aria-controls="setting-card" aria-pressed="true">کارت مقصد</button><button type="button" class="button" data-settings="service" aria-controls="setting-service" aria-pressed="false">فعال‌سازی اشتراک</button><button type="button" class="button" data-settings="release" aria-controls="setting-release" aria-pressed="false">انتشار برنامه</button><button type="button" class="button" data-settings="panel-updates" aria-controls="setting-panel-updates" aria-pressed="false">آپدیت پنل</button><button type="button" class="button" data-settings="history" aria-controls="setting-history" aria-pressed="false">تاریخچهٔ کارت</button></nav><div class="settings-grid">
+          <div class="settings-work"><nav class="settings-menu" aria-label="بخش تنظیمات"><button type="button" class="button" data-settings="card" aria-controls="setting-card" aria-pressed="true">کارت مقصد</button><button type="button" class="button" data-settings="service" aria-controls="setting-service" aria-pressed="false">فعال‌سازی اشتراک</button><button type="button" class="button" data-settings="android-storefront" aria-controls="setting-android-storefront" aria-pressed="false">فروشگاه اندروید</button><button type="button" class="button" data-settings="release" aria-controls="setting-release" aria-pressed="false">انتشار برنامه</button><button type="button" class="button" data-settings="panel-updates" aria-controls="setting-panel-updates" aria-pressed="false">آپدیت پنل</button><button type="button" class="button" data-settings="history" aria-controls="setting-history" aria-pressed="false">تاریخچهٔ کارت</button></nav><div class="settings-grid">
             <article class="surface" id="setting-card">
               <div class="section-head"><div><h2>اطلاعات کارت مقصد</h2><p>تغییرات برای سفارش‌های بعدی اعمال می‌شوند.</p></div></div>
               <form id="card-form" class="settings-form">
@@ -274,6 +274,60 @@
                   <button type="button" class="button primary" id="panel-update-install" disabled>نصب آخرین نسخه</button>
                 </div>
               </div>
+            </article>
+            <article class="surface" id="setting-android-storefront" hidden>
+              <div class="section-head">
+                <div><h2>فروشگاه اندروید</h2><p>ظاهر و متن صفحهٔ خرید و تمدید را از اینجا تنظیم کنید.</p></div>
+                <a class="button subtle" href="#catalog">مدیریت قیمت و پلن‌ها</a>
+              </div>
+              <p id="storefront-notice" class="notice" role="status" hidden></p>
+              <form id="storefront-form" class="settings-form">
+                <fieldset id="storefront-editor" class="storefront-editor" disabled aria-label="تنظیمات فروشگاه">
+                  <fieldset class="storefront-group">
+                    <legend>چیدمان و انتخاب پلن</legend>
+                    <div class="field-pair">
+                      <label class="field">چیدمان پلن‌ها<select name="layout"><option value="LIST">فهرست</option><option value="GRID">شبکه‌ای</option></select></label>
+                      <label class="field">پلن پیشنهادی<select name="featured_plan_id" id="storefront-featured" aria-describedby="storefront-featured-help"><option value="">انتخاب خودکار برنامه</option></select></label>
+                    </div>
+                    <p class="storefront-help" id="storefront-featured-help">از میان پلن‌های قابل خرید انتخاب کنید. قیمت، حجم، مدت و ترتیب نمایش را در بخش پلن‌ها ویرایش کنید.</p>
+                    <div class="field-pair">
+                      <label class="check"><input name="show_unit_prices" type="checkbox" checked> نمایش قیمت هر روز و هر گیگابایت</label>
+                      <label class="check"><input name="show_compare" type="checkbox" checked> نمایش دکمهٔ مقایسهٔ پلن‌ها</label>
+                    </div>
+                  </fieldset>
+                  <fieldset class="storefront-group">
+                    <legend>عنوان و پیام فروشگاه</legend>
+                    <p class="storefront-help">برای استفاده از متن پیش‌فرض برنامه، عنوان و توضیح را خالی بگذارید.</p>
+                    <div class="field-pair">
+                      <label class="field">عنوان فارسی<input name="title_fa" maxlength="100" dir="rtl"></label>
+                      <label class="field">عنوان انگلیسی<input name="title_en" maxlength="100" lang="en" dir="ltr"></label>
+                    </div>
+                    <div class="field-pair">
+                      <label class="field">توضیح فارسی<textarea name="subtitle_fa" maxlength="280" rows="2" dir="rtl"></textarea></label>
+                      <label class="field">توضیح انگلیسی<textarea name="subtitle_en" maxlength="280" rows="2" lang="en" dir="ltr"></textarea></label>
+                    </div>
+                  </fieldset>
+                  <fieldset class="storefront-group">
+                    <legend>بنر بالای پلن‌ها</legend>
+                    <p class="storefront-help">برای پنهان کردن بنر، عنوان و متن آن را در هر دو زبان خالی بگذارید.</p>
+                    <div class="field-pair">
+                      <label class="field">عنوان فارسی بنر<input name="banner_title_fa" maxlength="100" dir="rtl"></label>
+                      <label class="field">عنوان انگلیسی بنر<input name="banner_title_en" maxlength="100" lang="en" dir="ltr"></label>
+                    </div>
+                    <div class="field-pair">
+                      <label class="field">متن فارسی بنر<textarea name="banner_body_fa" maxlength="280" rows="2" dir="rtl"></textarea></label>
+                      <label class="field">متن انگلیسی بنر<textarea name="banner_body_en" maxlength="280" rows="2" lang="en" dir="ltr"></textarea></label>
+                    </div>
+                  </fieldset>
+                  <fieldset class="storefront-group">
+                    <legend>پرسش‌های متداول</legend>
+                    <p class="storefront-help" id="storefront-faq-count" aria-live="polite"></p>
+                    <div id="storefront-faq" class="storefront-faq"></div>
+                    <button id="storefront-add-faq" class="button subtle" type="button">افزودن پرسش</button>
+                  </fieldset>
+                  <button type="submit" class="button primary">ذخیرهٔ فروشگاه</button>
+                </fieldset>
+              </form>
             </article>
             <article class="surface" id="setting-release" hidden>
               <div class="section-head"><div><h2>به‌روزرسانی اپ‌ها</h2><p>نسخهٔ قابل ارائه برای اندروید و آیفون</p></div></div>
