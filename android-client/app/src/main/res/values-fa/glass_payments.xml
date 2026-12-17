@@ -1,0 +1,9 @@
+<resources>
+    <string name="subscription_unknown_status">وضعیت نامشخص</string>
+    <string name="subscription_usage_label">حجم مصرف‌شده</string>
+    <string name="cycle_none">بدون بازنشانی</string>
+    <string name="cycle_day">روزانه</string>
+    <string name="cycle_week">هفتگی</string>
+    <string name="cycle_month">ماهانه</string>
+    <string name="cycle_year">سالانه</string>
+</resources>

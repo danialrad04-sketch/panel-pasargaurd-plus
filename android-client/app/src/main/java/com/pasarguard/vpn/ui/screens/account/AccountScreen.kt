@@ -12,7 +12,23 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import com.pasarguard.vpn.ui.components.PasarDialog
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SupportAgent
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.widthIn
+import com.pasarguard.vpn.ui.components.GradientButton
+import com.pasarguard.vpn.ui.screens.billing.AuroraPass
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -149,19 +165,30 @@ fun AccountScreen(
     val update = LocalCheckForUpdates.current
     val autoDownload = LocalAutoDownloadSetting.current
     val persian = LocalPersianDigits.current
+    val isPersian = LocalLayoutDirection.current == LayoutDirection.Rtl
 
     LaunchedEffect(Unit) { viewModel.reload() }
     DeepSpaceBackground {
         LazyColumn(
-            modifier = Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(horizontal = 20.dp),
+            modifier = Modifier.align(Alignment.TopCenter).widthIn(max = 680.dp).fillMaxSize()
+                .systemBarsPadding().imePadding().padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
-                Column(modifier = Modifier.padding(vertical = 10.dp)) {
-                    TextButton(onClick = onBack) { Text(stringResource(R.string.action_back)) }
-                    Text(stringResource(R.string.customer_portal), style = MaterialTheme.typography.headlineMedium)
-                    if (viewModel.email != null) TextButton(onClick = onSupport) { Text(stringResource(R.string.support_center)) }
-                    TextButton(onClick = onServiceStatus) { Text(stringResource(R.string.service_status)) }
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back))
+                    }
+                    Text(stringResource(R.string.customer_portal), Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleLarge)
+                    IconButton(onClick = onSettings) {
+                        Icon(Icons.Rounded.Settings, stringResource(R.string.nav_settings))
+                    }
                 }
             }
             if (viewModel.busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
@@ -170,7 +197,13 @@ fun AccountScreen(
                 item {
                     GlassCard(Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(
+                                stringResource(if (viewModel.needsCode) R.string.account_verify else R.string.account_login),
+                                style = MaterialTheme.typography.headlineMedium
+                            )
                             OutlinedTextField(email, { email = it }, label = { Text("Gmail") }, singleLine = true,
+                                leadingIcon = { Icon(Icons.Rounded.Email, null) },
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr),
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth())
                             if (viewModel.needsCode) {
                                 OutlinedTextField(code, { code = it.mapNotNull { digit -> digit.digitToIntOrNull() }.take(6).joinToString("") },
@@ -179,15 +212,17 @@ fun AccountScreen(
                             }
                             OutlinedTextField(password, { password = it }, label = { Text(stringResource(R.string.account_password)) },
                                 visualTransformation = PasswordVisualTransformation(), singleLine = true,
+                                leadingIcon = { Icon(Icons.Rounded.Lock, null) },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), modifier = Modifier.fillMaxWidth())
-                            Button(
+                            GradientButton(
+                                text = stringResource(if (viewModel.needsCode) R.string.account_verify else R.string.account_login),
                                 enabled = !viewModel.busy && email.isNotBlank() && password.isNotBlank() && (!viewModel.needsCode || code.length == 6),
                                 onClick = {
                                     viewModel.authenticate(email, password, code.takeIf { viewModel.needsCode }) {
                                         code = ""; password = ""
                                     }
                                 }, modifier = Modifier.fillMaxWidth()
-                            ) { Text(stringResource(if (viewModel.needsCode) R.string.account_verify else R.string.account_login)) }
+                            )
                             OutlinedButton(enabled = !viewModel.busy && email.isNotBlank(), onClick = { viewModel.send(email) },
                                 modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.account_signup_reset)) }
                         }
@@ -195,23 +230,47 @@ fun AccountScreen(
                 }
             } else {
                 item {
-                    GlassCard(Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
-                        Text(viewModel.email.orEmpty(), style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Ltr))
-                        val balance = viewModel.wallet?.balance
+                    AuroraPass {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.AccountBalanceWallet, null)
+                            Text(stringResource(R.string.account_wallet), Modifier.weight(1f),
+                                style = MaterialTheme.typography.titleMedium)
+                            IconButton(onClick = viewModel::reload, enabled = !viewModel.busy) {
+                                Icon(Icons.Rounded.Refresh, stringResource(R.string.account_refresh))
+                            }
+                        }
                         Text(
-                            balance?.let {
+                            viewModel.wallet?.balance?.let {
                                 stringResource(R.string.account_wallet_amount, Formatters.formatNumber(it, persian))
-                            } ?: stringResource(R.string.account_wallet),
+                            } ?: "—",
+                            modifier = Modifier.padding(vertical = 12.dp),
                             style = MaterialTheme.typography.headlineMedium
                         )
-                        Button(onClick = onPlans, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.account_purchase)) }
-                        TextButton(onClick = viewModel::reload, enabled = !viewModel.busy) { Text(stringResource(R.string.account_refresh)) }
+                        Text(
+                            viewModel.email.orEmpty(),
+                            color = Color.White.copy(.84f),
+                            style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr)
+                        )
                     }
+                }
+                item {
+                    GradientButton(
+                        text = stringResource(R.string.account_purchase),
+                        onClick = onPlans,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                if (viewModel.orders.isNotEmpty()) item {
+                    Text(stringResource(R.string.orders_title), style = MaterialTheme.typography.titleMedium)
                 }
                 items(viewModel.orders, key = { it.id }) { order ->
                     val refund = viewModel.wallet?.refunds?.firstOrNull { it.orderId == order.id }
                     GlassCard(Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
-                        Text(if (persian) order.planTitleFa else order.planTitleEn, style = MaterialTheme.typography.titleMedium)
+                        Text(if (isPersian) order.planTitleFa else order.planTitleEn, style = MaterialTheme.typography.titleMedium)
                         when {
                             refund != null -> {
                                 Text(stringResource(if (refund.finished == null) R.string.account_cancelling else R.string.account_cancelled))
@@ -234,7 +293,15 @@ fun AccountScreen(
             }
             item {
                 GlassCard(Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
-                    TextButton(onClick = onSettings) { Text(stringResource(R.string.nav_settings)) }
+                    if (viewModel.email != null) {
+                        TextButton(onClick = onSupport, modifier = Modifier.fillMaxWidth()) {
+                            Icon(Icons.Rounded.SupportAgent, null)
+                            Text(stringResource(R.string.support_center), modifier = Modifier.padding(start = 8.dp))
+                        }
+                    }
+                    TextButton(onClick = onServiceStatus, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.service_status))
+                    }
                     update?.let { TextButton(onClick = it) { Text(stringResource(R.string.settings_check_updates)) } }
                     autoDownload?.let { option ->
                         Row(verticalAlignment = Alignment.CenterVertically) {

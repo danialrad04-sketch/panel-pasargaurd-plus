@@ -328,35 +328,35 @@ private fun OrderRowCard(
         cornerRadius = 22.dp,
         onClick = onClick
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                text = if (isPersian) order.planTitleFa else order.planTitleEn,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = colors.textPrimary,
-                modifier = Modifier.weight(1f)
+                text = dateLabel, modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall, color = colors.textSecondary
             )
             OrderStatusChip(status = order.status)
         }
-        Spacer(Modifier.height(6.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = "${order.id} • $dateLabel",
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.textSecondary
-            )
-            Text(
-                text = "${Formatters.formatNumber(order.finalPriceToman, persianDigits)} $currency",
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                color = colors.heroEnd
-            )
+        Spacer(Modifier.height(10.dp))
+        Text(
+            text = if (isPersian) order.planTitleFa else order.planTitleEn,
+            style = MaterialTheme.typography.titleMedium, color = colors.textPrimary
+        )
+        Text(
+            text = "${Formatters.formatNumber(order.finalPriceToman, persianDigits)} $currency",
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.primary
+        )
+        if (order.activationStatus == "PENDING" && order.status == OrderStatus.APPROVED) {
+            Text(stringResource(R.string.renew_applying), color = colors.statusWarning,
+                style = MaterialTheme.typography.bodySmall)
         }
+        Spacer(Modifier.height(10.dp))
+        HorizontalDivider(color = colors.glassBorder)
+        Text(
+            text = order.id,
+            modifier = Modifier.padding(top = 10.dp),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, textDirection = TextDirection.Ltr),
+            color = colors.textSecondary
+        )
         if (!order.trackingNumber.isNullOrBlank()) {
             Spacer(Modifier.height(4.dp))
             Text(
@@ -389,34 +389,22 @@ private fun OrderDetailSheetContent(
             .padding(bottom = Spacing.xl),
         verticalArrangement = Arrangement.spacedBy(Spacing.sm)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (isPersian) order.planTitleFa else order.planTitleEn,
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = colors.textPrimary
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = order.id,
-                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace, textDirection = TextDirection.Ltr),
-                        color = colors.textSecondary
-                    )
-                    IconButton(onClick = onCopyOrderId, modifier = Modifier.size(28.dp)) {
-                        Icon(
-                            imageVector = Icons.Rounded.ContentCopy,
-                            contentDescription = stringResource(R.string.action_copy),
-                            tint = colors.heroEnd,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
+        OrderStatusChip(status = order.status)
+        Text(
+            text = if (isPersian) order.planTitleFa else order.planTitleEn,
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+            color = colors.textPrimary
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = order.id, modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace, textDirection = TextDirection.Ltr),
+                color = colors.textSecondary
+            )
+            IconButton(onClick = onCopyOrderId) {
+                Icon(Icons.Rounded.ContentCopy, stringResource(R.string.action_copy),
+                    tint = colors.heroEnd, modifier = Modifier.size(20.dp))
             }
-            OrderStatusChip(status = order.status)
         }
 
         BillingCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp, contentPadding = PaddingValues(12.dp)) {
@@ -510,39 +498,43 @@ private fun OrderStatusChip(status: OrderStatus) {
     }
 }
 
-
 @Composable
 internal fun OrderProgressTimeline(order: PaymentOrder, isPersian: Boolean) {
     val colors = PasarGuardTheme.colors
     val calendar = LocalCalendarSystem.current
     val digits = LocalPersianDigits.current
     val locale = if (isPersian) Locale("fa") else Locale.US
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        order.buildTimeline().forEach { ev ->
+    BillingCard(Modifier.fillMaxWidth(), cornerRadius = 22.dp, contentPadding = PaddingValues(16.dp)) {
+        order.buildTimeline().forEachIndexed { index, ev ->
+            if (index > 0) Spacer(Modifier.height(14.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Icon(
-                    imageVector = if (ev.completed) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                    contentDescription = null,
-                    tint = if (ev.completed) colors.statusConnected else colors.statusWarning,
-                    modifier = Modifier.size(18.dp)
-                )
-                Text(
-                    text = (if (isPersian) ev.titleFa else ev.titleEn) +
-                        (ev.timestampMs?.let {
-                            val date = Formatters.formatEpochDate(it / 1000L, locale, calendar, digits)
-                            val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT, locale)
-                                .format(java.util.Date(it))
-                            " · $date $time"
-                        } ?: ""),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textPrimary
-                )
+                val tone = if (ev.completed) colors.statusConnected else colors.statusWarning
+                Box(
+                    Modifier.size(36.dp).background(tone.copy(.13f), RoundedCornerShape(14.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (ev.completed) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                        contentDescription = null,
+                        tint = tone, modifier = Modifier.size(20.dp)
+                    )
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(if (isPersian) ev.titleFa else ev.titleEn,
+                        style = MaterialTheme.typography.titleSmall, color = colors.textPrimary)
+                    ev.timestampMs?.let {
+                        val date = Formatters.formatEpochDate(it / 1000L, locale, calendar, digits)
+                        val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT, locale)
+                            .format(java.util.Date(it))
+                        Text("$date   ·   $time",
+                            style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
+                    }
+                }
             }
         }
-
 
         if (order.activationStatus == "PENDING" &&
             System.currentTimeMillis() - (order.reviewedAtMs ?: order.createdAtMs) >= 300_000) {

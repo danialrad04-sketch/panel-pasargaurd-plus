@@ -1,0 +1,13 @@
+<resources>
+    <string name="glass_network_hint">مسیریابی، DNS و هستهٔ اتصال</string>
+    <string name="glass_automation_hint">انتخاب برنامه‌ها و اتصال مجدد</string>
+    <string name="glass_privacy_hint">قفل برنامه، حریم اعلان‌ها و گزارش‌ها</string>
+    <string name="glass_utilities_hint">پروفایل‌ها، عیب‌یابی، آمار و پشتیبان‌گیری</string>
+    <string name="glass_alerts_hint">یادآوری زمان و حجم باقی‌مانده</string>
+    <string name="glass_rules">قوانین ذخیره‌شده</string>
+    <string name="glass_clear_search">پاک کردن جست‌وجو</string>
+    <string name="glass_no_apps">برنامه‌ای پیدا نشد</string>
+    <string name="glass_logs_clear">گزارش‌های اتصال پاک شوند؟</string>
+    <string name="glass_logs_query">جست‌وجو در گزارش‌ها</string>
+    <string name="glass_no_logs">رویدادی با این فیلترها پیدا نشد.</string>
+</resources>

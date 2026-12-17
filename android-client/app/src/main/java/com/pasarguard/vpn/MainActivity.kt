@@ -18,10 +18,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.Icon
@@ -42,13 +47,15 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.pasarguard.vpn.data.diagnostics.UpdateChecker
 import com.pasarguard.vpn.domain.model.AppLanguage
 import com.pasarguard.vpn.domain.model.CalendarSystem
-import com.pasarguard.vpn.domain.model.ThemePalette
 import com.pasarguard.vpn.domain.model.ThemeMode
+import com.pasarguard.vpn.domain.model.ThemePalette
 import com.pasarguard.vpn.domain.repository.SettingsRepository
 import com.pasarguard.vpn.domain.repository.SubscriptionRepository
 import com.pasarguard.vpn.ui.components.DeepSpaceBackground
@@ -59,18 +66,17 @@ import com.pasarguard.vpn.ui.navigation.Routes
 import com.pasarguard.vpn.ui.theme.PasarGuardTheme
 import com.pasarguard.vpn.ui.theme.PasarGuardVpnTheme
 import com.pasarguard.vpn.ui.theme.Spacing
-import com.pasarguard.vpn.util.Formatters
-import com.pasarguard.vpn.data.diagnostics.UpdateChecker
 import com.pasarguard.vpn.ui.updates.AppUpdateHost
+import com.pasarguard.vpn.util.Formatters
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 data class RootUiState(
     val isReady: Boolean = false,
@@ -241,6 +247,13 @@ class MainActivity : AppCompatActivity() {
                     persianDigitsEnabled = rootState.persianDigitsEnabled,
                     calendarSystem = rootState.calendarSystem
                 ) {
+                    val dark = PasarGuardTheme.colors.isDark
+                    LaunchedEffect(dark) {
+                        WindowCompat.getInsetsController(window, window.decorView).apply {
+                            isAppearanceLightStatusBars = !dark
+                            isAppearanceLightNavigationBars = !dark
+                        }
+                    }
                     if (rootState.isLocked && rootState.appLockEnabled && rootState.appLockPin.length >= 4) {
                         AppLockScreen(
                             expectedPin = rootState.appLockPin,
@@ -302,7 +315,12 @@ private fun AppLockScreen(
     DeepSpaceBackground {
         Column(
             modifier = Modifier
+                .align(Alignment.Center)
+                .widthIn(max = 480.dp)
                 .fillMaxSize()
+                .systemBarsPadding()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(Spacing.lg),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally

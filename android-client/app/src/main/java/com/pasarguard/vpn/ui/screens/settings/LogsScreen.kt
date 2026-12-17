@@ -15,7 +15,15 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.pasarguard.vpn.ui.components.PasarDialog
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.FilterChip
@@ -47,16 +55,22 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LogsScreen(onBack: () -> Unit) {
     val logs by SanitizedLogBuffer.logs.collectAsStateWithLifecycle()
     val colors = PasarGuardTheme.colors
     val context = LocalContext.current
-    var levelFilter by remember { mutableStateOf<String?>(null) }
+    var levelFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    var query by remember { mutableStateOf("") }
+    var confirmClear by remember { mutableStateOf(false) }
 
-    val filtered = remember(logs, levelFilter) {
-        val base = if (levelFilter == null) logs else logs.filter { it.level == levelFilter }
-        base.reversed()
+    val filtered = remember(logs, levelFilter, query) {
+        val term = query.trim()
+        logs.asReversed().filter {
+            (levelFilter == null || it.level == levelFilter) &&
+                (term.isEmpty() || it.tag.contains(term, ignoreCase = true) || it.message.contains(term, ignoreCase = true))
+        }
     }
     val timeFmt = remember { SimpleDateFormat("HH:mm:ss", Locale.US) }
 
@@ -65,29 +79,10 @@ fun LogsScreen(onBack: () -> Unit) {
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .navigationBarsPadding()
+                .navigationBarsPadding().imePadding()
                 .padding(horizontal = Spacing.md)
         ) {
-            Spacer(Modifier.height(Spacing.sm))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(R.string.action_back),
-                            tint = colors.textPrimary
-                        )
-                    }
-                    Text(
-                        text = stringResource(R.string.logs_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = colors.textPrimary
-                    )
-                }
+            ToolHeading(stringResource(R.string.logs_title), onBack) {
                 Row {
                     IconButton(onClick = {
                         val report = SanitizedLogBuffer.exportReport(
@@ -101,15 +96,30 @@ fun LogsScreen(onBack: () -> Unit) {
                         }
                         context.startActivity(Intent.createChooser(shareIntent, null))
                     }) {
-                        Icon(Icons.Rounded.Share, contentDescription = null, tint = colors.heroEnd)
+                        Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.action_share), tint = colors.heroEnd)
                     }
-                    IconButton(onClick = { SanitizedLogBuffer.clear() }) {
-                        Icon(Icons.Rounded.DeleteSweep, contentDescription = null, tint = colors.statusDanger)
+                    IconButton(enabled = logs.isNotEmpty(), onClick = { confirmClear = true }) {
+                        Icon(Icons.Rounded.DeleteSweep, contentDescription = stringResource(R.string.action_delete),
+                            tint = if (logs.isEmpty()) colors.textMuted else colors.statusDanger)
                     }
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it.take(100) },
+                leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) IconButton(onClick = { query = "" }) {
+                        Icon(Icons.Rounded.Close, stringResource(R.string.glass_clear_search))
+                    }
+                },
+                singleLine = true,
+                label = { Text(stringResource(R.string.glass_logs_query)) },
+                shape = MaterialTheme.shapes.large,
+                modifier = Modifier.fillMaxWidth()
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 FilterChip(
                     selected = levelFilter == null,
                     onClick = { levelFilter = null },
@@ -132,7 +142,7 @@ fun LogsScreen(onBack: () -> Unit) {
             if (filtered.isEmpty()) {
                 EmptyStateView(
                     title = stringResource(R.string.logs_empty_title),
-                    description = stringResource(R.string.logs_empty_desc)
+                    description = stringResource(if (logs.isEmpty()) R.string.logs_empty_desc else R.string.glass_no_logs)
                 )
             } else {
                 LazyColumn(
@@ -151,12 +161,17 @@ fun LogsScreen(onBack: () -> Unit) {
                             cornerRadius = 14.dp,
                             contentPadding = PaddingValues(10.dp)
                         ) {
-                            Text(
-                                text = "${timeFmt.format(Date(entry.timestampMs))} [${entry.level}] ${entry.tag}",
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                                color = badgeColor
-                            )
-                            Spacer(Modifier.height(2.dp))
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                ToolBadge(entry.level, badgeColor)
+                                Text(entry.tag, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                                Text(timeFmt.format(Date(entry.timestampMs)), color = colors.textSecondary,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace))
+                            }
+                            Spacer(Modifier.height(8.dp))
                             Text(
                                 text = entry.message,
                                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
@@ -167,5 +182,20 @@ fun LogsScreen(onBack: () -> Unit) {
                 }
             }
         }
+    }
+    if (confirmClear) {
+        PasarDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text(stringResource(R.string.glass_logs_clear)) },
+            text = { Text(stringResource(R.string.logs_subtitle)) },
+            confirmButton = {
+                TextButton(onClick = { SanitizedLogBuffer.clear(); confirmClear = false }) {
+                    Text(stringResource(R.string.action_delete), color = colors.statusDanger)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.action_cancel)) }
+            }
+        )
     }
 }

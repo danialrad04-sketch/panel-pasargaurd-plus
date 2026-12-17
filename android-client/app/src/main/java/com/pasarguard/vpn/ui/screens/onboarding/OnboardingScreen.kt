@@ -2,7 +2,6 @@ package com.pasarguard.vpn.ui.screens.onboarding
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,17 +13,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material3.Icon
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,154 +32,124 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.pasarguard.vpn.BrandConfig
 import com.pasarguard.vpn.R
 import com.pasarguard.vpn.ui.components.DeepSpaceBackground
-import com.pasarguard.vpn.ui.components.GlassCard
 import com.pasarguard.vpn.ui.components.GradientButton
 import com.pasarguard.vpn.ui.theme.PasarGuardTheme
-import com.pasarguard.vpn.ui.theme.Spacing
+import com.pasarguard.vpn.ui.theme.rememberReduceMotion
 import kotlinx.coroutines.launch
+import kotlin.math.absoluteValue
 
-private data class OnboardingSlide(
-    val icon: ImageVector,
-    val titleRes: Int,
-    val descRes: Int
+private data class OnboardingSlide(val art: EntryScene, val titleRes: Int, val descRes: Int)
+
+private val slides = listOf(
+    OnboardingSlide(EntryScene.SHIELD, R.string.entry_intro_title, R.string.entry_intro_body),
+    OnboardingSlide(EntryScene.ROUTE, R.string.entry_server_title, R.string.entry_server_body),
+    OnboardingSlide(EntryScene.QUOTA, R.string.entry_usage_title, R.string.entry_usage_body)
 )
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun OnboardingScreen(
-    onFinished: () -> Unit
-) {
-    val slides = listOf(
-        OnboardingSlide(Icons.Rounded.Shield, R.string.onboarding_title_1, R.string.onboarding_desc_1),
-        OnboardingSlide(Icons.Rounded.Bolt, R.string.onboarding_title_2, R.string.onboarding_desc_2),
-        OnboardingSlide(Icons.Rounded.AutoAwesome, R.string.onboarding_title_3, R.string.onboarding_desc_3)
-    )
-    val pagerState = rememberPagerState(pageCount = { slides.size })
+fun OnboardingScreen(onFinished: () -> Unit) {
+    val pager = rememberPagerState(pageCount = { slides.size })
     val scope = rememberCoroutineScope()
+    val reduced = rememberReduceMotion()
+    val artHeight = (LocalConfiguration.current.screenHeightDp * .33f).dp.coerceIn(108.dp, 310.dp)
     val colors = PasarGuardTheme.colors
+    val scheme = MaterialTheme.colorScheme
 
     DeepSpaceBackground {
         Column(
-            modifier = Modifier
+            modifier = Modifier.align(Alignment.Center)
+                .widthIn(max = 560.dp)
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(Spacing.lg),
+                .padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = BrandConfig.appName,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
+                    color = colors.textPrimary
+                )
                 TextButton(onClick = onFinished) {
-                    Text(
-                        text = stringResource(R.string.onboarding_skip),
-                        color = colors.textSecondary
-                    )
+                    Text(stringResource(R.string.onboarding_skip), color = colors.textSecondary)
                 }
             }
 
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            ) { page ->
+            HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth().weight(1f)) { page ->
                 val slide = slides[page]
                 Column(
-                    modifier = Modifier.fillMaxSize(),
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    GlassCard(
-                        cornerRadius = 36.dp,
-                        modifier = Modifier.size(148.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(84.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        Brush.linearGradient(listOf(colors.heroStart, colors.heroEnd))
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = slide.icon,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(42.dp)
-                                )
+                    EntryArtwork(
+                        slide.art,
+                        Modifier.fillMaxWidth().height(artHeight).graphicsLayer {
+                                val offset = (pager.currentPage - page) + pager.currentPageOffsetFraction
+                                val shift = if (reduced) 0f else offset.coerceIn(-1f, 1f)
+                                rotationZ = shift * 14f
+                                scaleX = 1f - .16f * shift.absoluteValue
+                                scaleY = scaleX
                             }
-                        }
-                    }
-
-                    Spacer(Modifier.height(Spacing.xl))
-
+                    )
+                    Spacer(Modifier.height(20.dp))
                     Text(
-                        text = stringResource(slide.titleRes),
+                        stringResource(slide.titleRes),
                         style = MaterialTheme.typography.headlineMedium,
                         color = colors.textPrimary,
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.semantics { heading() }
                     )
-                    Spacer(Modifier.height(Spacing.md))
+                    Spacer(Modifier.height(12.dp))
                     Text(
-                        text = stringResource(slide.descRes),
+                        stringResource(slide.descRes),
                         style = MaterialTheme.typography.bodyLarge,
                         color = colors.textSecondary,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = Spacing.sm)
+                        modifier = Modifier.padding(horizontal = 10.dp)
                     )
                 }
             }
 
-            // Animated page indicators
+            val progress = stringResource(R.string.entry_step, pager.currentPage + 1, slides.size)
             Row(
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                Modifier.padding(vertical = 16.dp).semantics { contentDescription = progress },
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                repeat(slides.size) { idx ->
-                    val active = pagerState.currentPage == idx
-                    val width by animateDpAsState(if (active) 28.dp else 8.dp, label = "dotW")
+                repeat(slides.size) { i ->
+                    val active = pager.currentPage == i
+                    val length by animateDpAsState(if (active) 30.dp else 8.dp, label = "step length")
                     val color by animateColorAsState(
-                        if (active) colors.heroEnd else colors.textMuted.copy(alpha = 0.4f),
-                        label = "dotC"
+                        if (active) scheme.primary else scheme.onSurface.copy(alpha = .22f),
+                        label = "step tint"
                     )
-                    Box(
-                        modifier = Modifier
-                            .height(8.dp)
-                            .width(width)
-                            .clip(CircleShape)
-                            .background(color)
-                    )
+                    Box(Modifier.width(length).height(7.dp).clip(CircleShape).background(color))
                 }
             }
-
-            Spacer(Modifier.height(Spacing.lg))
-
-            val isLast = pagerState.currentPage == slides.lastIndex
+            val isLast = pager.currentPage == slides.lastIndex
             GradientButton(
-                text = stringResource(
-                    if (isLast) R.string.onboarding_get_started else R.string.onboarding_next
-                ),
+                text = stringResource(if (isLast) R.string.onboarding_get_started else R.string.onboarding_next),
+                leadingIcon = Icons.AutoMirrored.Rounded.ArrowForward,
+                enabled = !pager.isScrollInProgress,
                 onClick = {
-                    if (isLast) {
-                        onFinished()
-                    } else {
+                    if (isLast) onFinished() else {
+                        val target = (pager.currentPage + 1).coerceAtMost(slides.lastIndex)
                         scope.launch {
-                            pagerState.animateScrollToPage(pagerState.currentPage + 1)
+                            if (reduced) pager.scrollToPage(target) else pager.animateScrollToPage(target)
                         }
                     }
                 },

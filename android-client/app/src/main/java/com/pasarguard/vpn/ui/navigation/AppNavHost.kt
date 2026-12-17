@@ -9,7 +9,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import com.pasarguard.vpn.ui.theme.MotionSpec
 import com.pasarguard.vpn.ui.theme.rememberReduceMotion
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CardMembership
@@ -19,7 +18,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
+import com.pasarguard.vpn.ui.components.DockLayout
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
@@ -129,7 +128,7 @@ fun AppNavHost(
             }
         }
 
-        Box(modifier = Modifier.fillMaxSize()) {
+        DockLayout { dockModifier ->
             NavHost(
                 navController = navController,
                 startDestination = startDestination,
@@ -392,7 +391,7 @@ fun AppNavHost(
                             }
                         }
                     },
-                    modifier = Modifier.align(Alignment.BottomCenter)
+                    modifier = dockModifier
                 )
             }
         }

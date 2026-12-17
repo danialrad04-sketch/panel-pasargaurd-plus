@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,9 +26,9 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CompareArrows
+import androidx.compose.material.icons.automirrored.rounded.CompareArrows
 import androidx.compose.material.icons.rounded.PendingActions
-import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -178,11 +180,11 @@ fun PlansScreen(
         actions = {
             if (visiblePlans.size >= 2 && !state.guestCheckout) {
                 IconButton(onClick = { showCompareSheet = true }) {
-                    Icon(Icons.Rounded.CompareArrows, stringResource(R.string.plans_compare))
+                    Icon(Icons.AutoMirrored.Rounded.CompareArrows, stringResource(R.string.plans_compare))
                 }
             }
             IconButton(onClick = onOpenOrders) {
-                Icon(Icons.Rounded.ReceiptLong, stringResource(R.string.orders_title))
+                Icon(Icons.AutoMirrored.Rounded.ReceiptLong, stringResource(R.string.orders_title))
             }
         }
     ) {
@@ -340,6 +342,7 @@ private fun CategoryChip(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PlanCardItem(
     plan: CatalogPlan,
@@ -352,116 +355,76 @@ private fun PlanCardItem(
     val currency = stringResource(R.string.currency_toman)
     val highlighted = plan.isPopular || isRecommended
 
+    val accent = MaterialTheme.colorScheme.primary
+    val tag = if (isPersian) plan.tagFa else plan.tagEn
+    val shape = RoundedCornerShape(24.dp)
     BillingCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(
-                if (highlighted) {
-                    Modifier.border(
-                        1.6.dp,
-                        colors.heroEnd.copy(alpha = 0.75f),
-                        RoundedCornerShape(18.dp)
-                    )
-                } else Modifier
-            ),
-        cornerRadius = 18.dp
+        modifier = Modifier.fillMaxWidth().then(
+            if (highlighted) Modifier.border(1.5.dp, accent.copy(alpha = .7f), shape)
+            else Modifier
+        ),
+        cornerRadius = 24.dp,
+        contentPadding = PaddingValues(18.dp)
     ) {
-        // Tag badges row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (isRecommended) {
-                TagBadge(
-                    text = stringResource(R.string.plans_recommended_for_you),
-                    color = colors.accentViolet
-                )
-            }
-            val tag = if (isPersian) plan.tagFa else plan.tagEn
-            if (!tag.isNullOrBlank()) {
-                TagBadge(
-                    text = tag,
-                    color = if (plan.isBestValue) colors.statusConnected else colors.heroEnd
-                )
-            }
-            plan.discountPercent?.let { pct ->
-                TagBadge(
-                    text = Formatters.toPersianDigitsIfNeeded(
-                        if (isPersian) "$pct٪ تخفیف" else "-$pct%",
-                        persianDigits
-                    ),
-                    color = colors.statusDanger
-                )
-            }
-        }
-
-        if (isRecommended || !plan.tagFa.isNullOrBlank() || plan.discountPercent != null) {
-            Spacer(Modifier.height(Spacing.sm))
-        }
-
-        // Title + Price Row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (isPersian) plan.titleFa else plan.titleEn,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = colors.textPrimary
-                )
-                Spacer(Modifier.height(4.dp))
-                val metaParts = buildList {
-                    if (plan.isUnlimitedData) {
-                        add(stringResource(R.string.home_unlimited))
-                    } else if ((plan.dataLimitGb ?: 0) > 0) {
-                        add(
-                            Formatters.toPersianDigitsIfNeeded(
-                                "${plan.dataLimitGb} GB",
-                                persianDigits
-                            )
-                        )
-                    }
-                    if (plan.durationDays > 0) {
-                        add(
-                            Formatters.toPersianDigitsIfNeeded(
-                                if (isPersian) "${plan.durationDays} روز" else "${plan.durationDays} days",
-                                persianDigits
-                            )
-                        )
-                    }
-                    plan.maxDevices?.let { dev ->
-                        add(
-                            Formatters.toPersianDigitsIfNeeded(
-                                if (isPersian) "$dev دستگاه" else "$dev devices",
-                                persianDigits
-                            )
-                        )
-                    }
+        if (isRecommended || !tag.isNullOrBlank() || plan.discountPercent != null) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (isRecommended) TagBadge(stringResource(R.string.plans_recommended_for_you), accent)
+                if (!tag.isNullOrBlank()) {
+                    TagBadge(tag, if (plan.isBestValue) colors.statusConnected else accent)
                 }
-                Text(
-                    text = metaParts.joinToString(" • "),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.textSecondary
-                )
-            }
-
-            Spacer(Modifier.width(Spacing.sm))
-
-            Column(horizontalAlignment = Alignment.End) {
-                plan.oldPriceToman?.let { old ->
-                    Text(
-                        text = "${Formatters.formatNumber(old, persianDigits)} $currency",
-                        style = MaterialTheme.typography.labelSmall.copy(textDecoration = TextDecoration.LineThrough),
-                        color = colors.textSecondary
+                plan.discountPercent?.let { pct ->
+                    TagBadge(
+                        Formatters.toPersianDigitsIfNeeded(if (isPersian) "$pct٪ تخفیف" else "-$pct%", persianDigits),
+                        colors.statusDanger
                     )
                 }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+        Text(
+            text = if (isPersian) plan.titleFa else plan.titleEn,
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+            color = colors.textPrimary
+        )
+        val meta = buildList {
+            if (plan.isUnlimitedData) add(stringResource(R.string.home_unlimited))
+            else if ((plan.dataLimitGb ?: 0) > 0) {
+                add(Formatters.toPersianDigitsIfNeeded(
+                    if (isPersian) "${plan.dataLimitGb} گیگابایت" else "${plan.dataLimitGb} GB", persianDigits
+                ))
+            }
+            if (plan.durationDays > 0) {
+                add(Formatters.toPersianDigitsIfNeeded(
+                    if (isPersian) "${plan.durationDays} روز" else "${plan.durationDays} days", persianDigits
+                ))
+            }
+            plan.maxDevices?.let { n ->
+                add(Formatters.toPersianDigitsIfNeeded(if (isPersian) "$n دستگاه" else "$n devices", persianDigits))
+            }
+        }
+        if (meta.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text(meta.joinToString("   /   "), style = MaterialTheme.typography.labelLarge, color = colors.textSecondary)
+        }
+        Spacer(Modifier.height(14.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = "${Formatters.formatNumber(plan.priceToman, persianDigits)} $currency",
+                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                color = accent
+            )
+            plan.oldPriceToman?.let { old ->
                 Text(
-                    text = "${Formatters.formatNumber(plan.priceToman, persianDigits)} $currency",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = colors.heroEnd
+                    text = "${Formatters.formatNumber(old, persianDigits)} $currency",
+                    style = MaterialTheme.typography.bodyMedium.copy(textDecoration = TextDecoration.LineThrough),
+                    color = colors.textSecondary,
+                    modifier = Modifier.align(Alignment.CenterVertically)
                 )
             }
         }

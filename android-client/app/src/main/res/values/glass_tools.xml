@@ -1,0 +1,13 @@
+<resources>
+    <string name="glass_network_hint">Routing, DNS and connection engine</string>
+    <string name="glass_automation_hint">App rules and automatic reconnection</string>
+    <string name="glass_privacy_hint">App lock, notification privacy and logs</string>
+    <string name="glass_utilities_hint">Profiles, diagnostics, statistics and backups</string>
+    <string name="glass_alerts_hint">Time and data reminders</string>
+    <string name="glass_rules">Saved rules</string>
+    <string name="glass_clear_search">Clear search</string>
+    <string name="glass_no_apps">No matching apps</string>
+    <string name="glass_logs_clear">Clear connection logs?</string>
+    <string name="glass_logs_query">Search connection logs</string>
+    <string name="glass_no_logs">No events match these filters.</string>
+</resources>

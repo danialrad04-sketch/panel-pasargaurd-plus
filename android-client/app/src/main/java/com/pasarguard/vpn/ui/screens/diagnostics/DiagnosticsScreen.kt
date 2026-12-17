@@ -16,7 +16,19 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -210,60 +222,58 @@ fun DiagnosticsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .navigationBarsPadding()
+                .navigationBarsPadding().imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = Spacing.md)
                 .padding(bottom = Spacing.xl),
             verticalArrangement = Arrangement.spacedBy(Spacing.md)
         ) {
-            Spacer(Modifier.height(Spacing.sm))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(R.string.action_back),
-                            tint = colors.textPrimary
-                        )
-                    }
-                    Text(
-                        text = stringResource(R.string.diagnostics_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = colors.textPrimary
-                    )
-                }
-                IconButton(onClick = viewModel::refreshIpInfo) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = stringResource(R.string.servers_refresh),
-                        tint = colors.heroEnd
-                    )
+            NetworkHeader(stringResource(R.string.diagnostics_title), onBack) {
+                IconButton(
+                    onClick = viewModel::refreshIpInfo, enabled = !state.isLoadingIp,
+                    modifier = Modifier.background(colors.glassSurface, CircleShape)
+                ) {
+                    Icon(Icons.Rounded.Refresh, stringResource(R.string.servers_refresh),
+                        tint = MaterialTheme.colorScheme.primary)
                 }
             }
 
-            GlassCard(Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.support_check_connection), style = MaterialTheme.typography.titleMedium)
-                GradientButton(text = stringResource(R.string.support_check_connection),
-                    onClick = viewModel::checkConnection, isLoading = checking, enabled = !checking)
-                report?.takeUnless { checking }?.let { result ->
-                    Text(stringResource(failureLabel(result.failure)))
-                    when (result.failure) {
-                        "server" -> TextButton(onClick = onServers) { Text(stringResource(R.string.servers_title)) }
-                        "subscription" -> TextButton(onClick = onSubscription) { Text(stringResource(R.string.nav_subscription)) }
+            GlassCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
+                Column(
+                    Modifier.fillMaxWidth()
+                        .background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary.copy(.13f),
+                            MaterialTheme.colorScheme.secondary.copy(.04f))))
+                        .padding(Spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        NetworkGlyph(Icons.Rounded.Dns)
+                        Text(stringResource(R.string.net_check_detail),
+                            style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
                     }
-                    TextButton(onClick = { onSupport(result) }) { Text(stringResource(R.string.support_attach)) }
+                    GradientButton(
+                        text = stringResource(R.string.support_check_connection),
+                        onClick = viewModel::checkConnection, isLoading = checking, enabled = !checking,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    report?.takeUnless { checking }?.let { result ->
+                        HorizontalDivider(color = colors.glassBorderTop)
+                        Text(stringResource(failureLabel(result.failure)), color = colors.textPrimary)
+                        when (result.failure) {
+                            "server" -> TextButton(onClick = onServers) { Text(stringResource(R.string.servers_title)) }
+                            "subscription" -> TextButton(onClick = onSubscription) { Text(stringResource(R.string.nav_subscription)) }
+                        }
+                        OutlinedButton(onClick = { onSupport(result) }, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.support_attach))
+                        }
+                    }
                 }
             }
 
             // Exit IP & DNS Leak Check Card
             GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Public, contentDescription = null, tint = colors.heroEnd)
+                    NetworkGlyph(Icons.Rounded.Public, MaterialTheme.colorScheme.secondary)
                     Spacer(Modifier.width(Spacing.sm))
                     Text(
                         text = stringResource(R.string.diagnostics_exit_ip),
@@ -297,7 +307,17 @@ fun DiagnosticsScreen(
 
                     state.ipInfo != null -> {
                         val info = state.ipInfo!!
-                        DiagRow(stringResource(R.string.diagnostics_ip_label), info.ip)
+                        Column(
+                            Modifier.fillMaxWidth()
+                                .background(MaterialTheme.colorScheme.secondary.copy(.09f), RoundedCornerShape(16.dp))
+                                .padding(12.dp)
+                        ) {
+                            Text(stringResource(R.string.diagnostics_ip_label),
+                                style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+                            Text(info.ip, style = MaterialTheme.typography.titleLarge.copy(textDirection = TextDirection.Ltr),
+                                color = colors.textPrimary)
+                        }
+                        Spacer(Modifier.height(Spacing.sm))
                         DiagRow(stringResource(R.string.diagnostics_location_label), "${info.country}, ${info.city}")
                         DiagRow(stringResource(R.string.diagnostics_isp_label), info.isp)
 
@@ -341,7 +361,7 @@ fun DiagnosticsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Rounded.Dns, contentDescription = null, tint = colors.heroEnd)
+                        NetworkGlyph(Icons.Rounded.Speed)
                         Spacer(Modifier.width(Spacing.sm))
                         Text(
                             text = stringResource(R.string.diagnostics_speed_test),
@@ -371,22 +391,30 @@ fun DiagnosticsScreen(
 
                     Spacer(Modifier.height(Spacing.md))
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly
+                    BoxWithConstraints(
+                        Modifier.fillMaxWidth().background(
+                            MaterialTheme.colorScheme.primary.copy(.07f), RoundedCornerShape(18.dp)
+                        ).padding(12.dp)
                     ) {
-                        SpeedMetricCell(
-                            label = stringResource(R.string.diagnostics_peak),
-                            value = Formatters.formatMbps(state.speedTest.peakMbps, persianDigits)
+                        val metrics = listOf(
+                            stringResource(R.string.diagnostics_peak) to
+                                Formatters.formatMbps(state.speedTest.peakMbps, persianDigits),
+                            stringResource(R.string.diagnostics_avg) to
+                                Formatters.formatMbps(state.speedTest.averageMbps, persianDigits),
+                            stringResource(R.string.diagnostics_transferred) to
+                                Formatters.formatBytes(state.speedTest.downloadedBytes, persianDigits)
                         )
-                        SpeedMetricCell(
-                            label = stringResource(R.string.diagnostics_avg),
-                            value = Formatters.formatMbps(state.speedTest.averageMbps, persianDigits)
-                        )
-                        SpeedMetricCell(
-                            label = stringResource(R.string.diagnostics_transferred),
-                            value = Formatters.formatBytes(state.speedTest.downloadedBytes, persianDigits)
-                        )
+                        if (maxWidth.value < 310 * LocalDensity.current.fontScale) {
+                            Column {
+                                metrics.forEach { (label, value) -> DiagRow(label, value) }
+                            }
+                        } else {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                metrics.forEach { (label, value) ->
+                                    SpeedMetricCell(label, value, Modifier.weight(1f))
+                                }
+                            }
+                        }
                     }
 
                     if (state.speedTest.errorMessage != null) {
@@ -418,11 +446,16 @@ fun DiagnosticsScreen(
                 cornerRadius = 22.dp,
                 onClick = { showEndpoints = !showEndpoints }
             ) {
-                Text(
-                    text = stringResource(R.string.diagnostics_custom_endpoints),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.textPrimary
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NetworkGlyph(Icons.Rounded.Tune)
+                    Text(
+                        text = stringResource(R.string.diagnostics_custom_endpoints),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleSmall, color = colors.textPrimary
+                    )
+                    Icon(if (showEndpoints) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        null, tint = colors.textSecondary)
+                }
                 if (showEndpoints) {
                     Spacer(Modifier.height(Spacing.md))
                     OutlinedTextField(
@@ -463,11 +496,14 @@ private fun DiagRow(label: String, value: String) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(text = label, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+        Text(text = label, modifier = Modifier.weight(.42f),
+            style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
         Text(
             text = value,
+            modifier = Modifier.weight(.58f),
+            textAlign = TextAlign.End,
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
             color = colors.textPrimary
         )
@@ -475,9 +511,9 @@ private fun DiagRow(label: String, value: String) {
 }
 
 @Composable
-private fun SpeedMetricCell(label: String, value: String) {
+private fun SpeedMetricCell(label: String, value: String, modifier: Modifier) {
     val colors = PasarGuardTheme.colors
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = value,
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),

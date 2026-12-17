@@ -1,0 +1,15 @@
+<resources>
+    <string name="net_traffic">کل ترافیک</string>
+    <string name="net_no_sync">هنوز همگام نشده</string>
+    <string name="net_active">پروفایل فعال</string>
+    <string name="net_profile_delete">«%1$s» از این دستگاه حذف شود؟</string>
+    <string name="net_color">رنگ پروفایل %1$s</string>
+    <string name="net_hours">%1$s ساعت</string>
+    <string name="net_auto">انتخاب خودکار</string>
+    <string name="net_clear">پاک کردن جستجو</string>
+    <string name="net_selected">انتخاب‌شده</string>
+    <string name="net_protocol">پروتکل</string>
+    <string name="net_order">مرتب‌سازی بر اساس</string>
+    <string name="net_results">سرورهای پیدا شده</string>
+    <string name="net_check_detail">دسترسی به شبکه، وضعیت اشتراک و سرور فعلی را بررسی کنید.</string>
+</resources>

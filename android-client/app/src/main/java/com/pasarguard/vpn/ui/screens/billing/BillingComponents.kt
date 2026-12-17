@@ -18,15 +18,12 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -45,9 +42,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.pasarguard.vpn.R
+import com.pasarguard.vpn.ui.components.DeepSpaceBackground
+import com.pasarguard.vpn.ui.components.GlassCard
+import com.pasarguard.vpn.ui.components.GradientButton
 
 @Composable
 internal fun BillingPage(
@@ -57,34 +58,42 @@ internal fun BillingPage(
     actions: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.TopCenter) {
+    DeepSpaceBackground {
         Column(
-            modifier = Modifier.widthIn(max = 680.dp).fillMaxSize()
+            modifier = Modifier.align(Alignment.TopCenter).widthIn(max = 680.dp).fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back))
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.background(
+                        MaterialTheme.colorScheme.primary.copy(alpha = .11f), RoundedCornerShape(18.dp)
+                    )
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back),
+                        tint = MaterialTheme.colorScheme.primary)
                 }
+                Text(
+                    text = title,
+                    modifier = Modifier.weight(1f).semantics { heading() },
+                    style = MaterialTheme.typography.titleLarge,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
                 Row(verticalAlignment = Alignment.CenterVertically, content = actions)
             }
-            Text(
-                text = title,
-                modifier = Modifier.semantics { heading() },
-                style = MaterialTheme.typography.displaySmall,
-                color = MaterialTheme.colorScheme.onBackground
-            )
             if (subtitle != null) {
                 Spacer(Modifier.height(4.dp))
                 Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(if (subtitle != null) 12.dp else 2.dp))
             content()
         }
     }
@@ -98,17 +107,7 @@ internal fun BillingCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(cornerRadius)
-    val color = MaterialTheme.colorScheme.surface
-    val border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-    val body: @Composable () -> Unit = {
-        Column(Modifier.padding(contentPadding), content = content)
-    }
-    if (onClick == null) {
-        Surface(modifier = modifier, shape = shape, color = color, border = border, content = body)
-    } else {
-        Surface(onClick = onClick, modifier = modifier, shape = shape, color = color, border = border, content = body)
-    }
+    GlassCard(modifier, cornerRadius, contentPadding, onClick, content)
 }
 
 @Composable
@@ -120,21 +119,7 @@ internal fun BillingButton(
     isLoading: Boolean = false,
     leadingIcon: ImageVector? = null
 ) {
-    Button(
-        onClick = onClick,
-        modifier = modifier.heightIn(min = 50.dp),
-        enabled = enabled && !isLoading,
-        shape = RoundedCornerShape(14.dp)
-    ) {
-        if (isLoading) {
-            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-            Spacer(Modifier.width(8.dp))
-        } else if (leadingIcon != null) {
-            Icon(leadingIcon, contentDescription = null, modifier = Modifier.size(19.dp))
-            Spacer(Modifier.width(8.dp))
-        }
-        Text(text)
-    }
+    GradientButton(text, onClick, modifier, enabled, isLoading, leadingIcon)
 }
 
 @Composable
@@ -171,7 +156,7 @@ internal fun BillingFilter(
     onClick: () -> Unit,
     label: @Composable () -> Unit
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(24.dp)
     Box(
         modifier = Modifier.heightIn(min = 48.dp)
             .clip(shape)
@@ -181,8 +166,8 @@ internal fun BillingFilter(
     ) {
         Surface(
             shape = shape,
-            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-            contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface.copy(.6f),
+            contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
             border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
         ) {
             Box(Modifier.padding(horizontal = 13.dp, vertical = 7.dp)) { label() }

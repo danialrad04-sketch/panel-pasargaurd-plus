@@ -1,0 +1,14 @@
+<resources>
+    <string name="entry_intro_title">Start with your subscription</string>
+    <string name="entry_intro_body">Paste your private link or scan its QR code. Your servers and subscription details load together.</string>
+    <string name="entry_server_title">Find a faster route</string>
+    <string name="entry_server_body">Compare server response times or let the app choose a server for you.</string>
+    <string name="entry_usage_title">Know what’s left</string>
+    <string name="entry_usage_body">Check your remaining data and time before connecting. Get a reminder when your plan runs low.</string>
+    <string name="entry_heading">Add your subscription</string>
+    <string name="entry_link_hint">Paste a private link or scan its QR code.</string>
+    <string name="entry_link_show">Show subscription link</string>
+    <string name="entry_link_hide">Hide subscription link</string>
+    <string name="entry_empty_clipboard">Copy your link first, then tap Paste.</string>
+    <string name="entry_step">Step %1$d of %2$d</string>
+</resources>

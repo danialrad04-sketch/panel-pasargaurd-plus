@@ -4,7 +4,12 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,7 +17,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,15 +24,14 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -174,143 +177,120 @@ fun SplitTunnelScreen(
     val context = LocalContext.current
 
     DeepSpaceBackground {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = Spacing.md)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
+                .imePadding().padding(horizontal = Spacing.md),
+            contentPadding = PaddingValues(bottom = Spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
-            Spacer(Modifier.height(Spacing.sm))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = stringResource(R.string.action_back),
-                        tint = colors.textPrimary
-                    )
-                }
-                Column {
-                    Text(
-                        text = stringResource(R.string.split_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = colors.textPrimary
-                    )
-                    Text(
-                        text = stringResource(R.string.split_selected_count, state.selectedPackages.size),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.textSecondary
-                    )
-                }
+            item {
+                ToolHeading(stringResource(R.string.split_title), onBack,
+                    stringResource(R.string.split_selected_count, state.selectedPackages.size))
             }
-
-            Spacer(Modifier.height(Spacing.sm))
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-            ) {
-                listOf(
-                    SplitTunnelMode.DISABLED to R.string.split_mode_disabled,
-                    SplitTunnelMode.BYPASS_SELECTED to R.string.split_mode_bypass,
-                    SplitTunnelMode.ONLY_SELECTED to R.string.split_mode_only
-                ).forEach { (mode, res) ->
-                    FilterChip(
-                        selected = state.mode == mode,
-                        onClick = { viewModel.setMode(mode) },
-                        label = { Text(stringResource(res)) }
-                    )
-                }
-            }
-
-            AssistChip(
-                onClick = viewModel::applyIranianBankingPreset,
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Rounded.AccountBalance,
-                        contentDescription = null,
-                        tint = colors.heroEnd,
-                        modifier = Modifier.size(18.dp)
-                    )
-                },
-                label = { Text(stringResource(R.string.split_preset_iran_banks)) }
-            )
-
-            Spacer(Modifier.height(Spacing.xs))
-
-            OutlinedTextField(
-                value = state.query,
-                onValueChange = viewModel::onQueryChange,
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(stringResource(R.string.split_search_apps)) },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp)
-            )
-
-            Spacer(Modifier.height(Spacing.sm))
-
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = Spacing.lg),
-                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
-            ) {
-                items(items = state.apps, key = { it.packageName }) { app ->
-                    val checked = app.packageName in state.selectedPackages
-                    val iconBitmap by produceState<ImageBitmap?>(initialValue = null, key1 = app.packageName) {
-                        value = withContext(Dispatchers.IO) {
-                            runCatching {
-                                context.packageManager.getApplicationIcon(app.packageName)
-                                    .toBitmap(96, 96)
-                                    .asImageBitmap()
-                            }.getOrNull()
+            item {
+                GlassCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp)) {
+                    Column(Modifier.selectableGroup()) {
+                        listOf(
+                            SplitTunnelMode.DISABLED to R.string.split_mode_disabled,
+                            SplitTunnelMode.BYPASS_SELECTED to R.string.split_mode_bypass,
+                            SplitTunnelMode.ONLY_SELECTED to R.string.split_mode_only
+                        ).forEach { (mode, res) ->
+                            val selected = state.mode == mode
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
+                                    .selectable(selected, role = Role.RadioButton, onClick = { viewModel.setMode(mode) })
+                                    .padding(horizontal = 10.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                RadioButton(selected = selected, onClick = null)
+                                Text(stringResource(res), style = MaterialTheme.typography.titleSmall,
+                                    color = if (selected) colors.heroEnd else colors.textSecondary)
+                            }
                         }
                     }
-
-                    GlassCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 18.dp,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                        onClick = { viewModel.togglePackage(app.packageName) }
+                    AssistChip(
+                        onClick = viewModel::applyIranianBankingPreset,
+                        leadingIcon = { Icon(Icons.Rounded.AccountBalance, null,
+                            tint = colors.heroEnd, modifier = Modifier.size(18.dp)) },
+                        label = { Text(stringResource(R.string.split_preset_iran_banks)) }
+                    )
+                }
+            }
+            item {
+                OutlinedTextField(
+                    value = state.query,
+                    onValueChange = viewModel::onQueryChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text(stringResource(R.string.split_search_apps)) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                    trailingIcon = {
+                        if (state.query.isNotEmpty()) IconButton(onClick = { viewModel.onQueryChange("") }) {
+                            Icon(Icons.Rounded.Close, stringResource(R.string.glass_clear_search))
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp)
+                )
+            }
+            if (state.apps.isEmpty() && state.query.isNotBlank()) item {
+                Text(stringResource(R.string.glass_no_apps), color = colors.textSecondary,
+                    modifier = Modifier.padding(vertical = 14.dp))
+            }
+            items(items = state.apps, key = { it.packageName }) { app ->
+                val checked = app.packageName in state.selectedPackages
+                val iconBitmap by produceState<ImageBitmap?>(initialValue = null, key1 = app.packageName) {
+                    value = withContext(Dispatchers.IO) {
+                        runCatching {
+                            context.packageManager.getApplicationIcon(app.packageName)
+                                .toBitmap(96, 96)
+                                .asImageBitmap()
+                        }.getOrNull()
+                    }
+                }
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth().then(
+                        if (checked) Modifier.border(1.dp, colors.heroEnd, RoundedCornerShape(18.dp)) else Modifier
+                    ),
+                    cornerRadius = 18.dp,
+                    contentPadding = PaddingValues(0.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .toggleable(checked, role = Role.Checkbox,
+                                onValueChange = { viewModel.togglePackage(app.packageName) })
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            if (iconBitmap != null) {
-                                Image(
-                                    bitmap = iconBitmap!!,
-                                    contentDescription = null,
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                )
-                                Spacer(Modifier.width(Spacing.sm))
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = app.label,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = colors.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = app.packageName,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.textSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Checkbox(
-                                checked = checked,
-                                onCheckedChange = { viewModel.togglePackage(app.packageName) }
+                        if (iconBitmap != null) {
+                            Image(
+                                bitmap = iconBitmap!!,
+                                contentDescription = null,
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                            )
+                            Spacer(Modifier.width(Spacing.sm))
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = app.label,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = app.packageName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
+                        Spacer(Modifier.width(Spacing.sm))
+                        Checkbox(checked = checked, onCheckedChange = null)
                     }
                 }
             }

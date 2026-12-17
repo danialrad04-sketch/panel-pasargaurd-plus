@@ -17,7 +17,21 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextDirection
+import com.pasarguard.vpn.ui.components.PasarDialog
+import com.pasarguard.vpn.ui.screens.diagnostics.NetworkHeader
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material3.Icon
@@ -88,6 +102,23 @@ fun StatisticsScreen(
         .take(5)
     val maxServerBytes = (topServers.maxOfOrNull { it.second } ?: 1L).coerceAtLeast(1L)
 
+    var confirmClear by remember { mutableStateOf(false) }
+    if (confirmClear) {
+        PasarDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text(stringResource(R.string.stats_clear_history)) },
+            text = { Text(stringResource(R.string.stats_clear_history_body)) },
+            confirmButton = {
+                TextButton(onClick = { confirmClear = false; viewModel.clearAll() }) {
+                    Text(stringResource(R.string.action_delete), color = colors.statusDanger)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.action_cancel)) }
+            }
+        )
+    }
+
     DeepSpaceBackground {
         LazyColumn(
             modifier = Modifier
@@ -99,71 +130,17 @@ fun StatisticsScreen(
             verticalArrangement = Arrangement.spacedBy(Spacing.md)
         ) {
             item {
-                Spacer(Modifier.height(Spacing.sm))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = stringResource(R.string.action_back),
-                                tint = colors.textPrimary
-                            )
-                        }
-                        Text(
-                            text = stringResource(R.string.stats_title),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = colors.textPrimary
-                        )
-                    }
+                NetworkHeader(stringResource(R.string.stats_title), onBack) {
                     if (sessions.isNotEmpty()) {
-                        IconButton(onClick = viewModel::clearAll) {
-                            Icon(
-                                imageVector = Icons.Rounded.DeleteSweep,
-                                contentDescription = null,
-                                tint = colors.statusDanger
-                            )
+                        IconButton(onClick = { confirmClear = true }) {
+                            Icon(Icons.Rounded.DeleteSweep, stringResource(R.string.stats_clear_history),
+                                tint = colors.statusDanger)
                         }
                     }
                 }
             }
-
-            // Summary Bento Grid
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-                ) {
-                    StatBentoCard(
-                        title = stringResource(R.string.home_download),
-                        value = Formatters.formatBytes(totalDownload, persianDigits),
-                        modifier = Modifier.weight(1f)
-                    )
-                    StatBentoCard(
-                        title = stringResource(R.string.home_upload),
-                        value = Formatters.formatBytes(totalUpload, persianDigits),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Spacer(Modifier.height(Spacing.sm))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-                ) {
-                    StatBentoCard(
-                        title = stringResource(R.string.stats_total_time),
-                        value = Formatters.formatDuration(totalDurationMs, persianDigits),
-                        modifier = Modifier.weight(1f)
-                    )
-                    StatBentoCard(
-                        title = stringResource(R.string.stats_sessions_count),
-                        value = Formatters.formatNumber(sessions.size.toLong(), persianDigits),
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+                TrafficOverview(totalDownload, totalUpload, totalDurationMs, sessions.size, persianDigits)
             }
 
             if (sessions.isEmpty()) {
@@ -185,7 +162,7 @@ fun StatisticsScreen(
                         )
                         Spacer(Modifier.height(Spacing.md))
                         topServers.forEach { (name, bytes) ->
-                            val frac = (bytes.toFloat() / maxServerBytes.toFloat()).coerceIn(0.06f, 1f)
+                            val frac = (bytes.toFloat() / maxServerBytes.toFloat()).coerceIn(0f, 1f)
                             Column(modifier = Modifier.padding(bottom = Spacing.sm)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -219,7 +196,7 @@ fun StatisticsScreen(
                                             .height(8.dp)
                                             .clip(RoundedCornerShape(999.dp))
                                             .background(
-                                                Brush.horizontalGradient(listOf(colors.heroStart, colors.heroEnd))
+                                                Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary))
                                             )
                                     )
                                 }
@@ -278,25 +255,93 @@ fun StatisticsScreen(
 }
 
 @Composable
-private fun StatBentoCard(
-    title: String,
-    value: String,
-    modifier: Modifier = Modifier
-) {
+private fun TrafficOverview(download: Long, upload: Long, duration: Long, count: Int, digits: Boolean) {
+    val scheme = MaterialTheme.colorScheme
     val colors = PasarGuardTheme.colors
-    GlassCard(modifier = modifier, cornerRadius = 20.dp) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelSmall,
-            color = colors.textSecondary
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            color = colors.textPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+    val total = download + upload
+    val downTint = scheme.primary
+    val upTint = if (scheme.secondary == downTint) colors.statusConnected else scheme.secondary
+    GlassCard(Modifier.fillMaxWidth(), cornerRadius = 26.dp, contentPadding = PaddingValues(0.dp)) {
+        Column(
+            Modifier.fillMaxWidth()
+                .background(Brush.linearGradient(listOf(downTint.copy(.16f), upTint.copy(.025f))))
+                .padding(Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.md)
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.md)
+            ) {
+                Box(Modifier.size(78.dp), contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.size(64.dp)) {
+                        val stroke = Stroke(width = 8.dp.toPx())
+                        drawCircle(colors.textMuted.copy(.14f), style = stroke)
+                        if (total > 0) {
+                            val sweep = 360f * download / total
+                            drawArc(downTint, -90f, sweep, false, style = stroke)
+                            drawArc(upTint, -90f + sweep, 360f - sweep, false, style = stroke)
+                        }
+                    }
+                    Icon(Icons.Rounded.BarChart, null, Modifier.size(28.dp), tint = colors.textPrimary)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.net_traffic), style = MaterialTheme.typography.labelLarge,
+                        color = colors.textSecondary)
+                    Text(
+                        Formatters.formatBytes(total, digits), color = colors.textPrimary,
+                        style = MaterialTheme.typography.headlineMedium.copy(textDirection = TextDirection.Ltr)
+                    )
+                }
+            }
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                // Keep larger units and translated labels intact with accessibility fonts.
+                val stack = maxWidth.value < 255 * androidx.compose.ui.platform.LocalDensity.current.fontScale
+                if (stack) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TrafficValue(Modifier.fillMaxWidth(), stringResource(R.string.home_download), Formatters.formatBytes(download, digits),
+                            downTint, Icons.Rounded.ArrowDownward)
+                        TrafficValue(Modifier.fillMaxWidth(), stringResource(R.string.home_upload), Formatters.formatBytes(upload, digits),
+                            upTint, Icons.Rounded.ArrowUpward)
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TrafficValue(Modifier.weight(1f), stringResource(R.string.home_download),
+                            Formatters.formatBytes(download, digits), downTint, Icons.Rounded.ArrowDownward)
+                        TrafficValue(Modifier.weight(1f), stringResource(R.string.home_upload),
+                            Formatters.formatBytes(upload, digits), upTint, Icons.Rounded.ArrowUpward)
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.stats_total_time), style = MaterialTheme.typography.labelMedium,
+                        color = colors.textSecondary)
+                    Text(Formatters.formatDuration(duration, digits), style = MaterialTheme.typography.titleMedium,
+                        color = colors.textPrimary)
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.stats_sessions_count), style = MaterialTheme.typography.labelMedium,
+                        color = colors.textSecondary)
+                    Text(Formatters.formatNumber(count.toLong(), digits), style = MaterialTheme.typography.titleMedium,
+                        color = colors.textPrimary)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrafficValue(modifier: Modifier, title: String, value: String, tint: Color, icon: ImageVector) {
+    Column(
+        modifier.background(tint.copy(.10f), RoundedCornerShape(16.dp)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, Modifier.size(18.dp), tint = tint)
+            Text(title, style = MaterialTheme.typography.labelMedium, color = PasarGuardTheme.colors.textSecondary)
+        }
+        Text(value, style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Ltr),
+            color = tint)
     }
 }

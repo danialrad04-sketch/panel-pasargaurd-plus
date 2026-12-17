@@ -17,7 +17,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.AltRoute
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.FilterChip
@@ -116,36 +118,23 @@ fun RoutingRulesScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .navigationBarsPadding()
+                .navigationBarsPadding().imePadding()
                 .padding(horizontal = Spacing.md),
             contentPadding = PaddingValues(bottom = Spacing.xl),
             verticalArrangement = Arrangement.spacedBy(Spacing.md)
         ) {
             item {
-                Spacer(Modifier.height(Spacing.sm))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = stringResource(R.string.action_back),
-                            tint = colors.textPrimary
-                        )
-                    }
-                    Text(
-                        text = stringResource(R.string.routing_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = colors.textPrimary
-                    )
-                }
+                ToolHeading(stringResource(R.string.routing_title), onBack)
             }
 
             item {
                 GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
-                    Text(
-                        text = stringResource(R.string.routing_mode_label),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.textPrimary
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ToolGlyph(Icons.AutoMirrored.Rounded.AltRoute)
+                        Spacer(Modifier.width(10.dp))
+                        Text(stringResource(R.string.routing_mode_label), style = MaterialTheme.typography.titleMedium,
+                            color = colors.textPrimary)
+                    }
                     Spacer(Modifier.height(Spacing.sm))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                         listOf(
@@ -172,11 +161,12 @@ fun RoutingRulesScreen(
 
             item {
                 GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
-                    Text(
-                        text = stringResource(R.string.routing_add_rule),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.textPrimary
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ToolGlyph(Icons.Rounded.Add)
+                        Spacer(Modifier.width(10.dp))
+                        Text(stringResource(R.string.routing_add_rule), style = MaterialTheme.typography.titleMedium,
+                            color = colors.textPrimary)
+                    }
                     Spacer(Modifier.height(Spacing.sm))
 
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -240,6 +230,10 @@ fun RoutingRulesScreen(
                 }
             }
 
+            if (settings.customRoutingRules.isNotEmpty()) item {
+                Text(stringResource(R.string.glass_rules), style = MaterialTheme.typography.titleMedium,
+                    color = colors.textSecondary)
+            }
             items(items = settings.customRoutingRules, key = { it.id }) { rule ->
                 GlassCard(
                     modifier = Modifier.fillMaxWidth(),
@@ -257,10 +251,14 @@ fun RoutingRulesScreen(
                                 style = MaterialTheme.typography.titleSmall,
                                 color = colors.textPrimary
                             )
-                            Text(
-                                text = rule.action.name,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = when (rule.action) {
+                            Spacer(Modifier.height(6.dp))
+                            ToolBadge(
+                                label = stringResource(when (rule.action) {
+                                    RoutingRuleAction.DIRECT -> R.string.routing_action_direct
+                                    RoutingRuleAction.PROXY -> R.string.routing_action_proxy
+                                    RoutingRuleAction.BLOCK -> R.string.routing_action_block
+                                }),
+                                tint = when (rule.action) {
                                     RoutingRuleAction.DIRECT -> colors.statusConnected
                                     RoutingRuleAction.PROXY -> colors.heroEnd
                                     RoutingRuleAction.BLOCK -> colors.statusDanger
@@ -270,7 +268,7 @@ fun RoutingRulesScreen(
                         IconButton(onClick = { viewModel.removeRule(rule.id) }) {
                             Icon(
                                 imageVector = Icons.Rounded.Delete,
-                                contentDescription = null,
+                                contentDescription = stringResource(R.string.action_delete),
                                 tint = colors.statusDanger
                             )
                         }

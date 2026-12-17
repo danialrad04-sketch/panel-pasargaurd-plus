@@ -16,12 +16,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,14 +37,13 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -75,6 +74,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -137,8 +137,6 @@ fun CheckoutScreen(
         )
     }
 
-
-
     fun copyText(label: String, value: String) {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText(label, value))
@@ -155,8 +153,8 @@ fun CheckoutScreen(
         }),
         onBack = onBack,
         actions = {
-            TextButton(onClick = { onSupport(state.order?.id ?: orderId) }) {
-                Text(stringResource(R.string.support_center))
+            IconButton(onClick = { onSupport(state.order?.id ?: orderId) }) {
+                Icon(Icons.Rounded.SupportAgent, contentDescription = stringResource(R.string.support_center))
             }
         }
     ) {
@@ -267,7 +265,18 @@ private fun CheckoutStageProgress(step: CheckoutStep, persianDigits: Boolean) {
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        LinearProgressIndicator(progress = { index / 4f }, modifier = Modifier.fillMaxWidth())
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            repeat(4) { position ->
+                Box(
+                    Modifier.weight(1f).height(5.dp)
+                        .background(
+                            if (position < index) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurface.copy(alpha = .12f),
+                            RoundedCornerShape(4.dp)
+                        )
+                )
+            }
+        }
     }
 }
 
@@ -392,37 +401,97 @@ private fun CardToCardStep(
         persianDigits
     )
 
-    val formattedCard = order.destinationCardNumber.filter(Char::isDigit).chunked(4).joinToString("  ")
+    val formattedCard = order.destinationCardNumber.filter(Char::isDigit).chunked(4).joinToString(" ")
 
     Column(
         modifier = Modifier
-            .fillMaxSize()
+            .fillMaxSize().imePadding()
             .verticalScroll(rememberScrollState())
             .padding(vertical = Spacing.sm),
         verticalArrangement = Arrangement.spacedBy(Spacing.md)
     ) {
-        // Countdown timer pill
-        BillingCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(1.2.dp, timerColor.copy(alpha = 0.6f), RoundedCornerShape(18.dp)),
-            cornerRadius = 18.dp,
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
-        ) {
+        AuroraPass {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Timer, contentDescription = null, tint = timerColor, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(8.dp))
+                Icon(Icons.Rounded.CreditCard, contentDescription = null, modifier = Modifier.size(26.dp))
+                Text(
+                    text = if (isPersian) order.destinationBankFa else order.destinationBankEn,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(
+                    onClick = onCopyCard,
+                    modifier = Modifier.background(Color.White.copy(.12f), RoundedCornerShape(17.dp))
+                ) {
+                    Icon(Icons.Rounded.ContentCopy, stringResource(R.string.billing_copy_destination_card))
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+            Text(
+                text = Formatters.toPersianDigitsIfNeeded(formattedCard, persianDigits),
+                modifier = Modifier.fillMaxWidth(),
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    textDirection = TextDirection.Ltr,
+                    fontFamily = FontFamily.Monospace,
+                    letterSpacing = .4.sp
+                ),
+                color = Color.White,
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(16.dp))
+            Text(
+                text = if (isPersian) order.destinationCardHolderFa else order.destinationCardHolderEn,
+                style = MaterialTheme.typography.bodyLarge,
+                color = Color.White.copy(.94f)
+            )
+        }
+
+        BillingCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.checkout_exact_amount), style = MaterialTheme.typography.labelLarge,
+                        color = colors.textSecondary)
                     Text(
-                        text = stringResource(R.string.checkout_window_remaining),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textPrimary
+                        text = "${Formatters.formatNumber(order.finalPriceToman, persianDigits)} $currency",
+                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
+                IconButton(
+                    onClick = onCopyAmount,
+                    modifier = Modifier.background(MaterialTheme.colorScheme.primary.copy(.12f), RoundedCornerShape(17.dp))
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ContentCopy,
+                        contentDescription = stringResource(R.string.billing_copy_exact_amount),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+            Text(
+                text = stringResource(R.string.checkout_do_not_round_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.statusWarning
+            )
+            Spacer(Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .background(timerColor.copy(.10f), RoundedCornerShape(16.dp))
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Rounded.Timer, contentDescription = null, tint = timerColor, modifier = Modifier.size(20.dp))
+                Text(
+                    text = stringResource(R.string.checkout_window_remaining),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textPrimary,
+                    modifier = Modifier.weight(1f)
+                )
                 Text(
                     text = timerText,
                     style = MaterialTheme.typography.titleMedium.copy(
@@ -430,94 +499,9 @@ private fun CardToCardStep(
                         fontFamily = FontFamily.Monospace,
                         textDirection = TextDirection.Ltr
                     ),
-                    modifier = Modifier.weight(1f),
                     color = timerColor
                 )
             }
-        }
-
-        // Destination Card & Exact Amount Card
-        BillingCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
-            Text(
-                text = if (isPersian) order.destinationBankFa else order.destinationBankEn,
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.heroEnd
-            )
-            Text(
-                text = if (isPersian) order.destinationCardHolderFa else order.destinationCardHolderEn,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                color = colors.textPrimary
-            )
-            Spacer(Modifier.height(Spacing.sm))
-
-            // Copyable Card Number
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(colors.heroStart.copy(alpha = 0.16f))
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = Formatters.toPersianDigitsIfNeeded(formattedCard, persianDigits),
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        textDirection = TextDirection.Ltr,
-                        fontFamily = FontFamily.Monospace
-                    ),
-                    color = colors.textPrimary
-                )
-                IconButton(onClick = onCopyCard) {
-                    Icon(
-                        imageVector = Icons.Rounded.ContentCopy,
-                        contentDescription = stringResource(R.string.billing_copy_destination_card),
-                        tint = colors.heroEnd
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(Spacing.sm))
-
-            // Copyable Exact Amount
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(colors.statusConnected.copy(alpha = 0.14f))
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column {
-                    Text(
-                        text = stringResource(R.string.checkout_exact_amount),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.textSecondary
-                    )
-                    Text(
-                        text = "${Formatters.formatNumber(order.finalPriceToman, persianDigits)} $currency",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = colors.statusConnected
-                    )
-                }
-                IconButton(onClick = onCopyAmount) {
-                    Icon(
-                        imageVector = Icons.Rounded.ContentCopy,
-                        contentDescription = stringResource(R.string.billing_copy_exact_amount),
-                        tint = colors.statusConnected
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(Spacing.xs))
-            Text(
-                text = stringResource(R.string.checkout_do_not_round_note),
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.statusWarning
-            )
         }
 
         // Step-by-step instructions
@@ -704,7 +688,7 @@ private fun WaitingConfirmationStep(
                 )
                 Spacer(Modifier.height(Spacing.sm))
                 OutlinedButton(onClick = onTrackInOrders, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Rounded.ReceiptLong, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.AutoMirrored.Rounded.ReceiptLong, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(Spacing.sm))
                     Text(stringResource(R.string.checkout_leave_and_track))
                 }

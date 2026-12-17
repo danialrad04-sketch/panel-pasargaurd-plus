@@ -18,18 +18,18 @@ internal data class PaletteTokens(
 internal fun ThemePalette.tokens(dark: Boolean): PaletteTokens {
     val shades = when (this) {
         ThemePalette.OBSIDIAN -> PaletteShades(
-            canvasDark = 0xFF0D0B11, surfaceDark = 0xFF17141D, containerDark = 0xFF292238,
-            canvasLight = 0xFFF7F5FB, surfaceLight = 0xFFFFFFFF, containerLight = 0xFFEDE5FA,
-            accentDark = 0xFFBEA4FF, accentLight = 0xFF653AB0,
-            gradientStart = 0xFF3F256B, gradientEnd = 0xFF5C3991,
-            companionDark = 0xFFBEC8DA, companionLight = 0xFF4F5B70
+            canvasDark = 0xFF070D1C, surfaceDark = 0xFF141F37, containerDark = 0xFF293451,
+            canvasLight = 0xFFF1F5FF, surfaceLight = 0xFFFFFFFF, containerLight = 0xFFE2EAFF,
+            accentDark = 0xFF9DBBFF, accentLight = 0xFF304FAD,
+            gradientStart = 0xFF3645AB, gradientEnd = 0xFF09596B,
+            companionDark = 0xFF5FE8D1, companionLight = 0xFF006D64
         )
         ThemePalette.AURORA -> PaletteShades(
-            canvasDark = 0xFF0B0D12, surfaceDark = 0xFF15171F, containerDark = 0xFF252238,
+            canvasDark = 0xFF090E1B, surfaceDark = 0xFF152338, containerDark = 0xFF25344A,
             canvasLight = 0xFFF3F7F8, surfaceLight = 0xFFFFFFFF, containerLight = 0xFFEAE5FA,
-            accentDark = 0xFFB8A9FA, accentLight = 0xFF593D9A,
+            accentDark = 0xFF65EAD7, accentLight = 0xFF00695F,
             gradientStart = 0xFF3B285F, gradientEnd = 0xFF235958,
-            companionDark = 0xFF84DACB, companionLight = 0xFF246359
+            companionDark = 0xFFC0AEFF, companionLight = 0xFF6049AB
         )
         ThemePalette.PLUM -> PaletteShades(
             canvasDark = 0xFF100C12, surfaceDark = 0xFF1B151E, containerDark = 0xFF322438,
@@ -41,20 +41,20 @@ internal fun ThemePalette.tokens(dark: Boolean): PaletteTokens {
         ThemePalette.OCEAN -> PaletteShades(
             canvasDark = 0xFF091321, surfaceDark = 0xFF142338, containerDark = 0xFF20394D,
             canvasLight = 0xFFF0F6FB, containerLight = 0xFFD7EAF4, surfaceLight = 0xFFFFFFFF,
-            accentDark = 0xFF79D9EC, accentLight = 0xFF006477,
-            gradientStart = 0xFF234596, gradientEnd = 0xFF076B79
+            accentDark = 0xFF5FE2FF, accentLight = 0xFF006477,
+            gradientStart = 0xFF234596, gradientEnd = 0xFF076B79, companionDark = 0xFFA8B5FF, companionLight = 0xFF4853AE
         )
         ThemePalette.JADE -> PaletteShades(
             canvasDark = 0xFF0D1916, surfaceDark = 0xFF162822, containerDark = 0xFF254238,
             canvasLight = 0xFFF0F7F2, containerLight = 0xFFD8EDDF, surfaceLight = 0xFFFFFFFF,
-            accentDark = 0xFF8CDBAA, accentLight = 0xFF246347,
-            gradientStart = 0xFF21534C, gradientEnd = 0xFF296744
+            accentDark = 0xFF70EAB3, accentLight = 0xFF246347,
+            gradientStart = 0xFF21534C, gradientEnd = 0xFF296744, companionDark = 0xFF89D7FA, companionLight = 0xFF226584
         )
         ThemePalette.DUSK -> PaletteShades(
             canvasDark = 0xFF1B141B, surfaceDark = 0xFF2A1E29, containerDark = 0xFF483240,
             canvasLight = 0xFFFFF5EF, containerLight = 0xFFF5E2DA, surfaceLight = 0xFFFFFCF9,
             accentDark = 0xFFFFB688, accentLight = 0xFF8B492F,
-            gradientStart = 0xFF633554, gradientEnd = 0xFF8D4930
+            gradientStart = 0xFF633554, gradientEnd = 0xFF8D4930, companionDark = 0xFFFF9BB8, companionLight = 0xFF9A3359
         )
     }
     return PaletteTokens(

@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material3.CircularProgressIndicator
@@ -34,6 +35,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -259,6 +262,7 @@ fun RenewalScreen(
                                 GlassCard(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .semantics { this.selected = selected }
                                         .then(
                                             if (selected) Modifier.border(
                                                 2.dp,
@@ -274,6 +278,12 @@ fun RenewalScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
+                                        Icon(
+                                            if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                                            contentDescription = null,
+                                            tint = if (selected) colors.heroEnd else colors.textSecondary,
+                                            modifier = Modifier.padding(end = 12.dp)
+                                        )
                                         Column(modifier = Modifier.weight(1f)) {
                                             if (plan.isPopular) {
                                                 Box(
@@ -303,12 +313,13 @@ fun RenewalScreen(
                                                     color = colors.statusConnected
                                                 )
                                             }
+                                            Spacer(Modifier.height(6.dp))
+                                            Text(
+                                                text = if (isPersian) plan.priceDisplayFa else plan.priceDisplayEn,
+                                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                                color = colors.heroEnd
+                                            )
                                         }
-                                        Text(
-                                            text = if (isPersian) plan.priceDisplayFa else plan.priceDisplayEn,
-                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = colors.heroEnd
-                                        )
                                     }
                                 }
                             }
@@ -339,6 +350,7 @@ fun RenewalScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
                             .padding(Spacing.lg),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
@@ -373,6 +385,7 @@ fun RenewalScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
                             .padding(Spacing.lg),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center

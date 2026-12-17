@@ -3,12 +3,12 @@ package com.pasarguard.vpn.ui.screens.home
 import android.app.Activity
 import android.net.VpnService
 import androidx.activity.compose.rememberLauncherForActivityResult
-import com.pasarguard.vpn.ui.screens.support.ServiceIncidentBanner
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,28 +21,29 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Surface
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Campaign
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.NetworkCheck
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -56,14 +57,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -87,23 +91,26 @@ import com.pasarguard.vpn.domain.usecase.SelectBestServerUseCase
 import com.pasarguard.vpn.domain.usecase.SyncSubscriptionUseCase
 import com.pasarguard.vpn.ui.components.CoachTipBanner
 import com.pasarguard.vpn.ui.components.ConnectionDial
+import com.pasarguard.vpn.ui.components.DeepSpaceBackground
 import com.pasarguard.vpn.ui.components.GlassCard
+import com.pasarguard.vpn.ui.components.LocalDockClearance
+import com.pasarguard.vpn.ui.screens.support.ServiceIncidentBanner
 import com.pasarguard.vpn.ui.theme.LocalCalendarSystem
 import com.pasarguard.vpn.ui.theme.LocalPersianDigits
 import com.pasarguard.vpn.ui.theme.PasarGuardTheme
 import com.pasarguard.vpn.ui.theme.Spacing
 import com.pasarguard.vpn.util.Formatters
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.Locale
+import javax.inject.Inject
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import java.util.Locale
-import javax.inject.Inject
 
 data class HomeUiState(
     val subscription: SubscriptionInfo? = null,
@@ -187,9 +194,12 @@ class HomeViewModel @Inject constructor(
 
     fun refreshSubscription() {
         viewModelScope.launch {
+            if (isRefreshing.value) return@launch
             isRefreshing.value = true
-            syncSubscription().onFailure { err ->
-                transientError.value = err.localizedMessage
+            syncSubscription().onFailure {
+                transientError.value = "SYNC_FAILED"
+            }.onSuccess {
+                transientError.value = null
             }
             isRefreshing.value = false
         }
@@ -246,22 +256,19 @@ fun HomeScreen(
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val colors = PasarGuardTheme.colors
     val context = LocalContext.current
-    val connectionStatus = if (state.choosingServer) ConnectionStatus.CONNECTING else state.session.status
-    val persianDigits = LocalPersianDigits.current
-    val calendarSystem = LocalCalendarSystem.current
-    val isPersian = state.settings.language == AppLanguage.PERSIAN
-
+    var permissionDenied by remember { androidx.compose.runtime.mutableStateOf(false) }
     val vpnPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
+        permissionDenied = result.resultCode != Activity.RESULT_OK
+        if (!permissionDenied) {
             viewModel.connectNow()
         }
     }
 
     val handleConnectTap = {
+        permissionDenied = false
         val current = state.session.status
         if (state.choosingServer || current == ConnectionStatus.CONNECTED ||
             current == ConnectionStatus.CONNECTING || current == ConnectionStatus.DISCONNECTING) {
@@ -297,7 +304,34 @@ fun HomeScreen(
         }
     }
 
+    HomeContent(
+        state, elapsedMs, permissionDenied, handleConnectTap, onOpenServers,
+        onOpenRenewal, onOpenDiagnostics, onOpenProfiles, onOpenStatistics,
+        viewModel::refreshSubscription, viewModel::dismissAnnouncement, viewModel::dismissCoachTip
+    )
+}
 
+@Composable
+internal fun HomeContent(
+    state: HomeUiState,
+    elapsedMs: Long,
+    permissionDenied: Boolean,
+    handleConnectTap: () -> Unit,
+    onOpenServers: () -> Unit,
+    onOpenRenewal: () -> Unit,
+    onOpenDiagnostics: () -> Unit,
+    onOpenProfiles: () -> Unit,
+    onOpenStatistics: () -> Unit,
+    onRefresh: () -> Unit,
+    onDismissAnnouncement: (String) -> Unit,
+    onDismissTip: () -> Unit
+) {
+    val colors = PasarGuardTheme.colors
+    val scheme = MaterialTheme.colorScheme
+    val connectionStatus = if (state.choosingServer) ConnectionStatus.CONNECTING else state.session.status
+    val persianDigits = LocalPersianDigits.current
+    val calendarSystem = LocalCalendarSystem.current
+    val isPersian = state.settings.language == AppLanguage.PERSIAN
     val sub = state.subscription
     val daysLeft = sub?.remainingDays()
     val showRenewWarning = sub != null && (
@@ -310,7 +344,7 @@ fun HomeScreen(
         it.isNotBlank() && it.hashCode().toString() != state.settings.dismissedAnnouncementHash
     }
 
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    DeepSpaceBackground {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
@@ -321,9 +355,9 @@ fun HomeScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .padding(bottom = LocalDockClearance.current)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = Spacing.md)
-                    .padding(bottom = 112.dp),
+                    .padding(horizontal = Spacing.md),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Spacer(Modifier.height(Spacing.sm))
@@ -333,22 +367,30 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        text = stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.displaySmall,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).semantics { heading() }
-                    )
-
-                    IconButton(onClick = { viewModel.refreshSubscription() }) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = stringResource(R.string.servers_refresh),
-                            tint = colors.textPrimary
-                        )
+                    Image(painterResource(R.drawable.donino_mark), null, Modifier.size(39.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(BrandConfig.appName, style = MaterialTheme.typography.titleLarge,
+                        color = scheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).semantics { heading() })
+                    IconButton(onClick = onOpenProfiles) {
+                        Icon(Icons.Rounded.AccountCircle, stringResource(R.string.profiles_short),
+                            tint = scheme.onSurfaceVariant)
                     }
+                    IconButton(onClick = onRefresh, enabled = !state.isRefreshing) {
+                        if (state.isRefreshing) CircularProgressIndicator(Modifier.size(21.dp), strokeWidth = 2.dp)
+                        else Icon(Icons.Rounded.Refresh, stringResource(R.string.servers_refresh),
+                            tint = scheme.onSurfaceVariant)
+                    }
+                }
+                val problem = when {
+                    permissionDenied -> R.string.connection_permission_denied
+                    state.snackbarError == "NO_SERVERS" -> R.string.home_no_servers
+                    state.snackbarError != null -> R.string.home_refresh_failure
+                    else -> null
+                }
+                if (problem != null) {
+                    Text(stringResource(problem), color = colors.statusWarning, textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 8.dp))
                 }
 
                 // Dismissible Panel Announcement Banner
@@ -376,21 +418,11 @@ fun HomeScreen(
                                 color = colors.textPrimary,
                                 modifier = Modifier.weight(1f)
                             )
-                            IconButton(onClick = { viewModel.dismissAnnouncement(announceText) }) {
+                            IconButton(onClick = { onDismissAnnouncement(announceText) }) {
                                 Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_close), tint = colors.textSecondary)
                             }
                         }
                     }
-                }
-
-                // First-run Coach Tip Banner
-                if (!state.settings.coachTipsDismissed) {
-                    Spacer(Modifier.height(Spacing.sm))
-                    CoachTipBanner(
-                        title = stringResource(R.string.coach_tip_title),
-                        body = stringResource(R.string.coach_tip_body),
-                        onDismiss = viewModel::dismissCoachTip
-                    )
                 }
 
                 if (showRenewWarning) {
@@ -414,10 +446,14 @@ fun HomeScreen(
                                 )
                                 Spacer(Modifier.width(Spacing.sm))
                                 Text(
-                                    text = stringResource(R.string.home_renew_banner),
+                                    text = stringResource(when (sub?.status) {
+                                        SubscriptionStatus.EXPIRED -> R.string.sub_expired_banner_title
+                                        SubscriptionStatus.LIMITED -> R.string.sub_limited_banner_title
+                                        else -> R.string.home_renew_banner
+                                    }),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = colors.textPrimary,
-                                    maxLines = 1,
+                                    maxLines = 3,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
@@ -432,7 +468,7 @@ fun HomeScreen(
                     }
                 }
 
-                Spacer(Modifier.height(Spacing.lg))
+                Spacer(Modifier.height(12.dp))
 
                 ServiceIncidentBanner("connection", state.session.activeServer
                     ?: state.servers.firstOrNull { it.id == state.settings.selectedServerId })
@@ -449,7 +485,7 @@ fun HomeScreen(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             HeroConnectSection(
-                                status = connectionStatus,
+                                status = connectionStatus, elapsedMs = elapsedMs,
                                 errorMessage = state.session.errorMessage,
                                 onOpenDiagnostics = onOpenDiagnostics,
                                 onConnectTap = handleConnectTap
@@ -460,37 +496,45 @@ fun HomeScreen(
                         ) {
                             HomeDashboardBody(
                                 state = state,
-                                elapsedMs = elapsedMs,
                                 persianDigits = persianDigits,
                                 calendarSystem = calendarSystem,
                                 isPersian = isPersian,
                                 onOpenServers = onOpenServers,
                                 onOpenDiagnostics = onOpenDiagnostics,
-                                onOpenProfiles = onOpenProfiles,
+                                onOpenRenewal = onOpenRenewal,
                                 onOpenStatistics = onOpenStatistics
                             )
                         }
                     }
                 } else {
                     HeroConnectSection(
-                        status = connectionStatus,
+                        status = connectionStatus, elapsedMs = elapsedMs,
                         errorMessage = state.session.errorMessage,
                         onOpenDiagnostics = onOpenDiagnostics,
                         onConnectTap = handleConnectTap
                     )
-                    Spacer(Modifier.height(Spacing.lg))
+                    Spacer(Modifier.height(12.dp))
                     HomeDashboardBody(
                         state = state,
-                        elapsedMs = elapsedMs,
                         persianDigits = persianDigits,
                         calendarSystem = calendarSystem,
                         isPersian = isPersian,
                         onOpenServers = onOpenServers,
                         onOpenDiagnostics = onOpenDiagnostics,
-                        onOpenProfiles = onOpenProfiles,
+                        onOpenRenewal = onOpenRenewal,
                         onOpenStatistics = onOpenStatistics
                     )
                 }
+                // First-run Coach Tip Banner
+                if (!state.settings.coachTipsDismissed) {
+                    Spacer(Modifier.height(Spacing.sm))
+                    CoachTipBanner(
+                        title = stringResource(R.string.coach_tip_title),
+                        body = stringResource(R.string.coach_tip_body),
+                        onDismiss = onDismissTip
+                    )
+                }
+
             }
         }
     }
@@ -499,6 +543,7 @@ fun HomeScreen(
 @Composable
 private fun HeroConnectSection(
     status: ConnectionStatus,
+    elapsedMs: Long,
     errorMessage: String?,
     onOpenDiagnostics: () -> Unit,
     onConnectTap: () -> Unit
@@ -518,39 +563,40 @@ private fun HeroConnectSection(
         ConnectionStatus.ERROR -> R.string.connection_retry
     }
     val scheme = MaterialTheme.colorScheme
-    Surface(
+    val tint = when (status) {
+        ConnectionStatus.CONNECTED -> PasarGuardTheme.colors.statusConnected
+        ConnectionStatus.ERROR -> PasarGuardTheme.colors.statusDanger
+        ConnectionStatus.CONNECTING, ConnectionStatus.DISCONNECTING -> PasarGuardTheme.colors.statusWarning
+        ConnectionStatus.DISCONNECTED -> scheme.onSurfaceVariant
+    }
+    Column(
         modifier = Modifier.widthIn(max = 540.dp).fillMaxWidth(),
-        shape = RoundedCornerShape(32.dp),
-        color = scheme.surface,
-        border = androidx.compose.foundation.BorderStroke(1.dp, scheme.outlineVariant)
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text(
-                text = stringResource(statusLabel),
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onBackground,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-            )
-            Spacer(Modifier.height(8.dp))
-            ConnectionDial(status = status, actionLabel = actionLabel?.let { stringResource(it) }, onClick = onConnectTap)
-            if (status == ConnectionStatus.ERROR) {
-                if (!errorMessage.isNullOrBlank()) {
-                    Text(
-                        text = errorMessage,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = PasarGuardTheme.colors.statusDanger,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = Spacing.md)
-                    )
-                }
-                TextButton(onClick = onOpenDiagnostics) {
-                    Text(stringResource(R.string.support_check_connection))
-                }
+        ConnectionDial(status, actionLabel?.let { stringResource(it) }, onConnectTap)
+        Spacer(Modifier.height(8.dp))
+        Surface(shape = CircleShape, color = tint.copy(.10f)) {
+            Row(Modifier.padding(horizontal = 15.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.size(8.dp).background(tint, CircleShape))
+                Text(stringResource(statusLabel), color = tint, style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }
+        }
+        if (status == ConnectionStatus.CONNECTED) {
+            val time = Formatters.formatDuration(elapsedMs, LocalPersianDigits.current)
+            val session = stringResource(R.string.home_session)
+            Text(time, modifier = Modifier.semantics { contentDescription = "$session $time" },
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    fontFeatureSettings = "tnum", textDirection = TextDirection.Ltr),
+                color = scheme.onSurface)
+        }
+        if (status == ConnectionStatus.ERROR) {
+            if (!errorMessage.isNullOrBlank()) {
+                Text(errorMessage, style = MaterialTheme.typography.bodyMedium, color = tint,
+                    textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = Spacing.md))
+            }
+            TextButton(onClick = onOpenDiagnostics) { Text(stringResource(R.string.support_check_connection)) }
         }
     }
 }
@@ -558,13 +604,12 @@ private fun HeroConnectSection(
 @Composable
 private fun HomeDashboardBody(
     state: HomeUiState,
-    elapsedMs: Long,
     persianDigits: Boolean,
     calendarSystem: com.pasarguard.vpn.domain.model.CalendarSystem,
     isPersian: Boolean,
     onOpenServers: () -> Unit,
     onOpenDiagnostics: () -> Unit,
-    onOpenProfiles: () -> Unit,
+    onOpenRenewal: () -> Unit,
     onOpenStatistics: () -> Unit
 ) {
     val colors = PasarGuardTheme.colors
@@ -577,121 +622,83 @@ private fun HomeDashboardBody(
         cornerRadius = 20.dp,
         onClick = onOpenServers
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(8.dp)),
-                    contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Dns, contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val compact = maxWidth < 280.dp || LocalDensity.current.fontScale > 1.25f
+            val ping = activeServer?.pingMs?.takeIf { it > 0 }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Box(Modifier.size(46.dp).background(MaterialTheme.colorScheme.primary.copy(.12f), CircleShape),
+                        contentAlignment = Alignment.Center) {
+                        if (!activeServer?.flagEmoji.isNullOrBlank()) {
+                            Text(activeServer!!.flagEmoji, style = MaterialTheme.typography.headlineSmall)
+                        } else Icon(Icons.Rounded.Public, contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                    }
+                    Spacer(Modifier.width(Spacing.md))
+                    Column {
+                        Text(
+                            text = activeServer?.name ?: stringResource(
+                                if (state.servers.isEmpty()) R.string.home_select_server else R.string.home_auto_best
+                            ),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = when {
+                                activeServer != null -> listOfNotNull(
+                                    activeServer.protocol.label,
+                                    "Xray JSON".takeIf { !activeServer.rawXrayConfigJson.isNullOrBlank() },
+                                    state.session.activeEngine.label.takeIf {
+                                        state.session.status == ConnectionStatus.CONNECTED &&
+                                            it != activeServer.protocol.label
+                                    }
+                                ).joinToString(" · ")
+                                state.servers.isEmpty() -> stringResource(R.string.home_no_servers)
+                                else -> stringResource(R.string.home_auto_server_hint)
+                            },
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                textDirection = if (activeServer != null) TextDirection.Ltr else TextDirection.Content
+                            ),
+                            color = colors.textSecondary
+                        )
+                        if (compact && ping != null) ServerPing(ping, persianDigits)
+                    }
                 }
-                Spacer(Modifier.width(Spacing.md))
-                Column {
-                    Text(
-                        text = activeServer?.name ?: stringResource(
-                            if (state.servers.isEmpty()) R.string.home_select_server else R.string.home_auto_best
-                        ),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = when {
-                            activeServer != null -> listOfNotNull(
-                                activeServer.protocol.label,
-                                "Xray JSON".takeIf { !activeServer.rawXrayConfigJson.isNullOrBlank() },
-                                state.session.activeEngine.label.takeIf {
-                                    state.session.status == ConnectionStatus.CONNECTED &&
-                                        it != activeServer.protocol.label
-                                },
-                                activeServer.pingMs?.takeIf { it > 0 }?.let {
-                                    Formatters.toPersianDigitsIfNeeded("$it ms", persianDigits)
-                                }
-                            ).joinToString(" · ")
-                            state.servers.isEmpty() -> stringResource(R.string.home_no_servers)
-                            else -> stringResource(R.string.home_auto_server_hint)
-                        },
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            textDirection = if (activeServer != null) TextDirection.Ltr else TextDirection.Content
-                        ),
-                        color = colors.textSecondary
-                    )
-                }
+                if (!compact && ping != null) ServerPing(ping, persianDigits)
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                    contentDescription = null,
+                    tint = colors.textSecondary,
+                    modifier = Modifier.padding(start = 8.dp).size(20.dp)
+                )
             }
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                contentDescription = null,
-                tint = colors.textSecondary,
-                modifier = Modifier.padding(start = 8.dp).size(20.dp)
-            )
         }
     }
 
     Spacer(Modifier.height(Spacing.md))
 
     if (state.session.status == ConnectionStatus.CONNECTED) {
-        GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                TelemetryCell(
-                    icon = Icons.Rounded.ArrowDownward,
-                    label = stringResource(R.string.home_download),
-                    value = Formatters.formatSpeed(state.session.downloadBytesPerSec, persianDigits),
-                    modifier = Modifier.weight(1f)
-                )
-                TelemetryCell(
-                    icon = Icons.Rounded.ArrowUpward,
-                    label = stringResource(R.string.home_upload),
-                    value = Formatters.formatSpeed(state.session.uploadBytesPerSec, persianDigits),
-                    modifier = Modifier.weight(1f)
-                )
-                TelemetryCell(
-                    icon = Icons.Rounded.Timer,
-                    label = stringResource(R.string.home_session),
-                    value = Formatters.formatDuration(elapsedMs, persianDigits),
-                    modifier = Modifier.weight(1f)
-                )
+        GlassCard(modifier = Modifier.fillMaxWidth(), onClick = onOpenStatistics,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                TelemetryCell(Icons.Rounded.ArrowDownward, stringResource(R.string.home_download),
+                    Formatters.formatSpeed(state.session.downloadBytesPerSec, persianDigits),
+                    colors.statusConnected, Modifier.weight(1f))
+                Spacer(Modifier.size(1.dp, 38.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                TelemetryCell(Icons.Rounded.ArrowUpward, stringResource(R.string.home_upload),
+                    Formatters.formatSpeed(state.session.uploadBytesPerSec, persianDigits),
+                    MaterialTheme.colorScheme.primary, Modifier.weight(1f))
             }
         }
-
-        Spacer(Modifier.height(Spacing.md))
+        Spacer(Modifier.height(12.dp))
     }
-
-    GlassCard(
-        modifier = Modifier.fillMaxWidth(),
-        cornerRadius = 20.dp,
-        contentPadding = PaddingValues(4.dp)
-    ) {
-        Row(Modifier.fillMaxWidth()) {
-            QuickTool(
-                icon = Icons.Rounded.NetworkCheck,
-                label = stringResource(R.string.diagnostics_short),
-                onClick = onOpenDiagnostics,
-                modifier = Modifier.weight(1f)
-            )
-            QuickTool(
-                icon = Icons.Rounded.AccountCircle,
-                label = stringResource(R.string.profiles_short),
-                onClick = onOpenProfiles,
-                modifier = Modifier.weight(1f)
-            )
-            QuickTool(
-                icon = Icons.Rounded.BarChart,
-                label = stringResource(R.string.stats_short),
-                onClick = onOpenStatistics,
-                modifier = Modifier.weight(1f)
-            )
-        }
-    }
-
     if (sub != null) {
-        Spacer(Modifier.height(Spacing.md))
         val remDays = sub.remainingDays()
         val timeValue = when {
             sub.status == SubscriptionStatus.ON_HOLD -> stringResource(R.string.home_on_hold)
@@ -710,112 +717,92 @@ private fun HomeDashboardBody(
             )
         }
         val trafficFraction = sub.remainingTrafficFraction
-        GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 20.dp) {
-            QuotaRow(
-                label = stringResource(R.string.home_traffic_remaining),
-                value = if (sub.isUnlimitedTraffic) stringResource(R.string.home_unlimited) else
-                    Formatters.formatBytes(sub.remainingTrafficBytes ?: 0L, persianDigits),
-                detail = if (sub.isUnlimitedTraffic) null else stringResource(
-                    R.string.home_usage_total,
-                    "\u2066${Formatters.formatBytes(sub.usedTrafficBytes, persianDigits)}\u2069",
-                    "\u2066${Formatters.formatBytes(sub.dataLimitBytes ?: 0L, persianDigits)}\u2069"
-                ),
-                fraction = trafficFraction.takeUnless { sub.isUnlimitedTraffic },
-                color = when {
-                    trafficFraction < 0.15f -> colors.statusDanger
-                    trafficFraction < 0.30f -> colors.statusWarning
-                    else -> MaterialTheme.colorScheme.primary
+        GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+            val color = when {
+                trafficFraction < .15f -> colors.statusDanger
+                trafficFraction < .30f -> colors.statusWarning
+                else -> MaterialTheme.colorScheme.primary
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(Modifier.weight(1f)) {
+                    QuotaValue(stringResource(R.string.home_traffic_remaining),
+                        if (sub.isUnlimitedTraffic) stringResource(R.string.home_unlimited)
+                        else "\u2066${Formatters.formatBytes(sub.remainingTrafficBytes ?: 0L, persianDigits)}\u2069",
+                        color, if (sub.isUnlimitedTraffic) null else stringResource(
+                            R.string.home_usage_total,
+                            "\u2066${Formatters.formatBytes(sub.usedTrafficBytes, persianDigits)}\u2069",
+                            "\u2066${Formatters.formatBytes(sub.dataLimitBytes ?: 0L, persianDigits)}\u2069"
+                        ))
                 }
-            )
-            HorizontalDivider(Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
-            QuotaRow(
-                label = stringResource(R.string.home_days_remaining),
-                value = timeValue,
-                detail = expiry,
-                fraction = null,
-                color = MaterialTheme.colorScheme.primary
-            )
+                Column(Modifier.weight(1f)) {
+                    QuotaValue(stringResource(R.string.home_days_remaining), timeValue,
+                        if (sub.status == SubscriptionStatus.EXPIRED) colors.statusDanger
+                        else MaterialTheme.colorScheme.secondary, expiry)
+                }
+            }
+            if (!sub.isUnlimitedTraffic) {
+                LinearProgressIndicator(progress = { trafficFraction.coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp).height(6.dp),
+                    color = color, trackColor = color.copy(.13f))
+            }
         }
+        Spacer(Modifier.height(10.dp))
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        QuickTool(Icons.Rounded.NetworkCheck, stringResource(R.string.diagnostics_short),
+            onOpenDiagnostics, Modifier.weight(1f))
+        QuickTool(Icons.Rounded.BarChart, stringResource(R.string.stats_short),
+            onOpenStatistics, Modifier.weight(1f))
+        QuickTool(Icons.Rounded.Timer, stringResource(R.string.home_renew_now),
+            onOpenRenewal, Modifier.weight(1f))
     }
 }
 
 @Composable
-private fun QuotaRow(label: String, value: String, detail: String?, fraction: Float?, color: Color) {
-    val scheme = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
-            color = scheme.onSurfaceVariant)
-        Text(value, modifier = Modifier.weight(1f), color = scheme.onSurface,
-            style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
-            textAlign = TextAlign.End)
-    }
-    if (detail != null) {
-        Text(detail, style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-            color = scheme.onSurfaceVariant)
-    }
-    if (fraction != null) {
-        LinearProgressIndicator(
-            progress = { fraction.coerceIn(0f, 1f) },
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(4.dp),
-            color = color,
-            trackColor = scheme.surfaceVariant
-        )
-    }
-}
-
-@Composable
-private fun QuickTool(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    TextButton(onClick = onClick, modifier = modifier, contentPadding = PaddingValues(8.dp)) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(imageVector = icon, contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center
-            )
-        }
-    }
-}
-
-@Composable
-private fun TelemetryCell(
-    icon: ImageVector,
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier
-) {
+private fun ServerPing(ping: Int, persianDigits: Boolean) {
     val colors = PasarGuardTheme.colors
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Icon(imageVector = icon, contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.labelLarge.copy(
-                fontFeatureSettings = "tnum",
-                textDirection = TextDirection.Ltr
-            ),
-            color = colors.textPrimary,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.textSecondary,
-            textAlign = TextAlign.Center
-        )
+    val color = if (ping < 250) colors.statusConnected else colors.statusWarning
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+        Icon(Icons.Rounded.SignalCellularAlt, null, tint = color, modifier = Modifier.size(18.dp))
+        Text(Formatters.toPersianDigitsIfNeeded("$ping ms", persianDigits), color = color,
+            style = MaterialTheme.typography.labelMedium.copy(textDirection = TextDirection.Ltr))
+    }
+}
+
+@Composable
+private fun QuotaValue(label: String, value: String, color: Color, detail: String?) {
+    Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(value, style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"), color = color)
+    if (detail != null) {
+        Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun QuickTool(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier) {
+    TextButton(onClick = onClick, modifier = modifier, contentPadding = PaddingValues(4.dp)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(40.dp).background(MaterialTheme.colorScheme.primary.copy(.10f), CircleShape),
+                contentAlignment = Alignment.Center) {
+                Icon(icon, null, modifier = Modifier.size(21.dp))
+            }
+            Spacer(Modifier.height(5.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+@Composable
+private fun TelemetryCell(icon: ImageVector, label: String, value: String, tint: Color, modifier: Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = tint, modifier = Modifier.size(17.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text(value, style = MaterialTheme.typography.titleMedium.copy(
+            fontFeatureSettings = "tnum", textDirection = TextDirection.Ltr),
+            color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
     }
 }

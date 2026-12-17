@@ -8,6 +8,20 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import com.pasarguard.vpn.ui.screens.diagnostics.NetworkGlyph
+import com.pasarguard.vpn.ui.screens.diagnostics.NetworkHeader
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -103,6 +117,7 @@ import com.pasarguard.vpn.domain.repository.VpnController
 import com.pasarguard.vpn.domain.usecase.SelectBestServerUseCase
 import com.pasarguard.vpn.domain.usecase.SyncSubscriptionUseCase
 import com.pasarguard.vpn.ui.components.DeepSpaceBackground
+import com.pasarguard.vpn.ui.components.LocalDockClearance
 import com.pasarguard.vpn.ui.components.EmptyStateView
 import com.pasarguard.vpn.ui.components.GlassCard
 import com.pasarguard.vpn.ui.components.GradientButton
@@ -381,230 +396,203 @@ fun ServersScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = Spacing.md)
+            val scheme = MaterialTheme.colorScheme
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().imePadding()
+                    .padding(bottom = LocalDockClearance.current).padding(horizontal = Spacing.md),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
-                Spacer(Modifier.height(Spacing.sm))
-
-                // Header Row: Title + Import + Ping Settings + Test All
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = stringResource(R.string.servers_title),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = colors.textPrimary
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { showImportSheet = true }) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = stringResource(R.string.servers_import_title),
-                                tint = colors.textPrimary
-                            )
-                        }
-                        IconButton(onClick = { showPingSettingsSheet = true }) {
-                            Icon(
-                                imageVector = Icons.Rounded.Tune,
-                                contentDescription = stringResource(R.string.ping_settings_title),
-                                tint = colors.heroEnd
-                            )
-                        }
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(colors.glassSurface)
-                                .border(1.dp, colors.glassBorderTop, RoundedCornerShape(16.dp))
-                                .clickable {
-                                    if (state.pingProgress.isRunning) viewModel.cancelPingTest()
-                                    else viewModel.testAllPings()
-                                }
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                item(key = "network_header") {
+                    NetworkHeader(stringResource(R.string.servers_title)) {
+                        IconButton(
+                            onClick = { showPingSettingsSheet = true },
+                            modifier = Modifier.background(colors.glassSurface, CircleShape)
                         ) {
-                            if (state.pingProgress.isRunning) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp,
-                                    color = colors.heroEnd
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Rounded.Speed,
-                                    contentDescription = null,
-                                    tint = colors.heroEnd,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(
-                                    if (state.pingProgress.isRunning) R.string.action_cancel
-                                    else R.string.servers_test_all
-                                ),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = colors.textPrimary
-                            )
+                            Icon(Icons.Rounded.Tune, stringResource(R.string.ping_settings_title),
+                                tint = colors.textPrimary)
+                        }
+                        IconButton(
+                            onClick = { showImportSheet = true },
+                            modifier = Modifier.background(scheme.primary, CircleShape)
+                        ) {
+                            Icon(Icons.Rounded.Add, stringResource(R.string.servers_import_title),
+                                tint = scheme.onPrimary)
                         }
                     }
                 }
-
-                // Live Batch Ping Progress Bar ("12/40 tested")
-                if (state.pingProgress.isRunning && state.pingProgress.total > 0) {
-                    Spacer(Modifier.height(Spacing.xs))
-                    val done = state.pingProgress.completed
-                    val total = state.pingProgress.total
-                    val fraction = (done.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-                    GlassCard(
+                item(key = "network_search") {
+                    OutlinedTextField(
+                        value = state.query,
+                        onValueChange = viewModel::onQueryChange,
                         modifier = Modifier.fillMaxWidth(),
-                        cornerRadius = 16.dp,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = Formatters.toPersianDigitsIfNeeded(
-                                    stringResource(R.string.servers_ping_progress, done, total),
-                                    persianDigits
-                                ),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.textPrimary
-                            )
-                            Text(
-                                text = state.settings.pingTestMode.name,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.heroEnd
-                            )
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        LinearProgressIndicator(
-                            progress = { fraction },
-                            modifier = Modifier.fillMaxWidth(),
-                            color = colors.heroEnd
+                        placeholder = {
+                            Text(stringResource(R.string.servers_search_hint), maxLines = 1,
+                                overflow = TextOverflow.Ellipsis)
+                        },
+                        leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                        trailingIcon = {
+                            if (state.query.isNotEmpty()) {
+                                IconButton(onClick = { viewModel.onQueryChange("") }) {
+                                    Icon(Icons.Rounded.Close, stringResource(R.string.net_clear))
+                                }
+                            }
+                        },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            unfocusedContainerColor = colors.glassSurface,
+                            focusedContainerColor = colors.glassSurface,
+                            unfocusedBorderColor = colors.glassBorderTop
+                        ),
+                        singleLine = true,
+                        shape = RoundedCornerShape(19.dp)
+                    )
+                    Spacer(Modifier.height(Spacing.xs))
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(
+                            selected = state.filter == ServerFilter.FAVORITES,
+                            onClick = {
+                                viewModel.onFilterChange(
+                                    if (state.filter == ServerFilter.FAVORITES) ServerFilter.ALL else ServerFilter.FAVORITES
+                                )
+                            },
+                            leadingIcon = { Icon(Icons.Rounded.Star, null, Modifier.size(16.dp)) },
+                            shape = CircleShape,
+                            label = { Text(stringResource(R.string.servers_filter_favorites)) }
+                        )
+                        FilterChip(
+                            selected = state.filter !in setOf(ServerFilter.ALL, ServerFilter.FAVORITES) ||
+                                state.settings.hideDeadServers || state.settings.serverSortMode != ServerSortMode.PING,
+                            onClick = { showFilters = true },
+                            leadingIcon = { Icon(Icons.Rounded.FilterList, null, Modifier.size(16.dp)) },
+                            shape = CircleShape,
+                            label = { Text(stringResource(R.string.servers_filters_sheet)) }
                         )
                     }
                 }
-
-                Spacer(Modifier.height(Spacing.sm))
-
-                OutlinedTextField(
-                    value = state.query,
-                    onValueChange = viewModel::onQueryChange,
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(stringResource(R.string.servers_search_hint)) },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(18.dp)
-                )
-
-                Spacer(Modifier.height(Spacing.xs))
-
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    FilterChip(
-                        selected = state.filter == ServerFilter.FAVORITES,
-                        onClick = { viewModel.onFilterChange(
-                            if (state.filter == ServerFilter.FAVORITES) ServerFilter.ALL else ServerFilter.FAVORITES
-                        ) },
-                        label = { Text(stringResource(R.string.servers_filter_favorites)) }
-                    )
-                    FilterChip(
-                        selected = state.filter !in setOf(ServerFilter.ALL, ServerFilter.FAVORITES) ||
-                            state.settings.hideDeadServers || state.settings.serverSortMode != ServerSortMode.PING,
-                        onClick = { showFilters = true },
-                        label = { Text(stringResource(R.string.servers_filters_sheet)) }
-                    )
-                }
-                Spacer(Modifier.height(Spacing.xs))
-
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = 112.dp),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.sm)
-                ) {
-                    // Pinned Auto smart card
-                    item(key = "auto_best") {
-                        val isAutoSelected = state.selectedServerId == null
+                // Live Batch Ping Progress Bar ("12/40 tested")
+                if (state.pingProgress.isRunning && state.pingProgress.total > 0) {
+                    item(key = "batch_progress") {
+                        val done = state.pingProgress.completed
+                        val total = state.pingProgress.total
+                        val fraction = (done.toFloat() / total.toFloat()).coerceIn(0f, 1f)
                         GlassCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .then(
-                                    if (isAutoSelected) Modifier.border(
-                                        1.5.dp,
-                                        colors.heroEnd,
-                                        RoundedCornerShape(22.dp)
-                                    ) else Modifier
-                                ),
-                            cornerRadius = 22.dp,
-                            onClick = { viewModel.selectAutoBest(onServerChosen) }
+                            modifier = Modifier.fillMaxWidth(),
+                            cornerRadius = 16.dp,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = colors.heroEnd,
-                                    modifier = Modifier.size(28.dp)
+                                Text(
+                                    text = Formatters.toPersianDigitsIfNeeded(
+                                        stringResource(R.string.servers_ping_progress, done, total),
+                                        persianDigits
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.textPrimary
                                 )
-                                Spacer(Modifier.width(Spacing.md))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = stringResource(R.string.servers_auto_title),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = colors.textPrimary
-                                    )
-                                    Text(
-                                        text = when (state.settings.autoSelectMode) {
-                                            AutoSelectMode.SMART -> stringResource(R.string.auto_mode_smart)
-                                            AutoSelectMode.LOWEST_PING -> stringResource(R.string.auto_mode_lowest_ping)
-                                            AutoSelectMode.MOST_STABLE -> stringResource(R.string.auto_mode_most_stable)
-                                            AutoSelectMode.ROUND_ROBIN_TOP_N -> stringResource(R.string.auto_mode_round_robin)
-                                        },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = colors.textSecondary
-                                    )
-                                }
-                                if (isAutoSelected) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.CheckCircle,
-                                        contentDescription = null,
-                                        tint = colors.heroEnd
-                                    )
-                                }
+                                Text(
+                                    text = state.settings.pingTestMode.name,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.heroEnd
+                                )
                             }
+                            Spacer(Modifier.height(6.dp))
+                            LinearProgressIndicator(
+                                progress = { fraction },
+                                modifier = Modifier.fillMaxWidth(),
+                                color = colors.heroEnd
+                            )
                         }
                     }
+                }
 
-                    if (state.isRefreshing && state.servers.isEmpty()) {
-                        items(4) { ShimmerPlaceholder(height = 76.dp) }
-                    } else if (state.servers.isEmpty()) {
-                        item(key = "empty") {
-                            EmptyStateView(
-                                title = stringResource(R.string.servers_empty_title),
-                                description = stringResource(R.string.servers_empty_desc),
-                                actionLabel = stringResource(R.string.servers_refresh),
-                                onAction = { viewModel.refreshFromPanel() }
-                            )
+                item(key = "auto_best") {
+                    val auto = state.selectedServerId == null
+                    val shape = RoundedCornerShape(22.dp)
+                    GlassCard(
+                        modifier = Modifier.fillMaxWidth().semantics { selected = auto }
+                            .then(if (auto) Modifier.border(1.dp, scheme.primary, shape) else Modifier),
+                        contentPadding = PaddingValues(0.dp),
+                        cornerRadius = 22.dp,
+                        onClick = { viewModel.selectAutoBest(onServerChosen) }
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth()
+                                .background(Brush.linearGradient(listOf(
+                                    scheme.primary.copy(.16f), scheme.secondary.copy(.04f)
+                                )), shape)
+                                .padding(16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            NetworkGlyph(Icons.Rounded.AutoAwesome)
+                            Column(Modifier.weight(1f)) {
+                                Text(stringResource(R.string.net_auto), style = MaterialTheme.typography.titleMedium,
+                                    color = colors.textPrimary)
+                                Text(stringResource(when (state.settings.autoSelectMode) {
+                                    AutoSelectMode.SMART -> R.string.auto_mode_smart
+                                    AutoSelectMode.LOWEST_PING -> R.string.auto_mode_lowest_ping
+                                    AutoSelectMode.MOST_STABLE -> R.string.auto_mode_most_stable
+                                    AutoSelectMode.ROUND_ROBIN_TOP_N -> R.string.auto_mode_round_robin
+                                }), style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+                            }
+                            if (auto) Icon(Icons.Rounded.CheckCircle, stringResource(R.string.net_selected),
+                                tint = scheme.primary)
                         }
-                    } else {
-                        items(items = state.servers, key = { it.id }) { server ->
-                            ServerListCard(
-                                server = server,
-                                isSelected = state.selectedServerId == server.id,
-                                persianDigits = persianDigits,
-                                onSelect = { viewModel.selectServer(server, onServerChosen) },
-                                onInspect = { inspectedServerId = server.id },
-                                onToggleFavorite = { viewModel.toggleFavorite(server.id) }
-                            )
+                    }
+                }
+
+                item(key = "server_count") {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = Spacing.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                    ) {
+                        Text(
+                            stringResource(R.string.net_results) + " · " +
+                                Formatters.formatNumber(state.servers.size.toLong(), persianDigits),
+                            Modifier.weight(1f), color = colors.textSecondary,
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                        TextButton(
+                            onClick = {
+                                if (state.pingProgress.isRunning) viewModel.cancelPingTest()
+                                else viewModel.testAllPings()
+                            },
+                            modifier = Modifier.weight(1f, fill = false).heightIn(min = 48.dp)
+                        ) {
+                            if (state.pingProgress.isRunning) {
+                                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            } else Icon(Icons.Rounded.Speed, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(if (state.pingProgress.isRunning) R.string.action_cancel
+                                else R.string.servers_test_all))
                         }
+                    }
+                }
+                if (state.isRefreshing && state.servers.isEmpty()) {
+                    items(4) { ShimmerPlaceholder(height = 76.dp) }
+                } else if (state.servers.isEmpty()) {
+                    item(key = "empty") {
+                        EmptyStateView(
+                            title = stringResource(R.string.servers_empty_title),
+                            description = stringResource(R.string.servers_empty_desc),
+                            actionLabel = stringResource(R.string.servers_refresh),
+                            onAction = { viewModel.refreshFromPanel() }
+                        )
+                    }
+                } else {
+                    items(items = state.servers, key = { it.id }) { server ->
+                        ServerListCard(
+                            server = server,
+                            isSelected = state.selectedServerId == server.id,
+                            persianDigits = persianDigits,
+                            onSelect = { viewModel.selectServer(server, onServerChosen) },
+                            onInspect = { inspectedServerId = server.id },
+                            onToggleFavorite = { viewModel.toggleFavorite(server.id) }
+                        )
                     }
                 }
             }
@@ -649,6 +637,8 @@ fun ServersScreen(
         ModalBottomSheet(onDismissRequest = { showFilters = false }, dragHandle = { PasarSheetHandle() }) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
                 Text(stringResource(R.string.servers_filters_sheet), style = MaterialTheme.typography.titleLarge)
+                Spacer(Modifier.height(Spacing.md))
+                Text(stringResource(R.string.net_protocol), color = colors.textSecondary)
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
@@ -670,6 +660,8 @@ fun ServersScreen(
                     }
                 }
 
+                Spacer(Modifier.height(Spacing.sm))
+                Text(stringResource(R.string.net_order), color = colors.textSecondary)
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
@@ -767,6 +759,7 @@ fun ServersScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ServerListCard(
     server: VpnServer,
@@ -785,86 +778,92 @@ private fun ServerListCard(
         StabilityTier.UNTESTED -> colors.textMuted
     }
 
+    val scheme = MaterialTheme.colorScheme
+    val level = when (server.stabilityTier) {
+        StabilityTier.EXCELLENT -> 4
+        StabilityTier.GOOD -> 3
+        StabilityTier.POOR -> 1
+        StabilityTier.DEAD, StabilityTier.UNTESTED -> 0
+    }
+    val shape = RoundedCornerShape(21.dp)
     GlassCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(
-                if (isSelected) Modifier.border(
-                    1.5.dp,
-                    colors.heroEnd,
-                    RoundedCornerShape(20.dp)
-                ) else Modifier
-            ),
-        cornerRadius = 20.dp,
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth().semantics { selected = isSelected }
+            .then(if (isSelected) Modifier.border(1.dp, scheme.primary, shape) else Modifier),
+        cornerRadius = 21.dp,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
         onClick = onSelect
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(text = server.flagEmoji, style = MaterialTheme.typography.headlineMedium)
-            Spacer(Modifier.width(Spacing.sm))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = server.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = colors.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+            Box(Modifier.size(44.dp).background(scheme.secondary.copy(.10f), CircleShape),
+                contentAlignment = Alignment.Center) {
+                Text(server.flagEmoji, style = MaterialTheme.typography.titleLarge)
+                if (isSelected) Icon(
+                    Icons.Rounded.CheckCircle, stringResource(R.string.net_selected),
+                    Modifier.align(Alignment.BottomEnd).size(18.dp).background(scheme.surface, CircleShape),
+                    tint = scheme.primary
                 )
-                Spacer(Modifier.height(2.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(colors.heroStart.copy(alpha = 0.20f))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = "${server.protocol.label} • ${server.transportLabel}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.heroEnd
-                        )
-                    }
-                    Text(
-                        text = when {
-                            server.pingMs == null -> "—"
-                            server.pingMs < 0 -> stringResource(R.string.servers_ping_timeout)
-                            else -> Formatters.toPersianDigitsIfNeeded(
-                                stringResource(R.string.servers_ping_ms, server.pingMs),
-                                persianDigits
-                            )
-                        },
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = tierColor
+            }
+            Column(Modifier.weight(1f)) {
+                Text(server.name, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "${server.protocol.label}  ·  ${server.transportLabel}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
+            Row {
+                IconButton(onClick = onToggleFavorite, modifier = Modifier.semantics { selected = server.isFavorite }) {
+                    Icon(
+                        if (server.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                        stringResource(R.string.servers_filter_favorites),
+                        tint = if (server.isFavorite) colors.statusWarning else colors.textMuted
                     )
-                    if (server.stabilityScore > 0) {
-                        Text(
-                            text = Formatters.toPersianDigitsIfNeeded("${server.stabilityScore}%", persianDigits),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = tierColor
+                }
+                IconButton(onClick = onInspect) {
+                    Icon(Icons.Rounded.Info, stringResource(R.string.server_detail_title), tint = colors.textSecondary)
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().background(tierColor.copy(.075f), RoundedCornerShape(12.dp))
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Canvas(Modifier.size(20.dp, 14.dp)) {
+                    val step = size.width / 4
+                    repeat(4) { i ->
+                        val h = (i + 1) * size.height / 4
+                        drawRoundRect(
+                            if (i < level) tierColor else tierColor.copy(.28f),
+                            topLeft = Offset(step * i, size.height - h), size = Size(step * .68f, h),
+                            cornerRadius = CornerRadius(step * .25f)
                         )
                     }
                 }
-            }
-            IconButton(onClick = onInspect) {
-                Icon(
-                    imageVector = Icons.Rounded.Info,
-                    contentDescription = stringResource(R.string.server_detail_title),
-                    tint = colors.textSecondary
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    when {
+                        server.pingMs == null -> "—"
+                        server.pingMs <= 0 -> stringResource(R.string.servers_ping_timeout)
+                        else -> Formatters.toPersianDigitsIfNeeded(
+                            stringResource(R.string.servers_ping_ms, server.pingMs), persianDigits)
+                    },
+                    style = MaterialTheme.typography.labelMedium, color = tierColor
                 )
             }
-            IconButton(onClick = onToggleFavorite) {
-                Icon(
-                    imageVector = if (server.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                    contentDescription = stringResource(R.string.servers_filter_favorites),
-                    tint = if (server.isFavorite) colors.statusWarning else colors.textMuted
-                )
-            }
+            if (server.stabilityScore > 0) Text(
+                stringResource(R.string.ping_metric_stability) + "  " +
+                    Formatters.toPersianDigitsIfNeeded("${server.stabilityScore}%", persianDigits),
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.textSecondary
+            )
         }
     }
 }
@@ -945,6 +944,9 @@ private fun ServerDetailBottomSheet(
                         label = stringResource(R.string.ping_metric_jitter),
                         value = Formatters.toPersianDigitsIfNeeded("${server.jitterMs} ms", persianDigits)
                     )
+                }
+                Spacer(Modifier.height(Spacing.sm))
+                Row(Modifier.fillMaxWidth()) {
                     DetailMetric(
                         label = stringResource(R.string.ping_metric_loss),
                         value = Formatters.toPersianDigitsIfNeeded("${server.packetLossPct}%", persianDigits)
@@ -1022,9 +1024,9 @@ private fun ServerDetailBottomSheet(
 }
 
 @Composable
-private fun DetailMetric(label: String, value: String) {
+private fun androidx.compose.foundation.layout.RowScope.DetailMetric(label: String, value: String) {
     val colors = PasarGuardTheme.colors
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = value,
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
@@ -1251,7 +1253,7 @@ private fun ManualImportBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
+                .navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
                 .padding(Spacing.lg),
             verticalArrangement = Arrangement.spacedBy(Spacing.md)
         ) {

@@ -128,7 +128,7 @@ fun UsageHistoryChart(
         )
         drawPath(
             path = linePath,
-            brush = Brush.horizontalGradient(listOf(colors.heroStart, colors.heroEnd)),
+            brush = Brush.horizontalGradient(listOf(colors.accentViolet, colors.heroEnd)),
             style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
         )
 
@@ -278,7 +278,7 @@ fun AnimatedSpeedGauge(
             )
             drawArc(
                 brush = Brush.sweepGradient(
-                    listOf(colors.heroStart, colors.heroEnd, colors.statusConnected, colors.heroStart)
+                    listOf(colors.accentViolet, colors.heroEnd, colors.statusConnected, colors.accentViolet)
                 ),
                 startAngle = startAngle,
                 sweepAngle = (animatedFraction * totalSweep).coerceAtLeast(if (isRunning) 8f else 0f),

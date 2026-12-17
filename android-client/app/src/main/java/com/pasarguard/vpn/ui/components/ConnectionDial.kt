@@ -1,52 +1,37 @@
 package com.pasarguard.vpn.ui.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PowerSettingsNew
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.pasarguard.vpn.domain.model.ConnectionStatus
 import com.pasarguard.vpn.ui.theme.MotionSpec
 import com.pasarguard.vpn.ui.theme.PasarGuardTheme
 import com.pasarguard.vpn.ui.theme.rememberReduceMotion
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 
 @Composable
 fun ConnectionDial(
@@ -57,125 +42,128 @@ fun ConnectionDial(
 ) {
     val scheme = MaterialTheme.colorScheme
     val colors = PasarGuardTheme.colors
-    val reducedMotion = rememberReduceMotion()
+    val reduceMotion = rememberReduceMotion()
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val pressOffset by animateDpAsState(
-        targetValue = if (pressed && !reducedMotion) 3.dp else 0.dp,
-        animationSpec = tween(durationMillis = if (reducedMotion) 0 else 120, easing = MotionSpec.standardEasing),
-        label = "dial travel"
-    )
-    val light by animateColorAsState(
-        targetValue = when (status) {
-            ConnectionStatus.CONNECTED -> colors.statusConnected
-            ConnectionStatus.ERROR -> colors.statusDanger
-            ConnectionStatus.DISCONNECTING -> scheme.onSurfaceVariant
-            else -> scheme.primary
-        },
-        animationSpec = tween(
-            durationMillis = if (reducedMotion) 0 else MotionSpec.FAST_MS,
-            easing = MotionSpec.standardEasing
-        ),
-        label = "dial status light"
-    )
     val busy = status == ConnectionStatus.CONNECTING || status == ConnectionStatus.DISCONNECTING
-    val face = scheme.surfaceVariant
-    val dark = face.luminance() < 0.5f
-    val rim = lerp(face, Color.Black, if (dark) 0.55f else 0.22f)
-    val shine = lerp(face, Color.White, if (dark) 0.23f else 0.77f)
+    val accent by animateColorAsState(
+        when (status) {
+            ConnectionStatus.CONNECTED -> colors.statusConnected
+            ConnectionStatus.CONNECTING -> colors.statusWarning
+            ConnectionStatus.DISCONNECTING -> scheme.onSurfaceVariant
+            ConnectionStatus.ERROR -> colors.statusDanger
+            ConnectionStatus.DISCONNECTED -> scheme.primary
+        },
+        MotionSpec.standardTween(reduceMotion), label = "connection tint"
+    )
+    val travel by animateFloatAsState(
+        if (pressed && !reduceMotion) .94f else 1f,
+        tween(if (reduceMotion) 0 else 130), label = "glass press"
+    )
+    // Only the transitional states run a clock. The connected dial is static.
+    val rotation = if (busy && !reduceMotion) {
+        rememberInfiniteTransition(label = "handshake").animateFloat(
+            initialValue = 0f, targetValue = 360f,
+            animationSpec = infiniteRepeatable(tween(1900, easing = LinearEasing)),
+            label = "handshake arc"
+        )
+    } else null
 
+    // Keep the side contours still, even as the foreground arc turns during a handshake.
+    val signal = when (status) {
+        ConnectionStatus.CONNECTED -> colors.statusConnected
+        ConnectionStatus.ERROR -> colors.statusDanger
+        else -> scheme.primary
+    }
     Column(
-        modifier = modifier
-            .clip(MaterialTheme.shapes.large)
-            .clickable(
-                enabled = actionLabel != null,
-                role = Role.Button,
-                interactionSource = interaction,
-                indication = LocalIndication.current,
-                onClick = onClick
+        modifier.fillMaxWidth().drawWithCache {
+            val w = size.width
+            val h = size.height
+            val lines = Path().apply {
+                repeat(15) { i ->
+                    val t = (i - 7) * .017f
+                    moveTo(0f, h * (.55f + t))
+                    cubicTo(w * .24f, h * (.16f - t), w * .30f, h * (.73f + t), w * .50f, h * .50f)
+                    cubicTo(w * .74f, h * (.27f - t), w * .80f, h * (.85f + t), w, h * (.45f - t))
+                }
+            }
+            val ink = Brush.horizontalGradient(
+                0f to signal.copy(0f), .12f to signal.copy(.24f),
+                .32f to signal.copy(0f), .68f to signal.copy(0f),
+                .88f to signal.copy(.24f), 1f to signal.copy(0f)
             )
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            val stroke = Stroke(.7.dp.toPx())
+            val glow = Brush.radialGradient(
+                listOf(signal.copy(.18f), signal.copy(0f)), radius = (minOf(w, h) * .5f).coerceAtLeast(1f)
+            )
+            onDrawBehind {
+                drawRect(glow)
+                drawPath(lines, ink, style = stroke)
+            }
+        },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(Modifier.size(212.dp), contentAlignment = Alignment.Center) {
+        Box(
+            modifier = Modifier.widthIn(max = 238.dp).fillMaxWidth().aspectRatio(1f)
+                .graphicsLayer { scaleX = travel; scaleY = travel }
+                .clickable(interactionSource = interaction, indication = null,
+                    enabled = actionLabel != null, role = Role.Button, onClick = onClick),
+            contentAlignment = Alignment.Center
+        ) {
             Canvas(Modifier.matchParentSize()) {
-                val unit = size.minDimension / 212f
-                val globeCenter = center + Offset(0f, pressOffset.toPx() - 3f * unit)
-                val radius = 59f * unit
-                val lit = status == ConnectionStatus.CONNECTED || status == ConnectionStatus.CONNECTING
-                val tintAmount = if (lit) 0.34f else 0.12f
-                val orbit = List(65) { index ->
-                    val angle = 2 * PI * index / 64
-                    val x = cos(angle).toFloat() * 89f * unit
-                    val depth = sin(angle).toFloat() * 89f * unit
-                    val perspective = 260f * unit / (260f * unit - depth * 0.6f)
-                    val xPos = x * perspective
-                    val yPos = depth * 0.40f * perspective
-                    globeCenter + Offset(xPos * 0.91f + yPos * 0.41f, -xPos * 0.41f + yPos * 0.91f)
+                val r = size.minDimension / 2f
+                if (r <= 0f) return@Canvas
+                val dark = colors.isDark
+                val frost = if (dark) Color.White else scheme.primary
+                val shade = if (dark) scheme.background else Color.White
+                val halo = if (status == ConnectionStatus.CONNECTED) .41f else .24f
+                drawCircle(Brush.radialGradient(
+                    0f to accent.copy(.03f), .55f to accent.copy(halo), 1f to accent.copy(0f)
+                ))
+                // Calibrated ticks and highlights sit behind the curved glass rim.
+                repeat(72) { tick ->
+                    rotate(tick * 5f) {
+                        val major = tick % 6 == 0
+                        drawLine(accent.copy(if (major) .8f else .37f),
+                            Offset(r, r * .054f), Offset(r, r * if (major) .125f else .09f),
+                            strokeWidth = r * if (major) .015f else .009f, cap = StrokeCap.Round)
+                    }
                 }
-                fun orbitPath(points: List<Offset>) = Path().apply {
-                    moveTo(points.first().x, points.first().y)
-                    points.drop(1).forEach { lineTo(it.x, it.y) }
-                }
-                drawCircle(
-                    Brush.radialGradient(listOf(light.copy(alpha = if (lit) 0.23f else 0.10f), Color.Transparent),
-                        center = globeCenter, radius = 105f * unit),
-                    radius = 105f * unit, center = globeCenter
-                )
-                drawPath(orbitPath(orbit.subList(32, 65)), light.copy(alpha = 0.48f),
-                    style = Stroke(width = 1.3f * unit))
-                drawCircle(
-                    Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.36f), Color.Transparent),
-                        center = globeCenter + Offset(9f * unit, 14f * unit), radius = radius * 1.22f),
-                    radius = radius * 1.22f, center = globeCenter + Offset(9f * unit, 14f * unit)
-                )
-                drawCircle(
-                    Brush.radialGradient(
-                        0f to shine,
-                        0.28f to lerp(shine, light, tintAmount),
-                        0.72f to lerp(face, light, tintAmount),
-                        1f to rim,
-                        center = globeCenter - Offset(23f * unit, 28f * unit),
-                        radius = 95f * unit
-                    ),
-                    radius = radius, center = globeCenter
-                )
-                drawCircle(light.copy(alpha = if (lit) 0.79f else 0.28f), radius = radius, center = globeCenter,
-                    style = Stroke(width = unit))
-                drawPath(orbitPath(orbit.subList(0, 33)), light.copy(alpha = if (lit) 0.92f else 0.58f),
-                    style = Stroke(width = 1.8f * unit))
-                if (lit) {
-                    val satellite = orbit[9]
-                    drawCircle(light.copy(alpha = 0.20f), 8f * unit, satellite)
-                    drawCircle(light, 3f * unit, satellite)
-                }
-                drawLine(
-                    color = light, start = globeCenter + Offset(-8f * unit, -38f * unit),
-                    end = globeCenter + Offset(8f * unit, -38f * unit),
-                    strokeWidth = 2.5f * unit, cap = StrokeCap.Round
-                )
-            }
-            Box(
-                modifier = Modifier.offset { IntOffset(0, (pressOffset - 3.dp).roundToPx()) },
-                contentAlignment = Alignment.Center
-            ) {
-                if (busy && !reducedMotion) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(28.dp),
-                        color = light,
-                        strokeWidth = 2.dp
-                    )
-                } else {
-                    Icon(Icons.Rounded.PowerSettingsNew, contentDescription = null,
-                        tint = scheme.onSurface, modifier = Modifier.size(36.dp))
+                val edge = Brush.sweepGradient(listOf(
+                    accent.copy(.12f), accent.copy(.9f), frost.copy(.65f),
+                    accent.copy(.18f), frost.copy(.88f), accent.copy(.12f)
+                ))
+                drawCircle(accent.copy(.08f), r * .82f)
+                drawCircle(edge, r * .82f, style = Stroke(r * .009f))
+                drawCircle(Brush.radialGradient(
+                    0f to shade, .78f to shade.copy(.83f), 1f to accent.copy(.47f),
+                    radius = r * .72f
+                ), r * .72f)
+                drawCircle(Brush.linearGradient(listOf(
+                    Color.White.copy(if (dark) .32f else .95f), accent.copy(.09f),
+                    shade.copy(.25f), accent.copy(.31f)
+                )), r * .70f)
+                drawCircle(edge, r * .71f, style = Stroke(r * .018f))
+                drawCircle(accent.copy(.34f), r * .64f, style = Stroke(r * .006f))
+                rotate(rotation?.value ?: 0f) {
+                    val half = r * .776f
+                    drawArc(Brush.sweepGradient(listOf(accent.copy(0f), accent.copy(.32f), accent)),
+                        202f, 157f, false, topLeft = Offset(r - half, r - half),
+                        size = androidx.compose.ui.geometry.Size(half * 2, half * 2),
+                        style = Stroke(r * .034f, cap = StrokeCap.Round))
+                    val point = center + Offset(half, 0f)
+                    drawCircle(Brush.radialGradient(listOf(accent.copy(.82f), accent.copy(0f)),
+                        center = point, radius = r * .16f), r * .16f, point)
+                    drawCircle(accent, r * .038f, point)
+                    drawCircle(Color.White, r * .020f, point)
                 }
             }
-        }
-        Spacer(Modifier.height(4.dp))
-        Box(Modifier.heightIn(min = 24.dp), contentAlignment = Alignment.Center) {
-            if (actionLabel != null) {
-                Text(actionLabel, style = MaterialTheme.typography.labelLarge,
-                    color = scheme.primary, textAlign = TextAlign.Center)
+            Column(Modifier.fillMaxWidth(.77f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Rounded.PowerSettingsNew, null, tint = accent, modifier = Modifier.size(50.dp))
+                if (actionLabel != null) {
+                    Text(actionLabel, style = MaterialTheme.typography.labelLarge,
+                        color = scheme.onSurface, textAlign = TextAlign.Center)
+                }
             }
         }
     }

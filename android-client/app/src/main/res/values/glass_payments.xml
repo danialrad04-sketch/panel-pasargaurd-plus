@@ -1,0 +1,9 @@
+<resources>
+    <string name="subscription_unknown_status">Status unknown</string>
+    <string name="subscription_usage_label">Data used</string>
+    <string name="cycle_none">No reset</string>
+    <string name="cycle_day">Daily</string>
+    <string name="cycle_week">Weekly</string>
+    <string name="cycle_month">Monthly</string>
+    <string name="cycle_year">Yearly</string>
+</resources>

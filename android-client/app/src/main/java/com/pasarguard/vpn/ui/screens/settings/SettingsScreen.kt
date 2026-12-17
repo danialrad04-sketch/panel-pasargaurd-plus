@@ -31,12 +31,22 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AccountCircle
-import androidx.compose.material.icons.rounded.AltRoute
+import androidx.compose.material.icons.automirrored.rounded.AltRoute
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Info
@@ -76,7 +86,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.border
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
@@ -105,6 +114,7 @@ import com.pasarguard.vpn.domain.model.ThemeMode
 import com.pasarguard.vpn.domain.repository.SettingsRepository
 import com.pasarguard.vpn.domain.usecase.LogoutUseCase
 import com.pasarguard.vpn.ui.components.DeepSpaceBackground
+import com.pasarguard.vpn.ui.components.LocalDockClearance
 import com.pasarguard.vpn.ui.components.GlassCard
 import com.pasarguard.vpn.ui.theme.LocalPersianDigits
 import com.pasarguard.vpn.ui.theme.PasarGuardTheme
@@ -278,6 +288,16 @@ class SettingsViewModel @Inject constructor(
     }
 }
 
+private enum class SettingsGroup(val title: Int, val icon: ImageVector) {
+    APPEARANCE(R.string.settings_section_general, Icons.Rounded.Palette),
+    NETWORK(R.string.settings_section_vpn, Icons.AutoMirrored.Rounded.AltRoute),
+    AUTOMATION(R.string.settings_section_automation, Icons.Rounded.Power),
+    PRIVACY(R.string.settings_section_privacy, Icons.Rounded.Security),
+    TOOLS(R.string.settings_section_tools, Icons.Rounded.Tune),
+    NOTIFICATIONS(R.string.settings_section_notifications, Icons.Rounded.NotificationsActive),
+    ABOUT(R.string.settings_section_support, Icons.Rounded.SupportAgent)
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
@@ -334,35 +354,68 @@ fun SettingsScreen(
         }
     }
 
+    var group by rememberSaveable { mutableStateOf<SettingsGroup?>(null) }
+    val overviewScroll = rememberScrollState()
+    val detailScroll = key(group) { rememberScrollState() }
+    BackHandler(enabled = group != null) { group = null }
     DeepSpaceBackground {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = Spacing.md)
-                .padding(bottom = 112.dp),
-            verticalArrangement = Arrangement.spacedBy(Spacing.md)
+            modifier = Modifier.fillMaxSize().statusBarsPadding().imePadding()
+                .padding(bottom = LocalDockClearance.current)
+                .verticalScroll(if (group == null) overviewScroll else detailScroll)
+                .padding(horizontal = Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Spacer(Modifier.height(Spacing.sm))
-
-            Text(
-                text = stringResource(R.string.settings_title),
-                style = MaterialTheme.typography.headlineMedium,
-                color = colors.textPrimary
-            )
-            com.pasarguard.vpn.ui.screens.support.ServiceIncidentBanner("update")
-
+            val current = group
+            if (current == null) {
+                ToolHeading(stringResource(R.string.settings_title)) {
+                    ToolBadge("v${BuildConfig.VERSION_NAME}")
+                }
+                com.pasarguard.vpn.ui.screens.support.ServiceIncidentBanner("update")
+                SettingsGroup.entries.forEachIndexed { index, section ->
+                    val summary = when (section) {
+                        SettingsGroup.APPEARANCE -> {
+                            val mode = when (settings.themeMode) {
+                                ThemeMode.DARK -> R.string.settings_theme_dark
+                                ThemeMode.LIGHT -> R.string.settings_theme_light
+                                ThemeMode.SYSTEM -> R.string.settings_theme_system
+                            }
+                            val language = if (settings.language == AppLanguage.PERSIAN)
+                                R.string.settings_lang_fa else R.string.settings_lang_en
+                            stringResource(mode) + "  ·  " + stringResource(language)
+                        }
+                        SettingsGroup.NETWORK -> stringResource(R.string.glass_network_hint)
+                        SettingsGroup.AUTOMATION -> stringResource(R.string.glass_automation_hint)
+                        SettingsGroup.PRIVACY -> stringResource(R.string.glass_privacy_hint)
+                        SettingsGroup.TOOLS -> stringResource(R.string.glass_utilities_hint)
+                        SettingsGroup.NOTIFICATIONS -> stringResource(R.string.glass_alerts_hint)
+                        SettingsGroup.ABOUT -> BrandConfig.appName + "  ·  " + BuildConfig.VERSION_NAME
+                    }
+                    val tint = if (index % 2 == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
+                    GlassCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp),
+                        onClick = { group = section }) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            ToolGlyph(section.icon, tint)
+                            Column(Modifier.weight(1f)) {
+                                Text(stringResource(section.title), color = colors.textPrimary, style = MaterialTheme.typography.titleMedium)
+                                Text(summary, color = colors.textSecondary, style = MaterialTheme.typography.bodyMedium)
+                            }
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = colors.textSecondary)
+                        }
+                    }
+                }
+            } else {
+                ToolHeading(stringResource(current.title), onBack = { group = null })
+            }
             // Appearance, Persian & Calendar
-            SectionLabel(stringResource(R.string.settings_section_general))
-            GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+            if (current == SettingsGroup.APPEARANCE) GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Language, contentDescription = null, tint = colors.heroEnd)
                     Spacer(Modifier.width(Spacing.sm))
                     Text(stringResource(R.string.settings_language), style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
                 }
                 Spacer(Modifier.height(Spacing.sm))
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     FilterChip(
                         selected = settings.language == AppLanguage.PERSIAN,
                         onClick = { viewModel.setLanguage(AppLanguage.PERSIAN) },
@@ -393,7 +446,7 @@ fun SettingsScreen(
                     Text(stringResource(R.string.settings_calendar), style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
                 }
                 Spacer(Modifier.height(Spacing.xs))
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     FilterChip(
                         selected = settings.calendarSystem == CalendarSystem.JALALI,
                         onClick = { viewModel.setCalendarSystem(CalendarSystem.JALALI) },
@@ -414,7 +467,7 @@ fun SettingsScreen(
                     Text(stringResource(R.string.settings_theme), style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
                 }
                 Spacer(Modifier.height(Spacing.xs))
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     listOf(
                         ThemeMode.DARK to R.string.settings_theme_dark,
                         ThemeMode.LIGHT to R.string.settings_theme_light,
@@ -442,22 +495,32 @@ fun SettingsScreen(
                             onClick = { viewModel.setThemePalette(palette) },
                             modifier = Modifier.fillMaxWidth()
                                 .semantics { this.selected = selected },
-                            shape = MaterialTheme.shapes.small,
-                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-                            border = androidx.compose.foundation.BorderStroke(1.dp,
-                                if (selected) colors.heroEnd else colors.glassBorder)
+                            shape = RoundedCornerShape(18.dp),
+                            color = sample.canvas,
+                            contentColor = sample.accent,
+                            border = androidx.compose.foundation.BorderStroke(
+                                if (selected) 2.dp else 1.dp, if (selected) sample.accent else colors.glassBorder
+                            )
                         ) {
-                            Row(Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            Row(
+                                Modifier.fillMaxWidth().background(
+                                    Brush.linearGradient(listOf(sample.accent.copy(.08f), sample.companion.copy(.16f)))
+                                ).padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    Modifier.size(36.dp).background(
+                                        Brush.linearGradient(listOf(sample.gradientStart, sample.gradientEnd)),
+                                        RoundedCornerShape(12.dp)
+                                    ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (selected) Icon(Icons.Rounded.Check, null, tint = Color.White)
+                                    else Box(Modifier.size(12.dp).background(sample.companion, CircleShape))
+                                }
                                 Text(stringResource(label), modifier = Modifier.weight(1f),
                                     style = MaterialTheme.typography.titleSmall)
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    listOf(sample.canvas, sample.accent, sample.companion).forEach { color ->
-                                        Box(Modifier.size(15.dp).background(color, CircleShape)
-                                            .border(1.dp, colors.glassBorder, CircleShape))
-                                    }
-                                }
                             }
                         }
                     }
@@ -494,8 +557,7 @@ fun SettingsScreen(
             }
 
             // Core, Routing, DNS & Advanced Xray
-            SectionLabel(stringResource(R.string.settings_section_vpn))
-            GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+            if (current == SettingsGroup.NETWORK) GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Memory, contentDescription = null, tint = colors.heroEnd)
                     Spacer(Modifier.width(Spacing.sm))
@@ -546,7 +608,7 @@ fun SettingsScreen(
                 HorizontalDivider(modifier = Modifier.padding(vertical = Spacing.sm), color = colors.glassBorderTop)
 
                 SettingsActionRow(
-                    icon = Icons.Rounded.AltRoute,
+                    icon = Icons.AutoMirrored.Rounded.AltRoute,
                     title = stringResource(R.string.routing_title),
                     subtitle = settings.routingMode.name,
                     onClick = onOpenRoutingRules
@@ -601,7 +663,7 @@ fun SettingsScreen(
                     Text(stringResource(R.string.settings_mtu_title), style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
                 }
                 Spacer(Modifier.height(Spacing.xs))
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     listOf(1280, 1400, 1500).forEach { mtuVal ->
                         FilterChip(
                             selected = settings.mtu == mtuVal,
@@ -652,8 +714,7 @@ fun SettingsScreen(
             }
 
             // Automation, Split Tunneling & Kill Switch
-            SectionLabel(stringResource(R.string.settings_section_automation))
-            GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+            if (current == SettingsGroup.AUTOMATION) GlassCard(modifier = Modifier.fillMaxWidth()) {
                 SettingsActionRow(
                     icon = Icons.Rounded.Apps,
                     title = stringResource(R.string.settings_split_tunnel),
@@ -728,8 +789,7 @@ fun SettingsScreen(
             }
 
             // Privacy & Security
-            SectionLabel(stringResource(R.string.settings_section_privacy))
-            GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+            if (current == SettingsGroup.PRIVACY) GlassCard(modifier = Modifier.fillMaxWidth()) {
                 SettingsToggleRow(
                     icon = Icons.Rounded.Lock,
                     title = stringResource(R.string.app_lock_title),
@@ -766,8 +826,7 @@ fun SettingsScreen(
             }
 
             // Pro Tools & Backup
-            SectionLabel(stringResource(R.string.settings_section_tools))
-            GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+            if (current == SettingsGroup.TOOLS) GlassCard(modifier = Modifier.fillMaxWidth()) {
                 SettingsActionRow(
                     icon = Icons.Rounded.AccountCircle,
                     title = stringResource(R.string.profiles_title),
@@ -819,8 +878,7 @@ fun SettingsScreen(
             }
 
             // Alerts & Notifications
-            SectionLabel(stringResource(R.string.settings_section_notifications))
-            GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+            if (current == SettingsGroup.NOTIFICATIONS) GlassCard(modifier = Modifier.fillMaxWidth()) {
                 SettingsToggleRow(
                     icon = Icons.Rounded.NotificationsActive,
                     title = stringResource(R.string.settings_expiry_alert),
@@ -839,8 +897,7 @@ fun SettingsScreen(
             }
 
             // Support & Version
-            SectionLabel(stringResource(R.string.settings_section_support))
-            GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+            if (current == SettingsGroup.ABOUT) GlassCard(modifier = Modifier.fillMaxWidth()) {
                 if (BrandConfig.supportTelegramUrl.isNotBlank()) {
                     SettingsActionRow(
                         icon = Icons.AutoMirrored.Rounded.Send,
@@ -866,7 +923,7 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Info, contentDescription = null, tint = colors.heroEnd)
                         Spacer(Modifier.width(Spacing.md))
                         Column {
@@ -882,11 +939,11 @@ fun SettingsScreen(
                 }
             }
 
-            OutlinedButton(
+            if (current == null) OutlinedButton(
                 onClick = { showLogoutSheet = true },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp),
+                    .heightIn(min = 52.dp),
                 shape = RoundedCornerShape(18.dp),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.statusDanger)
             ) {
@@ -991,16 +1048,6 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelLarge,
-        color = PasarGuardTheme.colors.textSecondary,
-        modifier = Modifier.padding(horizontal = Spacing.xs)
-    )
-}
-
-@Composable
 private fun SettingsActionRow(
     icon: ImageVector,
     title: String,
@@ -1011,19 +1058,20 @@ private fun SettingsActionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 4.dp),
+            .heightIn(min = 56.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = colors.heroEnd)
-        Spacer(Modifier.width(Spacing.md))
+        ToolGlyph(icon)
+        Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(text = title, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
             if (!subtitle.isNullOrBlank()) {
                 Text(text = subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
             }
         }
-        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.textSecondary)
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.textSecondary)
     }
 }
 
@@ -1039,10 +1087,12 @@ private fun SettingsToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .heightIn(min = 60.dp)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
+            .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = colors.heroEnd)
+        Icon(icon, contentDescription = null, tint = if (checked) colors.heroEnd else colors.textSecondary)
         Spacer(Modifier.width(Spacing.md))
         Column(modifier = Modifier.weight(1f)) {
             Text(text = title, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
@@ -1050,6 +1100,7 @@ private fun SettingsToggleRow(
                 Text(text = subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
             }
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Spacer(Modifier.width(8.dp))
+        Switch(checked = checked, onCheckedChange = null)
     }
 }

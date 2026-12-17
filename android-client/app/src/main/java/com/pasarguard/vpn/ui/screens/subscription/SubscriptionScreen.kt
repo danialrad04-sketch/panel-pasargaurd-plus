@@ -6,8 +6,15 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
+import kotlin.math.roundToInt
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import com.pasarguard.vpn.ui.components.LocalDockClearance
+import com.pasarguard.vpn.ui.screens.billing.AuroraPass
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -34,12 +41,12 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.QrCode2
-import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SupportAgent
-import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -62,11 +69,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -221,9 +224,9 @@ fun SubscriptionScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
+                    .padding(bottom = LocalDockClearance.current)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = Spacing.md)
-                    .padding(bottom = 118.dp)
             ) {
                 Spacer(Modifier.height(Spacing.sm))
 
@@ -234,13 +237,14 @@ fun SubscriptionScreen(
                 ) {
                     Text(
                         text = stringResource(R.string.sub_title),
+                        modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.headlineMedium,
                         color = colors.textPrimary
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = onOpenOrders) {
                             Icon(
-                                imageVector = Icons.Rounded.ReceiptLong,
+                                imageVector = Icons.AutoMirrored.Rounded.ReceiptLong,
                                 contentDescription = stringResource(R.string.orders_title),
                                 tint = colors.heroEnd
                             )
@@ -307,173 +311,118 @@ fun SubscriptionScreen(
                     Spacer(Modifier.height(Spacing.md))
                 }
 
-                // Hero Subscription Passport Card with Animated Ring & Live Countdown
-                val usedFractionTarget = when {
-                    sub == null -> 0f
-                    sub.isUnlimitedTraffic -> 0.18f
-                    else -> (1f - sub.remainingTrafficFraction).coerceIn(0.02f, 1f)
-                }
-                val animatedRing by animateFloatAsState(
-                    targetValue = usedFractionTarget,
-                    animationSpec = tween(durationMillis = 850),
-                    label = "sub_usage_ring"
-                )
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(28.dp))
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    colors.heroStart.copy(alpha = 0.94f),
-                                    colors.heroFillEnd.copy(alpha = 0.86f)
-                                )
+                AuroraPass {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                sub?.profileTitle?.takeIf { it.isNotBlank() } ?: stringResource(R.string.sub_account),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White.copy(.8f)
                             )
+                            Text(
+                                sub?.username ?: "—",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = Color.White
+                            )
+                        }
+                        StatusBadgePill(sub?.status ?: SubscriptionStatus.UNKNOWN)
+                    }
+                    Spacer(Modifier.height(20.dp))
+                    val used = "\u2066${Formatters.formatBytes(sub?.usedTrafficBytes ?: 0L, persianDigits)}\u2069"
+                    val traffic = when {
+                        sub == null -> "—"
+                        sub.isUnlimitedTraffic -> stringResource(R.string.sub_used_unlimited, used)
+                        else -> stringResource(
+                            R.string.sub_used_of, used,
+                            "\u2066${Formatters.formatBytes(sub.dataLimitBytes ?: 0L, persianDigits)}\u2069"
                         )
-                        .padding(Spacing.lg)
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
+                    }
+                    Text(stringResource(R.string.subscription_usage_label), style = MaterialTheme.typography.labelMedium,
+                        color = Color.White.copy(.8f))
+                    Text(traffic, style = MaterialTheme.typography.titleLarge, color = Color.White)
+                    if (sub != null && !sub.isUnlimitedTraffic) {
+                        val fraction = (1f - sub.remainingTrafficFraction).coerceIn(0f, 1f)
+                        val meter by animateFloatAsState(fraction, tween(600), label = "traffic used")
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            modifier = Modifier.padding(vertical = 14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = sub?.profileTitle?.takeIf { it.isNotBlank() }
-                                        ?: stringResource(R.string.sub_account),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White.copy(alpha = 0.8f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = sub?.username ?: "—",
-                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                            Canvas(Modifier.weight(1f).height(22.dp)) {
+                                val count = 36
+                                val pitch = size.width / count
+                                val segment = Size(pitch * .64f, size.height)
+                                repeat(count) { i ->
+                                    val position = if (layoutDirection == LayoutDirection.Rtl) count - i - 1 else i
+                                    val at = Offset(position * pitch, 0f)
+                                    drawRoundRect(
+                                        color = Color.White.copy(.18f), topLeft = at, size = segment,
+                                        cornerRadius = CornerRadius(pitch)
+                                    )
+                                    val fill = (meter * count - i).coerceIn(0f, 1f)
+                                    if (fill > 0f) drawRoundRect(
+                                        color = Color(0xFF81FFE0).copy(alpha = fill), topLeft = at, size = segment,
+                                        cornerRadius = CornerRadius(pitch)
+                                    )
+                                }
                             }
-                            StatusBadgePill(status = sub?.status ?: SubscriptionStatus.UNKNOWN)
+                            Text(
+                                Formatters.toPersianDigitsIfNeeded("${(fraction * 100).roundToInt()}%", persianDigits),
+                                style = MaterialTheme.typography.titleMedium, color = Color(0xFF81FFE0)
+                            )
                         }
-
-                        Spacer(Modifier.height(Spacing.md))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.md)
-                        ) {
-                            // Animated circular data ring
-                            Box(
-                                modifier = Modifier.size(86.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Canvas(modifier = Modifier.fillMaxSize()) {
-                                    val stroke = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round)
-                                    drawArc(
-                                        color = Color.White.copy(alpha = 0.22f),
-                                        startAngle = -90f,
-                                        sweepAngle = 360f,
-                                        useCenter = false,
-                                        style = stroke
-                                    )
-                                    drawArc(
-                                        color = Color.White,
-                                        startAngle = -90f,
-                                        sweepAngle = 360f * animatedRing,
-                                        useCenter = false,
-                                        style = stroke
-                                    )
-                                }
-                                val centerLabel = when {
-                                    sub == null -> "—"
-                                    sub.isUnlimitedTraffic -> "∞"
-                                    else -> Formatters.toPersianDigitsIfNeeded(
-                                        "${(usedFractionTarget * 100).toInt()}%",
-                                        persianDigits
-                                    )
-                                }
-                                Text(
-                                    text = centerLabel,
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = Color.White
-                                )
-                            }
-
-                            Column(modifier = Modifier.weight(1f)) {
-                                val usedStr = Formatters.formatBytes(sub?.usedTrafficBytes ?: 0L, persianDigits)
-                                val usageText = when {
-                                    sub == null -> "—"
-                                    sub.isUnlimitedTraffic -> stringResource(R.string.sub_used_unlimited, usedStr)
-                                    else -> stringResource(
-                                        R.string.sub_used_of,
-                                        usedStr,
-                                        Formatters.formatBytes(sub.dataLimitBytes ?: 0L, persianDigits)
-                                    )
-                                }
-                                Text(
-                                    text = usageText,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = Color.White
-                                )
-
-                                Spacer(Modifier.height(4.dp))
-
-                                val countdownLabel = formatLiveCountdown(sub, nowEpochSec, isPersian, persianDigits)
-                                Text(
-                                    text = countdownLabel,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.9f)
-                                )
-
-                                if (sub != null) {
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        text = stringResource(
-                                            R.string.sub_last_synced,
-                                            Formatters.formatRelativeSync(sub.lastSyncedEpochMs, persianDigits)
-                                        ),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White.copy(alpha = 0.75f)
-                                    )
-                                }
-                            }
-                        }
+                    } else Spacer(Modifier.height(12.dp))
+                    Text(formatLiveCountdown(sub, nowEpochSec, isPersian, persianDigits),
+                        style = MaterialTheme.typography.bodyMedium, color = Color.White)
+                    if (sub != null) {
+                        Text(
+                            stringResource(R.string.sub_last_synced, Formatters.formatRelativeSync(sub.lastSyncedEpochMs, persianDigits)),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(.8f)
+                        )
                     }
                 }
 
                 Spacer(Modifier.height(Spacing.md))
-
-                // Plan Details Bento Row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-                ) {
-                    DetailMiniCard(
-                        icon = Icons.Rounded.CalendarMonth,
-                        label = stringResource(R.string.sub_expiry_label),
-                        value = sub?.expireEpochSeconds?.let {
+                if (!isExpiredOrLimited) {
+                    GradientButton(
+                        text = stringResource(R.string.sub_renew_cta),
+                        onClick = onOpenRenewal,
+                        leadingIcon = Icons.Rounded.AutoAwesome,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(Spacing.md))
+                }
+                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    SubscriptionDetail(
+                        Icons.Rounded.CalendarMonth,
+                        stringResource(R.string.sub_expiry_label),
+                        if (sub == null) "—" else sub.expireEpochSeconds?.let {
                             Formatters.formatEpochDate(it, locale, calendarSystem, persianDigits)
-                        } ?: stringResource(R.string.home_unlimited),
-                        modifier = Modifier.weight(1f)
+                        } ?: stringResource(R.string.home_unlimited)
                     )
-                    DetailMiniCard(
-                        icon = Icons.Rounded.Repeat,
-                        label = stringResource(R.string.sub_reset_label),
-                        value = sub?.resetStrategy?.replace("_", " ")?.replaceFirstChar { it.uppercase() } ?: "—",
-                        modifier = Modifier.weight(1f)
+                    SubscriptionDetail(
+                        Icons.Rounded.Repeat,
+                        stringResource(R.string.sub_reset_label),
+                        when (val cycle = sub?.resetStrategy?.trim()?.lowercase()) {
+                            null, "" -> "—"
+                            "no_reset" -> stringResource(R.string.cycle_none)
+                            "day", "daily" -> stringResource(R.string.cycle_day)
+                            "week", "weekly" -> stringResource(R.string.cycle_week)
+                            "month", "monthly" -> stringResource(R.string.cycle_month)
+                            "year", "yearly" -> stringResource(R.string.cycle_year)
+                            else -> cycle.replace("_", " ").replaceFirstChar { it.uppercase() }
+                        }
                     )
-                    DetailMiniCard(
-                        icon = Icons.Rounded.Devices,
-                        label = stringResource(R.string.sub_hwid_label),
-                        value = sub?.hwidLimit?.let { Formatters.formatNumber(it.toLong(), persianDigits) } ?: "∞",
-                        modifier = Modifier.weight(1f)
+                    SubscriptionDetail(
+                        Icons.Rounded.Devices,
+                        stringResource(R.string.sub_hwid_label),
+                        if (sub == null) "—" else sub.hwidLimit?.let { Formatters.formatNumber(it.toLong(), persianDigits) } ?: "∞"
                     )
                 }
-
                 Spacer(Modifier.height(Spacing.md))
 
                 // Usage Insights & Forecast Card
@@ -485,6 +434,7 @@ fun SubscriptionScreen(
                     ) {
                         Text(
                             text = stringResource(R.string.sub_usage_chart_title),
+                            modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.titleMedium,
                             color = colors.textPrimary
                         )
@@ -578,7 +528,7 @@ fun SubscriptionScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = if (forecast.willRunOutBeforeExpiry) Icons.Rounded.WarningAmber else Icons.Rounded.TrendingUp,
+                                imageVector = if (forecast.willRunOutBeforeExpiry) Icons.Rounded.WarningAmber else Icons.AutoMirrored.Rounded.TrendingUp,
                                 contentDescription = null,
                                 tint = tint,
                                 modifier = Modifier.size(18.dp)
@@ -679,7 +629,7 @@ fun SubscriptionScreen(
                         horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
                     ) {
                         ActionTileButton(
-                            icon = Icons.Rounded.ReceiptLong,
+                            icon = Icons.AutoMirrored.Rounded.ReceiptLong,
                             label = if (state.pendingOrderCount > 0) {
                                 "${stringResource(R.string.orders_title)} (${Formatters.formatNumber(state.pendingOrderCount.toLong(), persianDigits)})"
                             } else {
@@ -713,14 +663,6 @@ fun SubscriptionScreen(
                     ) { Text(stringResource(R.string.customer_portal)) }
                 }
 
-                Spacer(Modifier.height(Spacing.lg))
-
-                GradientButton(
-                    text = stringResource(R.string.sub_renew_cta),
-                    onClick = onOpenRenewal,
-                    leadingIcon = Icons.Rounded.AutoAwesome,
-                    modifier = Modifier.fillMaxWidth()
-                )
             }
         }
     }
@@ -839,7 +781,7 @@ private fun StatusBadgePill(status: SubscriptionStatus) {
         SubscriptionStatus.LIMITED -> R.string.sub_status_limited
         SubscriptionStatus.EXPIRED -> R.string.sub_status_expired
         SubscriptionStatus.DISABLED -> R.string.sub_status_disabled
-        SubscriptionStatus.UNKNOWN -> R.string.sub_status_active
+        SubscriptionStatus.UNKNOWN -> R.string.subscription_unknown_status
     }
     Box(
         modifier = Modifier
@@ -856,30 +798,16 @@ private fun StatusBadgePill(status: SubscriptionStatus) {
 }
 
 @Composable
-private fun DetailMiniCard(
-    icon: ImageVector,
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier
-) {
+private fun SubscriptionDetail(icon: ImageVector, label: String, value: String) {
     val colors = PasarGuardTheme.colors
-    GlassCard(modifier = modifier, cornerRadius = 20.dp) {
-        Icon(imageVector = icon, contentDescription = null, tint = colors.heroEnd, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.height(Spacing.sm))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-            color = colors.textPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = colors.textSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = colors.heroEnd, modifier = Modifier.size(20.dp))
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+        Text(value, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = colors.textPrimary,
+            textAlign = TextAlign.End)
     }
 }
 

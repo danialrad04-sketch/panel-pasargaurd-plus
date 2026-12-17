@@ -1,6 +1,21 @@
 package com.pasarguard.vpn.ui.screens.support
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.FilterList
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SupportAgent
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.ui.Alignment
+import com.pasarguard.vpn.ui.components.GradientButton
+import com.pasarguard.vpn.ui.screens.settings.ToolHeading
+import com.pasarguard.vpn.ui.screens.settings.ToolBadge
+import com.pasarguard.vpn.ui.screens.settings.ToolGlyph
+import com.pasarguard.vpn.ui.theme.PasarGuardTheme
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -165,6 +180,21 @@ fun SupportScreen(
         failed = false
     }
 
+    fun leaveThread() {
+        if (busy) return
+        if (thread == null && !creating) {
+            onBack()
+            return
+        }
+        thread = null
+        creating = false
+        recent = null
+        older = emptyList()
+        resetComposer()
+    }
+
+    BackHandler(enabled = thread != null || creating) { leaveThread() }
+    val colors = PasarGuardTheme.colors
     DeepSpaceBackground {
         LazyColumn(
             modifier = Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(horizontal = 20.dp),
@@ -172,22 +202,27 @@ fun SupportScreen(
             contentPadding = PaddingValues(bottom = 24.dp)
         ) {
             item {
-                TextButton(onClick = {
-                    if (!busy && (thread != null || creating)) {
-                        thread = null
-                        creating = false
-                        recent = null
-                        older = emptyList()
-                        resetComposer()
-                    } else if (!busy) onBack()
-                }) { Text(stringResource(R.string.action_back)) }
-                Text(recent?.subject ?: stringResource(R.string.support_center), style = MaterialTheme.typography.headlineMedium)
+                ToolHeading(
+                    title = recent?.subject ?: stringResource(
+                        if (creating) R.string.support_new else R.string.support_center
+                    ),
+                    onBack = ::leaveThread
+                )
             }
             if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             if (!repository.configured) {
-                item { Text(stringResource(R.string.support_unavailable)) }
+                item {
+                    GlassCard(Modifier.fillMaxWidth()) {
+                        ToolGlyph(Icons.Rounded.SupportAgent)
+                        Spacer(Modifier.height(14.dp))
+                        Text(stringResource(R.string.support_unavailable), color = colors.textSecondary)
+                    }
+                }
             } else if (!repository.signedIn() || denied) {
-                item { Button(onClick = onAccount) { Text(stringResource(R.string.support_sign_in)) } }
+                item {
+                    GradientButton(stringResource(R.string.support_sign_in), onAccount,
+                        modifier = Modifier.fillMaxWidth(), leadingIcon = Icons.Rounded.SupportAgent)
+                }
             } else {
                 if (failed) item {
                     Text(stringResource(R.string.support_failed), color = MaterialTheme.colorScheme.error)
@@ -195,19 +230,35 @@ fun SupportScreen(
                 }
                 if (!creating && thread == null) {
                     item {
-                        Button(onClick = {
-                            resetComposer()
-                            subject = ""
-                            order = ""
-                            category = "connection"
-                            attach = false
-                            creating = true
-                        }) { Text(stringResource(if (repository.loadDraft("new") != null) R.string.support_resume_draft else R.string.support_new)) }
+                        GradientButton(
+                            stringResource(if (repository.loadDraft("new") != null) R.string.support_resume_draft else R.string.support_new),
+                            onClick = {
+                                resetComposer()
+                                subject = ""
+                                order = ""
+                                category = "connection"
+                                attach = false
+                                creating = true
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !busy,
+                            leadingIcon = Icons.Rounded.Add
+                        )
+                        Spacer(Modifier.height(14.dp))
                         OutlinedTextField(query, { query = it.take(120) }, Modifier.fillMaxWidth(),
-                            label = { Text(stringResource(R.string.support_search)) }, singleLine = true)
+                            label = { Text(stringResource(R.string.support_search)) }, singleLine = true,
+                            shape = MaterialTheme.shapes.large,
+                            leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                            trailingIcon = {
+                                if (query.isNotEmpty()) IconButton(onClick = { query = "" }) {
+                                    Icon(Icons.Rounded.Close, stringResource(R.string.glass_clear_search))
+                                }
+                            })
                         var filters by remember { mutableStateOf(false) }
                         Box {
                             TextButton(onClick = { filters = true }) {
+                                Icon(Icons.Rounded.FilterList, null, modifier = Modifier.size(19.dp))
+                                Spacer(Modifier.width(6.dp))
                                 Text(stringResource(if (statusFilter.isEmpty()) R.string.support_all_statuses else statusLabel(statusFilter)))
                             }
                             DropdownMenu(filters, { filters = false }) {
@@ -219,13 +270,24 @@ fun SupportScreen(
                             }
                         }
                         if (!loaded && !failed) LinearProgressIndicator(Modifier.fillMaxWidth())
-                        if (loaded && summaries.isEmpty()) Text(stringResource(R.string.support_empty))
+                        if (loaded && summaries.isEmpty()) {
+                            GlassCard(Modifier.fillMaxWidth()) {
+                                Column(Modifier.fillMaxWidth().padding(vertical = 18.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally) {
+                                    ToolGlyph(Icons.Rounded.SupportAgent)
+                                    Spacer(Modifier.height(12.dp))
+                                    Text(stringResource(R.string.support_empty), color = colors.textSecondary)
+                                }
+                            }
+                        }
                     }
                     items(summaries, key = { it.id }) { summary ->
                         GlassCard(Modifier.fillMaxWidth(), onClick = { resetComposer(); thread = summary.id }) {
-                            Text(summary.subject, style = MaterialTheme.typography.titleMedium)
-                            Text(stringResource(statusLabel(summary.status)))
-                            if (summary.unread > 0) Text(stringResource(R.string.support_unread))
+                            if (summary.unread > 0) Text(stringResource(R.string.support_unread),
+                                color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                            Text(summary.subject, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                            Spacer(Modifier.height(8.dp))
+                            ThreadState(summary.status)
                         }
                     }
                     if (hasMoreThreads) item {
@@ -297,7 +359,7 @@ fun SupportScreen(
                     val messages = (older + recent?.messages.orEmpty()).distinctBy { it.sequence }
                     if (!creating) item {
                         recent?.let { current ->
-                            Text(stringResource(statusLabel(current.status)))
+                            ThreadState(current.status)
                             current.order_id?.let { Text(stringResource(R.string.support_linked_order, it.takeLast(8))) }
                             TextButton(enabled = !busy, onClick = {
                                 if (current.status != "resolved") confirmClose = true
@@ -325,20 +387,44 @@ fun SupportScreen(
                         }) { Text(stringResource(R.string.support_older)) }
                     }
                     items(messages, key = { it.sequence }) { message ->
-                        GlassCard(Modifier.fillMaxWidth()) {
-                            Text(stringResource(if (message.sender == "staff") R.string.support_staff else R.string.support_you),
-                                style = MaterialTheme.typography.labelMedium)
-                            Text(message.body)
-                            if (message.created > 0) Text(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-                                .format(Date(message.created)), style = MaterialTheme.typography.labelSmall)
+                        val staff = message.sender == "staff"
+                        val scheme = MaterialTheme.colorScheme
+                        Box(Modifier.fillMaxWidth(),
+                            contentAlignment = if (staff) Alignment.CenterStart else Alignment.CenterEnd) {
+                            Surface(
+                                shape = RoundedCornerShape(
+                                    topStart = 20.dp, topEnd = 20.dp,
+                                    bottomStart = if (staff) 5.dp else 20.dp,
+                                    bottomEnd = if (staff) 20.dp else 5.dp
+                                ),
+                                color = if (staff) scheme.surface.copy(alpha = .85f) else scheme.primaryContainer,
+                                contentColor = if (staff) scheme.onSurface else scheme.onPrimaryContainer,
+                                border = androidx.compose.foundation.BorderStroke(1.dp, colors.glassBorder)
+                            ) {
+                                Column(Modifier.widthIn(max = 420.dp).padding(horizontal = 16.dp, vertical = 13.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(stringResource(if (staff) R.string.support_staff else R.string.support_you),
+                                        color = scheme.primary, style = MaterialTheme.typography.labelLarge)
+                                    Text(message.body, style = MaterialTheme.typography.bodyLarge)
+                                    if (message.created > 0) Text(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                                        .format(Date(message.created)), style = MaterialTheme.typography.labelSmall,
+                                        color = LocalContentColor.current.copy(alpha = .76f))
+                                }
+                            }
                         }
                     }
                     item {
                         if (!creating && recent?.status == "resolved") return@item
                         OutlinedTextField(body, { body = it.take(4000); storeDraft() }, Modifier.fillMaxWidth(),
-                            label = { Text(stringResource(R.string.support_message)) }, enabled = !busy, minLines = 3)
+                            label = { Text(stringResource(R.string.support_message)) }, enabled = !busy,
+                            minLines = 3, maxLines = 8, shape = MaterialTheme.shapes.large)
+                        Spacer(Modifier.height(12.dp))
                         val orderValid = order.isBlank() || order.matches(Regex("[a-f0-9]{32}"))
-                        Button(enabled = !busy && body.isNotBlank() && if (creating) subject.isNotBlank() && orderValid else recent != null,
+                        GradientButton(
+                            text = stringResource(R.string.support_send),
+                            modifier = Modifier.fillMaxWidth(),
+                            leadingIcon = Icons.AutoMirrored.Rounded.Send,
+                            enabled = !busy && body.isNotBlank() && if (creating) subject.isNotBlank() && orderValid else recent != null,
                             onClick = {
                                 busy = true
                                 scope.launch {
@@ -360,7 +446,7 @@ fun SupportScreen(
                                         refresh++
                                     } } finally { busy = false }
                                 }
-                            }) { Text(stringResource(R.string.support_send)) }
+                            })
                     }
                 }
             }
@@ -382,6 +468,16 @@ fun SupportScreen(
         }) { Text(stringResource(R.string.support_close)) } }
     )
 
+}
+
+@Composable
+private fun ThreadState(status: String) {
+    val tint = when (status) {
+        "resolved" -> PasarGuardTheme.colors.statusConnected
+        "investigating" -> PasarGuardTheme.colors.statusWarning
+        else -> MaterialTheme.colorScheme.primary
+    }
+    ToolBadge(stringResource(statusLabel(status)), tint)
 }
 
 private fun statusLabel(status: String) = when (status) {

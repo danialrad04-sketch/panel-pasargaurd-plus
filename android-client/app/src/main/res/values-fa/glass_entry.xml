@@ -1,0 +1,14 @@
+<resources>
+    <string name="entry_intro_title">از اینجا شروع کنید</string>
+    <string name="entry_intro_body">لینک خصوصی اشتراک را وارد کنید یا کد QR را اسکن کنید تا سرورها و مشخصات اشتراک شما نمایش داده شوند.</string>
+    <string name="entry_server_title">مسیر سریع‌تر را پیدا کنید</string>
+    <string name="entry_server_body">زمان پاسخ سرورها را مقایسه کنید یا انتخاب سرور را به برنامه بسپارید.</string>
+    <string name="entry_usage_title">چقدر از اشتراک مانده؟</string>
+    <string name="entry_usage_body">پیش از اتصال، حجم و زمان باقی‌مانده را ببینید. نزدیک پایان اشتراک، برنامه به شما یادآوری می‌کند.</string>
+    <string name="entry_heading">افزودن اشتراک</string>
+    <string name="entry_link_hint">لینک خصوصی اشتراک را وارد کنید یا کد QR را اسکن کنید.</string>
+    <string name="entry_link_show">نمایش لینک اشتراک</string>
+    <string name="entry_link_hide">پنهان کردن لینک اشتراک</string>
+    <string name="entry_empty_clipboard">اول لینک را کپی کنید و بعد «جای‌گذاری» را بزنید.</string>
+    <string name="entry_step">مرحلهٔ %1$d از %2$d</string>
+</resources>

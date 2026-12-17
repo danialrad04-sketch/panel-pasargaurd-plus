@@ -2,9 +2,10 @@ package com.pasarguard.vpn.ui.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -29,8 +30,8 @@ import com.pasarguard.vpn.BrandConfig
 import com.pasarguard.vpn.R
 import com.pasarguard.vpn.domain.model.AppLanguage
 import com.pasarguard.vpn.domain.model.CalendarSystem
-import com.pasarguard.vpn.domain.model.ThemePalette
 import com.pasarguard.vpn.domain.model.ThemeMode
+import com.pasarguard.vpn.domain.model.ThemePalette
 
 /**
  * Consistent 8dp spatial scale used across every screen and component.
@@ -74,9 +75,9 @@ private val DarkExtendedColors = PasarGuardExtendedColors(
     heroStart = BrandConfig.accentPrimary,
     heroEnd = BrandConfig.accentSecondary,
     heroFillEnd = BrandConfig.accentSky,
-    statusConnected = BrandConfig.statusConnected,
-    statusWarning = BrandConfig.statusWarning,
-    statusDanger = BrandConfig.statusDanger,
+    statusConnected = Color(0xFF59F2BB),
+    statusWarning = Color(0xFFFFCC77),
+    statusDanger = Color(0xFFFF8FA4),
     accentViolet = BrandConfig.accentViolet,
     textPrimary = Color(0xFFF8FAFC),
     textSecondary = Color(0xFF94A3B8),
@@ -92,9 +93,9 @@ private val LightExtendedColors = PasarGuardExtendedColors(
     heroStart = BrandConfig.accentPrimary,
     heroEnd = BrandConfig.accentSky,
     heroFillEnd = BrandConfig.accentSky,
-    statusConnected = Color(0xFF059669),
-    statusWarning = Color(0xFFD97706),
-    statusDanger = Color(0xFFE11D48),
+    statusConnected = Color(0xFF00755B),
+    statusWarning = Color(0xFF945200),
+    statusDanger = Color(0xFFB6244B),
     accentViolet = Color(0xFF7C3AED),
     textPrimary = Color(0xFF0F172A),
     textSecondary = Color(0xFF475569),
@@ -130,14 +131,14 @@ private val LightColorScheme = lightColorScheme(
     onPrimaryContainer = Color(0xFF1E3A8A),
     secondary = BrandConfig.accentSky,
     onSecondary = Color.White,
-    tertiary = Color(0xFF059669),
+    tertiary = Color(0xFF00755B),
     background = BrandConfig.lightBackground,
     onBackground = Color(0xFF0F172A),
     surface = BrandConfig.lightSurfaceElevated,
     onSurface = Color(0xFF0F172A),
     surfaceVariant = Color(0xFFE2E8F0),
     onSurfaceVariant = Color(0xFF475569),
-    error = Color(0xFFE11D48),
+    error = Color(0xFFB6244B),
     outline = Color(0x240F172A)
 )
 
@@ -153,56 +154,29 @@ private fun resolveBrandFontFamily(language: AppLanguage): FontFamily =
         FontFamily(Font(R.font.inter_regular, FontWeight.Normal))
     }
 
-private fun buildTypography(fontFamily: FontFamily): Typography = Typography(
-    displaySmall = TextStyle(
-        fontFamily = fontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 32.sp,
-        lineHeight = 40.sp
-    ),
-    headlineMedium = TextStyle(
-        fontFamily = fontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 24.sp,
-        lineHeight = 32.sp
-    ),
-    titleLarge = TextStyle(
-        fontFamily = fontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 20.sp,
-        lineHeight = 28.sp
-    ),
-    titleMedium = TextStyle(
-        fontFamily = fontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        lineHeight = 24.sp
-    ),
-    bodyLarge = TextStyle(
-        fontFamily = fontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 15.sp,
-        lineHeight = 22.sp
-    ),
-    bodyMedium = TextStyle(
-        fontFamily = fontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 13.sp,
-        lineHeight = 20.sp
-    ),
-    labelLarge = TextStyle(
-        fontFamily = fontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        lineHeight = 20.sp
-    ),
-    labelSmall = TextStyle(
-        fontFamily = fontFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 16.sp
+private fun buildTypography(fontFamily: FontFamily): Typography {
+    fun style(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) = TextStyle(
+        fontFamily = fontFamily, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight,
+        letterSpacing = 0.sp
     )
-)
+    return Typography(
+        displayLarge = style(48, 60, FontWeight.Bold),
+        displayMedium = style(40, 50, FontWeight.Bold),
+        displaySmall = style(30, 40, FontWeight.Bold),
+        headlineLarge = style(28, 38, FontWeight.Bold),
+        headlineMedium = style(24, 34, FontWeight.Bold),
+        headlineSmall = style(21, 31, FontWeight.Bold),
+        titleLarge = style(20, 30, FontWeight.Bold),
+        titleMedium = style(16, 25, FontWeight.SemiBold),
+        titleSmall = style(14, 22, FontWeight.SemiBold),
+        bodyLarge = style(16, 25),
+        bodyMedium = style(14, 22),
+        bodySmall = style(12, 19),
+        labelLarge = style(14, 22, FontWeight.SemiBold),
+        labelMedium = style(12, 19, FontWeight.Medium),
+        labelSmall = style(11, 17, FontWeight.Medium)
+    )
+}
 
 @Composable
 fun PasarGuardVpnTheme(
@@ -235,52 +209,50 @@ fun PasarGuardVpnTheme(
             onPrimary = palette.onAccent,
             primaryContainer = palette.container,
             onPrimaryContainer = palette.onContainer,
-            secondary = palette.accent,
+            secondary = palette.companion,
             onSecondary = palette.onAccent,
             tertiary = palette.companion,
             onTertiary = palette.onAccent,
-            onBackground = if (useDark) Color(0xFFF3F0F8) else Color(0xFF211B2A),
-            onSurface = if (useDark) Color(0xFFF3F0F8) else Color(0xFF211B2A),
-            onSurfaceVariant = if (useDark) Color(0xFFBFB7CB) else Color(0xFF51485E),
-            outline = if (useDark) Color(0xFF81778F) else Color(0xFF756981),
-            outlineVariant = if (useDark) Color(0xFF393141) else Color(0xFFDAD1E3),
+            onBackground = if (useDark) Color(0xFFF4F7FF) else Color(0xFF122039),
+            onSurface = if (useDark) Color(0xFFF4F7FF) else Color(0xFF122039),
+            onSurfaceVariant = if (useDark) Color(0xFFB7C6DF) else Color(0xFF445472),
+            outline = if (useDark) Color(0xFF8D9EBA) else Color(0xFF617089),
+            outlineVariant = if (useDark) Color(0xFF334461) else Color(0xFFCFDAEB),
             background = palette.canvas,
             surface = palette.surface,
             surfaceVariant = palette.container,
             surfaceContainer = palette.surface,
             surfaceContainerHigh = palette.container,
+            surfaceContainerHighest = palette.container,
+            surfaceContainerLow = palette.surface,
+            surfaceContainerLowest = palette.canvas,
+            secondaryContainer = palette.container,
+            onSecondaryContainer = palette.onContainer,
+            error = if (useDark) DarkExtendedColors.statusDanger else LightExtendedColors.statusDanger,
             surfaceTint = Color.Transparent
         )
     }
 
     val baseExtended = if (useDark) DarkExtendedColors else LightExtendedColors
-    val extendedColors = if (useDynamic) {
-        baseExtended.copy(
-            heroStart = if (useDark) colorScheme.primaryContainer else colorScheme.secondary,
-            heroEnd = colorScheme.primary,
-            heroFillEnd = if (useDark) colorScheme.secondaryContainer else colorScheme.primary,
-            backgroundCanvas = if (useDark) colorScheme.background else baseExtended.backgroundCanvas
-        )
-    } else {
-        baseExtended.copy(
-            backgroundCanvas = palette.canvas,
-            glassSurface = palette.surface,
-            glassBorderTop = colorScheme.outlineVariant,
-            glassBorderBottom = colorScheme.outlineVariant,
-            heroStart = palette.gradientStart,
-            heroEnd = palette.accent,
-            heroFillEnd = palette.gradientEnd,
-            accentViolet = palette.companion,
-            textPrimary = colorScheme.onSurface,
-            textSecondary = colorScheme.onSurfaceVariant,
-            textMuted = colorScheme.onSurfaceVariant
-        )
-    }
+    val extendedColors = baseExtended.copy(
+        backgroundCanvas = colorScheme.background,
+        glassSurface = colorScheme.surface.copy(alpha = if (useDark) .72f else .78f),
+        glassBorderTop = if (useDark) Color.White.copy(.25f) else Color.White,
+        glassBorderBottom = colorScheme.onSurface.copy(alpha = if (useDark) .07f else .12f),
+        heroStart = if (useDynamic) colorScheme.primaryContainer else palette.gradientStart,
+        heroEnd = colorScheme.primary,
+        heroFillEnd = if (useDynamic) colorScheme.secondaryContainer else palette.gradientEnd,
+        accentViolet = colorScheme.secondary,
+        textPrimary = colorScheme.onSurface,
+        textSecondary = colorScheme.onSurfaceVariant,
+        textMuted = colorScheme.onSurfaceVariant
+    )
 
     val layoutDirection = if (language == AppLanguage.PERSIAN) LayoutDirection.Rtl else LayoutDirection.Ltr
     val effectivePersianDigits = language == AppLanguage.PERSIAN && persianDigitsEnabled
 
     CompositionLocalProvider(
+        LocalContentColor provides colorScheme.onBackground,
         LocalPasarGuardColors provides extendedColors,
         LocalLayoutDirection provides layoutDirection,
         LocalPersianDigits provides effectivePersianDigits,
@@ -292,9 +264,9 @@ fun PasarGuardVpnTheme(
             shapes = Shapes(
                 extraSmall = RoundedCornerShape(8.dp),
                 small = RoundedCornerShape(12.dp),
-                medium = RoundedCornerShape(14.dp),
-                large = RoundedCornerShape(18.dp),
-                extraLarge = RoundedCornerShape(22.dp)
+                medium = RoundedCornerShape(18.dp),
+                large = RoundedCornerShape(22.dp),
+                extraLarge = RoundedCornerShape(28.dp)
             ),
             content = content
         )

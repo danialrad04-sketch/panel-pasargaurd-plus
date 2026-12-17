@@ -1,0 +1,15 @@
+<resources>
+    <string name="net_traffic">Total traffic</string>
+    <string name="net_no_sync">Not synced yet</string>
+    <string name="net_active">Active profile</string>
+    <string name="net_profile_delete">Remove %1$s from this device?</string>
+    <string name="net_color">Profile color %1$s</string>
+    <string name="net_hours">%1$s h</string>
+    <string name="net_auto">Automatic selection</string>
+    <string name="net_clear">Clear search</string>
+    <string name="net_selected">Selected</string>
+    <string name="net_protocol">Protocol</string>
+    <string name="net_order">Sort by</string>
+    <string name="net_results">Matching servers</string>
+    <string name="net_check_detail">Check network access, subscription status and the current server.</string>
+</resources>
