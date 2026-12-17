@@ -1,5 +1,6 @@
 package com.pasarguard.vpn.data.api
 
+import com.pasarguard.vpn.domain.model.StorefrontConfig
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import okhttp3.MultipartBody
@@ -115,7 +116,8 @@ data class PlansCatalogResponseDto(
     val currency: String = "TOMAN",
     @SerialName("payment_window_minutes") val paymentWindowMinutes: Int = 30,
     @SerialName("destination_card") val destinationCard: DestinationCardDto,
-    val plans: List<PlanDto> = emptyList()
+    val plans: List<PlanDto> = emptyList(),
+    val storefront: StorefrontConfig = StorefrontConfig()
 )
 
 @Serializable
@@ -143,7 +145,8 @@ data class PlanDto(
     @SerialName("is_best_value") val isBestValue: Boolean = false,
     @SerialName("max_devices") val maxDevices: Int? = null,
     @SerialName("features_fa") val featuresFa: List<String> = emptyList(),
-    @SerialName("features_en") val featuresEn: List<String> = emptyList()
+    @SerialName("features_en") val featuresEn: List<String> = emptyList(),
+    @SerialName("offer_revision") val offerRevision: String? = null
 )
 
 @Serializable
@@ -166,7 +169,9 @@ data class ValidateDiscountResponseDto(
 data class CreateOrderRequestDto(
     @SerialName("plan_id") val planId: String,
     @SerialName("payment_method") val paymentMethod: String,
-    @SerialName("discount_code") val discountCode: String? = null
+    @SerialName("discount_code") val discountCode: String? = null,
+    @SerialName("expected_price_toman") val expectedPriceToman: Long? = null,
+    @SerialName("expected_offer_revision") val expectedOfferRevision: String? = null
 )
 
 @Serializable

@@ -146,8 +146,9 @@ class RemotePaymentRepository @Inject constructor(
                 catalog.plans.map {
                     CatalogPlan(it.id, PlanCategory.valueOf(it.category), it.titleFa, it.titleEn,
                         it.durationDays, it.dataLimitGb, it.priceToman, it.oldPriceToman, it.tagFa,
-                        it.tagEn, it.isPopular, it.isBestValue, it.maxDevices, it.featuresFa, it.featuresEn)
-                }))
+                        it.tagEn, it.isPopular, it.isBestValue, it.maxDevices, it.featuresFa, it.featuresEn,
+                        it.offerRevision)
+                }, catalog.storefront))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -182,7 +183,8 @@ class RemotePaymentRepository @Inject constructor(
         val order = try {
             api.createOrder(
                 owner.headers(useSubscription = true), checkoutKey,
-                CreateOrderRequestDto(plan.id, paymentMethod.name, discountCode)
+                CreateOrderRequestDto(plan.id, paymentMethod.name, discountCode,
+                    plan.priceToman, plan.offerRevision)
             ).toDomain(checkoutKey)
         } catch (error: HttpException) {
             if (error.code() in 400..499 && error.code() !in listOf(401, 403, 408, 425, 429)) {

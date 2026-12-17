@@ -1,58 +1,40 @@
 package com.pasarguard.vpn.ui.screens.billing
 
-import com.pasarguard.vpn.ui.components.PasarSheetHandle
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.annotation.StringRes
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.automirrored.rounded.CompareArrows
-import androidx.compose.material.icons.rounded.PendingActions
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -61,18 +43,15 @@ import androidx.lifecycle.viewModelScope
 import com.pasarguard.vpn.R
 import com.pasarguard.vpn.domain.model.AppLanguage
 import com.pasarguard.vpn.domain.model.CatalogPlan
-import com.pasarguard.vpn.domain.model.OrderStatus
 import com.pasarguard.vpn.domain.model.PaymentOrder
 import com.pasarguard.vpn.domain.model.PlanCategory
+import com.pasarguard.vpn.domain.model.StorefrontConfig
+import com.pasarguard.vpn.domain.model.StorefrontLayout
 import com.pasarguard.vpn.domain.model.UsageForecastCalculator
 import com.pasarguard.vpn.domain.repository.PaymentRepository
 import com.pasarguard.vpn.domain.repository.SettingsRepository
 import com.pasarguard.vpn.domain.repository.SubscriptionRepository
-import com.pasarguard.vpn.ui.components.EmptyStateView
-import com.pasarguard.vpn.ui.theme.LocalPersianDigits
-import com.pasarguard.vpn.ui.theme.PasarGuardTheme
-import com.pasarguard.vpn.ui.theme.Spacing
-import com.pasarguard.vpn.util.Formatters
+import com.pasarguard.vpn.ui.components.PasarSheetHandle
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -90,7 +69,8 @@ data class PlansUiState(
     val activePendingOrder: PaymentOrder? = null,
     val guestCheckout: Boolean = false,
     val language: AppLanguage = AppLanguage.PERSIAN,
-    val error: String? = null
+    val loadFailed: Boolean = false,
+    val storefront: StorefrontConfig = StorefrontConfig()
 )
 
 @HiltViewModel
@@ -109,7 +89,7 @@ class PlansViewModel @Inject constructor(
 
     fun reload() {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, error = null) }
+            _uiState.update { it.copy(isLoading = true, loadFailed = false) }
             val settings = settingsRepository.getSnapshot()
             val guestCheckout = subscriptionRepository.getSavedCredentials() == null
             _uiState.update { it.copy(guestCheckout = guestCheckout, language = settings.language) }
@@ -126,16 +106,18 @@ class PlansViewModel @Inject constructor(
                             plans = catalog.plans,
                             recommendedPlanId = forecast.recommendedPlanId,
                             activePendingOrder = pending,
+                            storefront = catalog.storefront,
                             language = settings.language
                         )
                     }
                 }
-                .onFailure { err ->
+                .onFailure {
                     _uiState.update {
                         it.copy(
                             isLoading = false,
                             language = settings.language,
-                            error = err.localizedMessage ?: "Failed to load plans"
+                            activePendingOrder = pending,
+                            loadFailed = true
                         )
                     }
                 }
@@ -157,156 +139,144 @@ fun PlansScreen(
     viewModel: PlansViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val colors = PasarGuardTheme.colors
-    val persianDigits = LocalPersianDigits.current
+    var showComparison by rememberSaveable { mutableStateOf(false) }
+    val storefront = state.storefront
     val isPersian = state.language == AppLanguage.PERSIAN
-    var showCompareSheet by remember { mutableStateOf(false) }
-
-    val categories = remember(state.plans) {
-        PlanCategory.entries.filter { category -> state.plans.any { it.category == category } }
+    val categories = remember(state.plans, state.guestCheckout) {
+        PlanCategory.entries.filter { category ->
+            (!state.guestCheckout || category == PlanCategory.RENEW) &&
+                state.plans.any { it.category == category }
+        }
     }
-    LaunchedEffect(categories, state.selectedCategory) {
-        if (categories.isNotEmpty() && state.selectedCategory !in categories) viewModel.selectCategory(categories.first())
-    }
-
-    val visiblePlans = remember(state.plans, state.selectedCategory) {
-        state.plans.filter { it.category == state.selectedCategory }
-    }
+    val activeCategory = state.selectedCategory.takeIf { it in categories } ?: categories.firstOrNull()
+    val visiblePlans = remember(state.plans, activeCategory) { state.plans.filter { it.category == activeCategory } }
+    val featured = visiblePlans.firstOrNull { it.id == storefront.featuredPlanId }
+        ?: visiblePlans.firstOrNull { !state.guestCheckout && it.id == state.recommendedPlanId }
+        ?: visiblePlans.firstOrNull { it.isPopular }
+    val otherPlans = visiblePlans.filter { it.id != featured?.id }
+    val canCompare = storefront.showCompare && visiblePlans.size >= 2 && !state.isLoading && !state.loadFailed
 
     BillingPage(
-        title = stringResource(if (state.guestCheckout) R.string.purchase_new_subscription else R.string.plans_title),
-        subtitle = stringResource(R.string.billing_plans_subtitle),
+        title = stringResource(R.string.storefront_navigation_title),
         onBack = onBack,
         actions = {
-            if (visiblePlans.size >= 2 && !state.guestCheckout) {
-                IconButton(onClick = { showCompareSheet = true }) {
-                    Icon(Icons.AutoMirrored.Rounded.CompareArrows, stringResource(R.string.plans_compare))
-                }
-            }
             IconButton(onClick = onOpenOrders) {
                 Icon(Icons.AutoMirrored.Rounded.ReceiptLong, stringResource(R.string.orders_title))
             }
+            IconButton(onClick = viewModel::reload, enabled = !state.isLoading) {
+                Icon(Icons.Rounded.Refresh, stringResource(R.string.storefront_reload))
+            }
         }
     ) {
-        if (!state.guestCheckout && categories.size > 1) Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-        ) {
-            if (state.plans.any { it.category == PlanCategory.RENEW }) CategoryChip(
-                selected = state.selectedCategory == PlanCategory.RENEW,
-                label = stringResource(R.string.plans_cat_renew),
-                onClick = { viewModel.selectCategory(PlanCategory.RENEW) }
-            )
-            if (state.plans.any { it.category == PlanCategory.UPGRADE }) CategoryChip(
-                selected = state.selectedCategory == PlanCategory.UPGRADE,
-                label = stringResource(R.string.plans_cat_upgrade),
-                onClick = { viewModel.selectCategory(PlanCategory.UPGRADE) }
-            )
-            if (state.plans.any { it.category == PlanCategory.EXTRA_TRAFFIC }) CategoryChip(
-                selected = state.selectedCategory == PlanCategory.EXTRA_TRAFFIC,
-                label = stringResource(R.string.plans_cat_extra_traffic),
-                onClick = { viewModel.selectCategory(PlanCategory.EXTRA_TRAFFIC) }
-            )
-            if (state.plans.any { it.category == PlanCategory.EXTRA_DAYS }) CategoryChip(
-                selected = state.selectedCategory == PlanCategory.EXTRA_DAYS,
-                label = stringResource(R.string.plans_cat_extra_days),
-                onClick = { viewModel.selectCategory(PlanCategory.EXTRA_DAYS) }
-            )
-        }
-
-        Spacer(Modifier.height(Spacing.sm))
-
-        // Resume pending order banner if app was closed mid-checkout
-        state.activePendingOrder?.let { pending ->
-            BillingCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.2.dp, colors.statusWarning.copy(alpha = 0.65f), RoundedCornerShape(20.dp)),
-                cornerRadius = 20.dp,
-                contentPadding = PaddingValues(14.dp)
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val useGrid = storefront.layout == StorefrontLayout.GRID &&
+                maxWidth >= 364.dp && LocalDensity.current.fontScale <= 1.15f
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(if (useGrid) 2 else 1),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.PendingActions,
-                            contentDescription = null,
-                            tint = colors.statusWarning,
-                            modifier = Modifier.size(22.dp)
+                item(key = "storefront-hero", span = { GridItemSpan(maxLineSpan) }) {
+                    StorefrontHero(storefront, isPersian, state.guestCheckout)
+                }
+                state.activePendingOrder?.let { pending ->
+                    item(key = "pending-order", span = { GridItemSpan(maxLineSpan) }) {
+                        StorefrontPendingOrder(pending, isPersian, onResume = { onResumeOrder(pending.id) })
+                    }
+                }
+                when {
+                    state.isLoading -> item(key = "storefront-loading", span = { GridItemSpan(maxLineSpan) }) {
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator()
+                        }
+                    }
+                    state.loadFailed -> item(key = "storefront-error", span = { GridItemSpan(maxLineSpan) }) {
+                        BillingError(
+                            stringResource(
+                                if (state.guestCheckout) R.string.purchase_unavailable else R.string.plans_error_title
+                            ),
+                            onRetry = viewModel::reload
                         )
-                        Spacer(Modifier.width(Spacing.sm))
-                        Column {
-                            Text(
-                                text = stringResource(
-                                    if (pending.newSubscription && pending.status == OrderStatus.APPROVED)
-                                        R.string.purchase_activate
-                                    else R.string.plans_resume_order_title
-                                ),
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = colors.statusWarning
-                            )
-                            Text(
-                                text = "${if (isPersian) pending.planTitleFa else pending.planTitleEn} • ${pending.id}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.textSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                    }
+                    visiblePlans.isEmpty() -> item(key = "storefront-empty", span = { GridItemSpan(maxLineSpan) }) {
+                        BillingCard(Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.storefront_no_plans), style = MaterialTheme.typography.titleMedium)
+                            Text(stringResource(R.string.storefront_no_plans_description),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    else -> {
+                        if (categories.size > 1) {
+                            item(key = "storefront-categories", span = { GridItemSpan(maxLineSpan) }) {
+                                androidx.compose.foundation.layout.Row(
+                                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    categories.forEach { category ->
+                                        BillingFilter(
+                                            selected = category == activeCategory,
+                                            label = { Text(stringResource(category.label())) },
+                                            onClick = { viewModel.selectCategory(category) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (canCompare) {
+                            item(key = "storefront-compare", span = { GridItemSpan(maxLineSpan) }) {
+                                OutlinedButton(onClick = { showComparison = true }, modifier = Modifier.fillMaxWidth()) {
+                                    Text(stringResource(R.string.plans_compare))
+                                }
+                            }
+                        }
+                        if (featured != null) {
+                            item(key = "offer:${featured.id}", span = { GridItemSpan(maxLineSpan) }) {
+                                StorefrontPlanCard(
+                                    plan = featured,
+                                    isPersian = isPersian,
+                                    featured = true,
+                                    recommended = !state.guestCheckout && featured.id == state.recommendedPlanId,
+                                    compact = false,
+                                    showUnitPrices = storefront.showUnitPrices,
+                                    onChoose = { onSelectPlan(featured.id) }
+                                )
+                            }
+                        }
+                        if (otherPlans.isNotEmpty()) {
+                            item(key = "storefront-list-title", span = { GridItemSpan(maxLineSpan) }) {
+                                BillingSectionTitle(stringResource(
+                                    if (featured == null) R.string.storefront_all_plans else R.string.storefront_other_plans
+                                ))
+                            }
+                        }
+                        items(otherPlans, key = { "plan:${it.id}" }) { plan ->
+                            StorefrontPlanCard(
+                                plan = plan,
+                                isPersian = isPersian,
+                                featured = false,
+                                recommended = !state.guestCheckout && plan.id == state.recommendedPlanId,
+                                compact = useGrid,
+                                showUnitPrices = storefront.showUnitPrices,
+                                onChoose = { onSelectPlan(plan.id) }
                             )
                         }
                     }
-                    TextButton(onClick = { onResumeOrder(pending.id) }) {
-                        Text(stringResource(R.string.plans_resume_cta), color = colors.heroEnd)
+                }
+                if (!state.isLoading && !state.loadFailed && storefront.faq.isNotEmpty()) {
+                    item(key = "storefront-faq-title", span = { GridItemSpan(maxLineSpan) }) {
+                        BillingSectionTitle(stringResource(R.string.storefront_faq))
                     }
-                }
-            }
-            Spacer(Modifier.height(Spacing.sm))
-        }
-
-        when {
-            state.isLoading -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = colors.heroEnd)
-                }
-            }
-
-            state.error != null -> {
-                EmptyStateView(
-                    title = stringResource(R.string.plans_error_title),
-                    description = if (state.guestCheckout) stringResource(R.string.purchase_unavailable) else state.error.orEmpty(),
-                    actionLabel = stringResource(R.string.action_retry),
-                    onAction = { viewModel.reload() }
-                )
-            }
-
-            visiblePlans.isEmpty() -> {
-                EmptyStateView(
-                    title = stringResource(R.string.plans_empty_title),
-                    description = stringResource(R.string.plans_empty_desc)
-                )
-            }
-
-            else -> {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(top = 4.dp, bottom = Spacing.xl),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.md)
-                ) {
-                    items(visiblePlans, key = { it.id }) { plan ->
-                        PlanCardItem(
-                            plan = plan,
-                            isRecommended = plan.id == state.recommendedPlanId,
-                            isPersian = isPersian,
-                            persianDigits = persianDigits,
-                            onChoose = { onSelectPlan(plan.id) }
+                    items(
+                        count = storefront.faq.size,
+                        key = { "faq:$it" },
+                        span = { GridItemSpan(maxLineSpan) }
+                    ) { index ->
+                        val entry = storefront.faq[index]
+                        StorefrontFaqItem(
+                            question = storefrontText(entry.questionFa, entry.questionEn, isPersian),
+                            answer = storefrontText(entry.answerFa, entry.answerEn, isPersian)
                         )
                     }
                 }
@@ -314,14 +284,14 @@ fun PlansScreen(
         }
     }
 
-    if (showCompareSheet && visiblePlans.isNotEmpty()) {
-        ModalBottomSheet(dragHandle = { PasarSheetHandle() },onDismissRequest = { showCompareSheet = false }) {
-            ComparePlansSheetContent(
+    if (showComparison && canCompare) {
+        ModalBottomSheet(onDismissRequest = { showComparison = false }, dragHandle = { PasarSheetHandle() }) {
+            StorefrontComparison(
                 plans = visiblePlans,
                 isPersian = isPersian,
-                persianDigits = persianDigits,
+                showUnitPrices = storefront.showUnitPrices,
                 onChoose = { id ->
-                    showCompareSheet = false
+                    showComparison = false
                     onSelectPlan(id)
                 }
             )
@@ -329,291 +299,10 @@ fun PlansScreen(
     }
 }
 
-@Composable
-private fun CategoryChip(
-    selected: Boolean,
-    label: String,
-    onClick: () -> Unit
-) {
-    BillingFilter(
-        selected = selected,
-        onClick = onClick,
-        label = { Text(label) }
-    )
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun PlanCardItem(
-    plan: CatalogPlan,
-    isRecommended: Boolean,
-    isPersian: Boolean,
-    persianDigits: Boolean,
-    onChoose: () -> Unit
-) {
-    val colors = PasarGuardTheme.colors
-    val currency = stringResource(R.string.currency_toman)
-    val highlighted = plan.isPopular || isRecommended
-
-    val accent = MaterialTheme.colorScheme.primary
-    val tag = if (isPersian) plan.tagFa else plan.tagEn
-    val shape = RoundedCornerShape(24.dp)
-    BillingCard(
-        modifier = Modifier.fillMaxWidth().then(
-            if (highlighted) Modifier.border(1.5.dp, accent.copy(alpha = .7f), shape)
-            else Modifier
-        ),
-        cornerRadius = 24.dp,
-        contentPadding = PaddingValues(18.dp)
-    ) {
-        if (isRecommended || !tag.isNullOrBlank() || plan.discountPercent != null) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                if (isRecommended) TagBadge(stringResource(R.string.plans_recommended_for_you), accent)
-                if (!tag.isNullOrBlank()) {
-                    TagBadge(tag, if (plan.isBestValue) colors.statusConnected else accent)
-                }
-                plan.discountPercent?.let { pct ->
-                    TagBadge(
-                        Formatters.toPersianDigitsIfNeeded(if (isPersian) "$pct٪ تخفیف" else "-$pct%", persianDigits),
-                        colors.statusDanger
-                    )
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-        }
-        Text(
-            text = if (isPersian) plan.titleFa else plan.titleEn,
-            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-            color = colors.textPrimary
-        )
-        val meta = buildList {
-            if (plan.isUnlimitedData) add(stringResource(R.string.home_unlimited))
-            else if ((plan.dataLimitGb ?: 0) > 0) {
-                add(Formatters.toPersianDigitsIfNeeded(
-                    if (isPersian) "${plan.dataLimitGb} گیگابایت" else "${plan.dataLimitGb} GB", persianDigits
-                ))
-            }
-            if (plan.durationDays > 0) {
-                add(Formatters.toPersianDigitsIfNeeded(
-                    if (isPersian) "${plan.durationDays} روز" else "${plan.durationDays} days", persianDigits
-                ))
-            }
-            plan.maxDevices?.let { n ->
-                add(Formatters.toPersianDigitsIfNeeded(if (isPersian) "$n دستگاه" else "$n devices", persianDigits))
-            }
-        }
-        if (meta.isNotEmpty()) {
-            Spacer(Modifier.height(6.dp))
-            Text(meta.joinToString("   /   "), style = MaterialTheme.typography.labelLarge, color = colors.textSecondary)
-        }
-        Spacer(Modifier.height(14.dp))
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                text = "${Formatters.formatNumber(plan.priceToman, persianDigits)} $currency",
-                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                color = accent
-            )
-            plan.oldPriceToman?.let { old ->
-                Text(
-                    text = "${Formatters.formatNumber(old, persianDigits)} $currency",
-                    style = MaterialTheme.typography.bodyMedium.copy(textDecoration = TextDecoration.LineThrough),
-                    color = colors.textSecondary,
-                    modifier = Modifier.align(Alignment.CenterVertically)
-                )
-            }
-        }
-
-        // Price per GB / per day hints
-        val hints = buildList {
-            plan.pricePerGbToman?.let { perGb ->
-                add(
-                    if (isPersian) {
-                        "هر گیگ: ${Formatters.formatNumber(perGb, persianDigits)} $currency"
-                    } else {
-                        "${Formatters.formatNumber(perGb, persianDigits)} $currency / GB"
-                    }
-                )
-            }
-            plan.pricePerDayToman?.let { perDay ->
-                add(
-                    if (isPersian) {
-                        "روزانه: ${Formatters.formatNumber(perDay, persianDigits)} $currency"
-                    } else {
-                        "${Formatters.formatNumber(perDay, persianDigits)} $currency / day"
-                    }
-                )
-            }
-        }
-        if (hints.isNotEmpty()) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = hints.joinToString("  •  "),
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.statusConnected
-            )
-        }
-
-        // Feature bullets
-        val features = if (isPersian) plan.featuresFa else plan.featuresEn
-        if (features.isNotEmpty()) {
-            Spacer(Modifier.height(Spacing.sm))
-            HorizontalDivider(color = colors.glassBorder)
-            Spacer(Modifier.height(Spacing.sm))
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                features.forEach { feat ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Rounded.Check,
-                            contentDescription = null,
-                            tint = colors.statusConnected,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = feat,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.textSecondary
-                        )
-                    }
-                }
-            }
-        }
-
-        Spacer(Modifier.height(Spacing.md))
-
-        BillingButton(
-            text = stringResource(R.string.plans_choose_cta),
-            onClick = onChoose,
-            leadingIcon = Icons.Rounded.AutoAwesome,
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-}
-
-@Composable
-private fun TagBadge(text: String, color: Color) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(color.copy(alpha = 0.18f))
-            .padding(horizontal = 10.dp, vertical = 3.dp)
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-            color = color
-        )
-    }
-}
-
-@Composable
-private fun ComparePlansSheetContent(
-    plans: List<CatalogPlan>,
-    isPersian: Boolean,
-    persianDigits: Boolean,
-    onChoose: (String) -> Unit
-) {
-    val colors = PasarGuardTheme.colors
-    val currency = stringResource(R.string.currency_toman)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = Spacing.md, vertical = Spacing.sm)
-            .padding(bottom = Spacing.xl)
-    ) {
-        Text(
-            text = stringResource(R.string.plans_compare),
-            style = MaterialTheme.typography.titleLarge,
-            color = colors.textPrimary
-        )
-        Spacer(Modifier.height(Spacing.md))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-        ) {
-            plans.forEach { plan ->
-                BillingCard(
-                    modifier = Modifier.width(210.dp),
-                    cornerRadius = 22.dp,
-                    contentPadding = PaddingValues(14.dp)
-                ) {
-                    Text(
-                        text = if (isPersian) plan.titleFa else plan.titleEn,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = colors.textPrimary,
-                        maxLines = 2
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = "${Formatters.formatNumber(plan.priceToman, persianDigits)} $currency",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = colors.heroEnd
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    HorizontalDivider(color = colors.glassBorder)
-                    Spacer(Modifier.height(8.dp))
-                    CompareMetricRow(
-                        label = stringResource(R.string.compare_data),
-                        value = if (plan.isUnlimitedData) {
-                            stringResource(R.string.home_unlimited)
-                        } else {
-                            Formatters.toPersianDigitsIfNeeded("${plan.dataLimitGb ?: 0} GB", persianDigits)
-                        }
-                    )
-                    CompareMetricRow(
-                        label = stringResource(R.string.compare_duration),
-                        value = if (plan.durationDays > 0) {
-                            Formatters.toPersianDigitsIfNeeded(
-                                if (isPersian) "${plan.durationDays} روز" else "${plan.durationDays}d",
-                                persianDigits
-                            )
-                        } else "—"
-                    )
-                    CompareMetricRow(
-                        label = stringResource(R.string.compare_devices),
-                        value = plan.maxDevices?.let { Formatters.formatNumber(it.toLong(), persianDigits) } ?: "—"
-                    )
-                    CompareMetricRow(
-                        label = stringResource(R.string.compare_per_gb),
-                        value = plan.pricePerGbToman?.let {
-                            Formatters.formatNumber(it, persianDigits)
-                        } ?: "—"
-                    )
-                    Spacer(Modifier.height(Spacing.sm))
-                    OutlinedButton(
-                        onClick = { onChoose(plan.id) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(stringResource(R.string.plans_choose_cta))
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CompareMetricRow(label: String, value: String) {
-    val colors = PasarGuardTheme.colors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 3.dp),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(text = label, style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
-        Text(
-            text = value,
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-            color = colors.textPrimary
-        )
-    }
+@StringRes
+private fun PlanCategory.label(): Int = when (this) {
+    PlanCategory.RENEW -> R.string.plans_cat_renew
+    PlanCategory.UPGRADE -> R.string.plans_cat_upgrade
+    PlanCategory.EXTRA_TRAFFIC -> R.string.plans_cat_extra_traffic
+    PlanCategory.EXTRA_DAYS -> R.string.plans_cat_extra_days
 }

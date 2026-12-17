@@ -1,5 +1,6 @@
 package com.pasarguard.vpn.data.api
 
+import com.pasarguard.vpn.domain.model.StorefrontLayout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -17,6 +18,30 @@ class BillingRequestTest {
 
         assertEquals("renew_1m_50g", payload["plan_id"]?.jsonPrimitive?.content)
         assertEquals("CARD_TO_CARD", payload["payment_method"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun checkoutSendsThePriceReviewedByTheCustomer() {
+        val request = CreateOrderRequestDto("renew_1m_50g", "WALLET", expectedPriceToman = 125_000L)
+        val body = Json.encodeToString(CreateOrderRequestDto.serializer(), request)
+        assertEquals("125000", Json.parseToJsonElement(body).jsonObject["expected_price_toman"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun storefrontConfigurationIsOptionalAndSupportsBothLayouts() {
+        val persisted = PlansCatalogResponseDto(
+            destinationCard = DestinationCardDto("0000000000000000", "آزمایشی", "Test", "آزمایشی", "Test")
+        )
+        val oldCatalog = Json.encodeToString(PlansCatalogResponseDto.serializer(), persisted)
+        assertFalse(oldCatalog.contains("storefront"))
+        assertEquals(StorefrontLayout.LIST,
+            Json.decodeFromString(PlansCatalogResponseDto.serializer(), oldCatalog).storefront.layout)
+
+        val configured = oldCatalog.dropLast(1) + ""","storefront":{"layout":"GRID","featured_plan_id":"plan_a","show_compare":false}}"""
+        val storefront = Json.decodeFromString(PlansCatalogResponseDto.serializer(), configured).storefront
+        assertEquals(StorefrontLayout.GRID, storefront.layout)
+        assertEquals("plan_a", storefront.featuredPlanId)
+        assertFalse(storefront.showCompare)
     }
 
     @Test

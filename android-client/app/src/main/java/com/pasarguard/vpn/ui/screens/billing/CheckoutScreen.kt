@@ -311,6 +311,9 @@ private fun SummaryAndMethodStep(
                 label = stringResource(R.string.checkout_base_price),
                 value = "${Formatters.formatNumber(plan.priceToman, persianDigits)} $currency"
             )
+            planDuration(plan)?.let { PriceLineRow(stringResource(R.string.compare_duration), it) }
+            planData(plan)?.let { PriceLineRow(stringResource(R.string.compare_data), it) }
+            planDevices(plan)?.let { PriceLineRow(stringResource(R.string.compare_devices), it) }
             state.walletBalance?.let { balance ->
                 PriceLineRow(
                     label = stringResource(R.string.account_wallet),

@@ -12,8 +12,8 @@ The implementation is the FastAPI service in [billing-service](../billing-servic
 
 | Method and path | Behavior |
 |---|---|
-| `GET /v1/billing/plans` | Destination card, payment window in minutes and the visible plans in sales order. |
-| `POST /v1/billing/orders` | Create an order with JSON `plan_id` and `payment_method`. Send a UUID `Idempotency-Key` and reuse it for retries of the same checkout. Supports `CARD_TO_CARD` and `WALLET`; wallet requires an account. Discount codes are currently unavailable. |
+| `GET /v1/billing/plans` | Destination card, payment window in minutes, visible plans in sales order and optional `storefront` display settings. |
+| `POST /v1/billing/orders` | Create an order with JSON `plan_id` and `payment_method`. Send a UUID `Idempotency-Key` and reuse it for retries of the same checkout. Supports `CARD_TO_CARD` and `WALLET`. Wallet requires an account. Send `expected_price_toman` from the reviewed summary and echo the plan’s optional `offer_revision` as `expected_offer_revision`. The updated service returns `409 PRICE_CHANGED` or `409 OFFER_CHANGED` before reserving an amount or debiting the wallet if the reviewed offer changed. Discount codes are currently unavailable. |
 | `GET /v1/billing/orders` | Orders visible to the caller. |
 | `GET /v1/billing/orders/{id}` | Current payment and activation states for an owned order. |
 | `POST /v1/billing/orders/{id}/receipt` | Multipart fields `tracking_number`, `payer_card_last4` and optional `receipt_image`. Provide a tracking number or image. Image limit is 512 KiB. Bank confirmation may arrive independently of this upload. |
@@ -24,6 +24,10 @@ The implementation is the FastAPI service in [billing-service](../billing-servic
 The card payment window is 30 minutes. Payment states are `AWAITING_RECEIPT`, `PENDING_REVIEW`, `APPROVED`, `REJECTED` and `EXPIRED`. `APPROVED` can precede fulfillment. For orders with fulfillment, `activation_status` is `PENDING` or `READY`. The optional timeline fields are `submitted_at_ms`, `reviewed_at_ms` and `activation_ready_at_ms`. Historical orders can lack timeline dates. Receipts are append-only for card orders. Missing evidence can be supplied after bank approval. Expired unpaid orders and rejected orders return 409. An exact retry is safe. Changing existing evidence returns `RECEIPT_CONFLICT` and reusing a matching normalized image on a different order returns `RECEIPT_ALREADY_USED`.
 
 After an ambiguous upload, Android reads the same order under the same identity. For new uploads the owner receives `receipt_upload_sha256`, the hexadecimal SHA-256 of the uploaded bytes before image processing. A missing or mismatched digest cannot confirm an image. Android retains unresolved checkout keys in encrypted storage for 30 minutes. A manual rejection can include `rejection_reason_fa`. A reconciled order reports the actual recorded amount as `final_price_toman`.
+
+## Android storefront
+
+The authenticated catalog may include bilingual `title_*`, `subtitle_*`, `banner_title_*` and `banner_body_*`, an optional `featured_plan_id`, `layout` (`LIST` or `GRID`), `show_unit_prices`, `show_compare` and an ordered `faq` list. Language suffixes are `fa` and `en`. FAQ entries have bilingual `question_*` and `answer_*` fields. Missing storefront settings use the app defaults. The underlying `plans` array is authoritative for availability, amounts and renewals.
 
 ## Accounts and refunds
 

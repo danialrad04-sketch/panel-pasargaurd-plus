@@ -1,0 +1,23 @@
+<resources>
+    <string name="storefront_all_plans">همهٔ پلن‌ها</string>
+    <string name="storefront_best_value">به‌صرفه‌ترین</string>
+    <string name="storefront_days">%1$s روز</string>
+    <string name="storefront_discount">٪%1$s تخفیف</string>
+    <string name="storefront_faq">پرسش‌های متداول</string>
+    <string name="storefront_featured">پلن پیشنهادی</string>
+    <string name="storefront_gb">%1$s گیگابایت</string>
+    <string name="storefront_hero_subtitle">برای ادامهٔ سرویس پلن انتخاب کنید. پیش از سفارش قیمت، مدت و حجم پلن‌ها را مقایسه کنید.</string>
+    <string name="storefront_hide_answer">پنهان کردن پاسخ</string>
+    <string name="storefront_navigation_title">فروشگاه اشتراک</string>
+    <string name="storefront_no_plans">پلنی برای خرید موجود نیست</string>
+    <string name="storefront_no_plans_description">برای بررسی پلن‌های موجود دوباره بارگیری کنید.</string>
+    <string name="storefront_not_included">—</string>
+    <string name="storefront_other_plans">سایر پلن‌ها</string>
+    <string name="storefront_popular">محبوب</string>
+    <string name="storefront_price">%1$s %2$s</string>
+    <string name="storefront_price_per_day">روزی %1$s</string>
+    <string name="storefront_price_per_gb">هر گیگابایت %1$s</string>
+    <string name="storefront_reload">به‌روزرسانی پلن‌ها</string>
+    <string name="storefront_renew_title">تمدید اشتراک</string>
+    <string name="storefront_show_answer">نمایش پاسخ</string>
+</resources>

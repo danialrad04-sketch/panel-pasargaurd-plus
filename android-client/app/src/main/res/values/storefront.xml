@@ -1,0 +1,23 @@
+<resources>
+    <string name="storefront_all_plans">All plans</string>
+    <string name="storefront_best_value">Best value</string>
+    <string name="storefront_days">%1$s days</string>
+    <string name="storefront_discount">%1$s%% off</string>
+    <string name="storefront_faq">Frequently asked questions</string>
+    <string name="storefront_featured">Featured plan</string>
+    <string name="storefront_gb">%1$s GB</string>
+    <string name="storefront_hero_subtitle">Choose a plan to extend your service. Compare the price, duration and data before ordering.</string>
+    <string name="storefront_hide_answer">Hide answer</string>
+    <string name="storefront_navigation_title">Subscription store</string>
+    <string name="storefront_no_plans">No plans available</string>
+    <string name="storefront_no_plans_description">Refresh to check for available plans.</string>
+    <string name="storefront_not_included">—</string>
+    <string name="storefront_other_plans">Other plans</string>
+    <string name="storefront_popular">Popular</string>
+    <string name="storefront_price">%1$s %2$s</string>
+    <string name="storefront_price_per_day">%1$s per day</string>
+    <string name="storefront_price_per_gb">%1$s per GB</string>
+    <string name="storefront_reload">Refresh plans</string>
+    <string name="storefront_renew_title">Renew your subscription</string>
+    <string name="storefront_show_answer">Show answer</string>
+</resources>

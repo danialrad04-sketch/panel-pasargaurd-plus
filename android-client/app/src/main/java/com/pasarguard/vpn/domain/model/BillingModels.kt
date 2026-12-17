@@ -1,5 +1,6 @@
 package com.pasarguard.vpn.domain.model
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlin.math.ceil
 import kotlin.math.max
@@ -41,7 +42,8 @@ data class CatalogPlan(
     val isBestValue: Boolean = false,
     val maxDevices: Int? = null,
     val featuresFa: List<String> = emptyList(),
-    val featuresEn: List<String> = emptyList()
+    val featuresEn: List<String> = emptyList(),
+    val offerRevision: String? = null
 ) {
     val discountPercent: Int?
         get() {
@@ -72,7 +74,36 @@ data class PlansCatalogConfig(
     val currency: String = "TOMAN",
     val paymentWindowMinutes: Int = 30,
     val destinationCard: DestinationCardInfo,
-    val plans: List<CatalogPlan>
+    val plans: List<CatalogPlan>,
+    val storefront: StorefrontConfig = StorefrontConfig()
+)
+
+@Serializable
+enum class StorefrontLayout { LIST, GRID }
+
+@Serializable
+data class StorefrontConfig(
+    @SerialName("title_fa") val titleFa: String = "",
+    @SerialName("title_en") val titleEn: String = "",
+    @SerialName("subtitle_fa") val subtitleFa: String = "",
+    @SerialName("subtitle_en") val subtitleEn: String = "",
+    @SerialName("banner_title_fa") val bannerTitleFa: String = "",
+    @SerialName("banner_title_en") val bannerTitleEn: String = "",
+    @SerialName("banner_body_fa") val bannerBodyFa: String = "",
+    @SerialName("banner_body_en") val bannerBodyEn: String = "",
+    @SerialName("featured_plan_id") val featuredPlanId: String? = null,
+    val layout: StorefrontLayout = StorefrontLayout.LIST,
+    @SerialName("show_unit_prices") val showUnitPrices: Boolean = true,
+    @SerialName("show_compare") val showCompare: Boolean = true,
+    val faq: List<StorefrontFaq> = emptyList()
+)
+
+@Serializable
+data class StorefrontFaq(
+    @SerialName("question_fa") val questionFa: String,
+    @SerialName("question_en") val questionEn: String,
+    @SerialName("answer_fa") val answerFa: String,
+    @SerialName("answer_en") val answerEn: String
 )
 
 enum class PaymentMethodType {

@@ -227,8 +227,13 @@ class CheckoutViewModel @Inject constructor(
                 _uiState.update { it.copy(isCreatingOrder = false) }
                 attachOrder(order)
             }.onFailure { err ->
+                val offerChanged = (err as? BillingFailure)?.offerChanged == true
+                val currentPlan = if (offerChanged) {
+                    paymentRepository.loadPlansCatalog().getOrNull()?.plans?.firstOrNull { it.id == plan.id }
+                } else plan
                 _uiState.update {
                     it.copy(
+                        plan = currentPlan,
                         isCreatingOrder = false,
                         errorMessage = err.displayBillingError(R.string.checkout_unavailable)
                     )

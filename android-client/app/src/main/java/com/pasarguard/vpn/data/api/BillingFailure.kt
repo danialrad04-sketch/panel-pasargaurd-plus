@@ -12,6 +12,8 @@ class BillingFailure internal constructor(
     val httpStatus: Int?,
     private val code: String?
 ) : Exception(messageFor(httpStatus, code).second) {
+    val offerChanged: Boolean get() = code == "PRICE_CHANGED" || code == "OFFER_CHANGED"
+
     fun display(persian: Boolean): String =
         messageFor(httpStatus, code).let { if (persian) it.first else it.second }
 
@@ -48,6 +50,10 @@ class BillingFailure internal constructor(
                 "The receipt image could not be uploaded. Select the image again."
             "PAYMENT_WINDOW_EXPIRED", "ORDER_CLOSED" -> "مهلت این سفارش تمام شده یا سفارش بسته شده است." to
                 "This order is closed or the payment window has expired."
+            "OFFER_CHANGED" -> "شرایط پلن تغییر کرده است. قبل از ادامه جزئیات را دوباره بررسی کنید." to
+                "The plan terms changed. Review the details before continuing."
+            "PRICE_CHANGED" -> "قیمت پلن تغییر کرده است. قبل از ادامه مبلغ را دوباره بررسی کنید." to
+                "The plan price changed. Review the amount before continuing."
             "INSUFFICIENT_WALLET" -> "موجودی کیف پول کافی نیست." to "Your wallet balance is too low."
             "BILLING_CONFIG" -> "نشانی امن سرویس پرداخت برای این نسخه تنظیم نشده است." to
                 "A secure billing address is missing from this build."
