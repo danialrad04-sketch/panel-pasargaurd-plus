@@ -224,13 +224,6 @@ fun PlansScreen(
                                 }
                             }
                         }
-                        if (canCompare) {
-                            item(key = "storefront-compare", span = { GridItemSpan(maxLineSpan) }) {
-                                OutlinedButton(onClick = { showComparison = true }, modifier = Modifier.fillMaxWidth()) {
-                                    Text(stringResource(R.string.plans_compare))
-                                }
-                            }
-                        }
                         if (featured != null) {
                             item(key = "offer:${featured.id}", span = { GridItemSpan(maxLineSpan) }) {
                                 StorefrontPlanCard(
@@ -242,6 +235,13 @@ fun PlansScreen(
                                     showUnitPrices = storefront.showUnitPrices,
                                     onChoose = { onSelectPlan(featured.id) }
                                 )
+                            }
+                        }
+                        if (canCompare) {
+                            item(key = "storefront-compare", span = { GridItemSpan(maxLineSpan) }) {
+                                OutlinedButton(onClick = { showComparison = true }, modifier = Modifier.fillMaxWidth()) {
+                                    Text(stringResource(R.string.plans_compare))
+                                }
                             }
                         }
                         if (otherPlans.isNotEmpty()) {
