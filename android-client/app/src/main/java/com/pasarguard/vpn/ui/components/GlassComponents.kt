@@ -78,9 +78,9 @@ fun DeepSpaceBackground(
         fun pool(tint: Color, x: Float, y: Float, radius: Float, opacity: Float) = Brush.radialGradient(
             listOf(tint.copy(opacity), tint.copy(0f)), Offset(x, y), radius.coerceAtLeast(1f)
         )
-        val north = pool(scheme.primary, w * .92f, h * .04f, extent, if (dark) .20f else .17f)
-        val west = pool(scheme.secondary, -w * .08f, h * .32f, extent * .87f, if (dark) .16f else .13f)
-        val south = pool(scheme.primary, w * .78f, h * .95f, extent * .9f, .10f)
+        val north = pool(scheme.primary, w * .92f, h * .04f, extent, if (dark) .20f else .045f)
+        val west = pool(scheme.secondary, -w * .08f, h * .32f, extent * .87f, if (dark) .16f else .025f)
+        val south = pool(scheme.primary, w * .78f, h * .95f, extent * .9f, if (dark) .10f else .018f)
         val ribbons = List(12) { i ->
             val start = h * .18f + i * extent * .007f
             Path().apply {
@@ -93,7 +93,7 @@ fun DeepSpaceBackground(
             drawRect(north)
             drawRect(west)
             drawRect(south)
-            ribbons.forEachIndexed { index, path ->
+            if (dark) ribbons.forEachIndexed { index, path ->
                 drawPath(path, scheme.primary.copy(.055f - index * .004f), style = stroke)
             }
         }
@@ -209,8 +209,8 @@ fun FloatingPillBottomDock(
     Surface(
         modifier = modifier.widthIn(max = 530.dp).fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
         shape = shape,
-        color = scheme.surface.copy(.97f),
-        shadowElevation = 12.dp,
+        color = scheme.surface.copy(.94f),
+        shadowElevation = 8.dp,
         border = glassEdge()
     ) {
         Row(
@@ -221,11 +221,11 @@ fun FloatingPillBottomDock(
             destinations.forEach { destination ->
                 val selected = currentRoute == destination.route
                 val tint by animateColorAsState(
-                    if (selected) scheme.onPrimary else scheme.onSurfaceVariant,
+                    if (selected) scheme.primary else scheme.onSurfaceVariant,
                     tween(duration), label = "tab tint"
                 )
                 val fill by animateColorAsState(
-                    scheme.primary.copy(alpha = if (selected) 1f else 0f),
+                    scheme.primary.copy(alpha = if (selected) .11f else 0f),
                     tween(duration), label = "tab background"
                 )
                 Column(
