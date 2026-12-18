@@ -72,31 +72,28 @@ internal fun StorefrontHero(config: StorefrontConfig, isPersian: Boolean, guest:
     }
     val campaignTitle = storefrontText(config.bannerTitleFa, config.bannerTitleEn, isPersian)
     val campaignBody = storefrontText(config.bannerBodyFa, config.bannerBodyEn, isPersian)
-    AuroraPass {
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) {
-            Surface(shape = RoundedCornerShape(16.dp), color = Color.White.copy(alpha = .14f)) {
-                Icon(Icons.Rounded.ShoppingBag, null, Modifier.padding(12.dp).size(24.dp), tint = Color.White)
+    val scheme = MaterialTheme.colorScheme
+    BillingCard(Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Surface(shape = RoundedCornerShape(15.dp), color = scheme.primary.copy(.09f)) {
+                Icon(Icons.Rounded.ShoppingBag, null, Modifier.padding(11.dp).size(22.dp), tint = scheme.primary)
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFD8E1F7))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
             }
         }
         if (campaignTitle.isNotBlank() || campaignBody.isNotBlank()) {
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(15.dp),
-                color = Color(0xFFAFEADF).copy(alpha = .14f),
-                contentColor = Color(0xFFD6FFF1)
+                shape = RoundedCornerShape(14.dp),
+                color = scheme.primary.copy(.07f),
+                contentColor = scheme.onSurface
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (campaignTitle.isNotBlank()) {
-                        Text(campaignTitle, style = MaterialTheme.typography.titleSmall)
-                    }
-                    if (campaignBody.isNotBlank()) {
-                        Text(campaignBody, style = MaterialTheme.typography.bodySmall)
-                    }
+                    if (campaignTitle.isNotBlank()) Text(campaignTitle, style = MaterialTheme.typography.titleSmall)
+                    if (campaignBody.isNotBlank()) Text(campaignBody, style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -137,9 +134,9 @@ internal fun StorefrontPlanCard(
 ) {
     val scheme = MaterialTheme.colorScheme
     val colors = PasarGuardTheme.colors
-    val accent = if (featured) Color(0xFFAAF2E3) else scheme.primary
-    val primaryInk = if (featured) Color.White else scheme.onSurface
-    val secondaryInk = if (featured) Color(0xFFD8E1F7) else scheme.onSurfaceVariant
+    val accent = scheme.primary
+    val primaryInk = scheme.onSurface
+    val secondaryInk = scheme.onSurfaceVariant
     val data = planData(plan)
     val duration = planDuration(plan)
     val devices = planDevices(plan)
@@ -165,7 +162,7 @@ internal fun StorefrontPlanCard(
                 discount?.let {
                     StorefrontBadge(
                         stringResource(R.string.storefront_discount, displayNumber(it.toLong())),
-                        if (featured) Color(0xFFFFC5B8) else colors.statusDanger
+                        colors.statusDanger
                     )
                 }
             }
@@ -186,17 +183,6 @@ internal fun StorefrontPlanCard(
                 data?.let { StorefrontMetric(Icons.Rounded.Storage, stringResource(R.string.compare_data), it, accent, primaryInk, secondaryInk) }
                 duration?.let { StorefrontMetric(Icons.Rounded.Timelapse, stringResource(R.string.compare_duration), it, accent, primaryInk, secondaryInk) }
                 devices?.let { StorefrontMetric(Icons.Rounded.Devices, stringResource(R.string.compare_devices), it, accent, primaryInk, secondaryInk) }
-            }
-        }
-        if (features.isNotEmpty()) {
-            Spacer(Modifier.height(12.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                features.forEach { feature ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-                        Icon(Icons.Rounded.Check, null, Modifier.padding(top = 2.dp).size(16.dp), tint = accent)
-                        Text(feature, style = MaterialTheme.typography.bodySmall, color = secondaryInk)
-                    }
-                }
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -232,6 +218,23 @@ internal fun StorefrontPlanCard(
                 }
             }
         }
+        if (features.isNotEmpty()) {
+            var showFeatures by rememberSaveable(plan.id) { mutableStateOf(false) }
+            TextButton(onClick = { showFeatures = !showFeatures }, modifier = Modifier.align(Alignment.Start)) {
+                Text(stringResource(if (showFeatures) R.string.storefront_hide_details else R.string.storefront_show_details))
+                Icon(if (showFeatures) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null)
+            }
+            if (showFeatures) {
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    features.forEach { feature ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
+                            Icon(Icons.Rounded.Check, null, Modifier.padding(top = 2.dp).size(16.dp), tint = accent)
+                            Text(feature, style = MaterialTheme.typography.bodySmall, color = secondaryInk)
+                        }
+                    }
+                }
+            }
+        }
         Spacer(Modifier.height(14.dp))
         if (featured) {
             BillingButton(
@@ -244,16 +247,12 @@ internal fun StorefrontPlanCard(
             }
         }
     }
-    if (featured) {
-        AuroraPass(content = content)
-    } else {
-        BillingCard(
-            modifier = Modifier.fillMaxWidth(),
-            cornerRadius = 24.dp,
-            contentPadding = PaddingValues(if (compact) 12.dp else 16.dp),
-            content = content
-        )
-    }
+    BillingCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 24.dp,
+        contentPadding = PaddingValues(if (compact) 12.dp else 16.dp),
+        content = content
+    )
 }
 
 @Composable
