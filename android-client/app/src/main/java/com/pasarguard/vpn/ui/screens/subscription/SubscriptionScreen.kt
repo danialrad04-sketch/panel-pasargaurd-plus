@@ -312,6 +312,9 @@ fun SubscriptionScreen(
                 }
 
                 AuroraPass {
+                    val scheme = MaterialTheme.colorScheme
+                    val usageInk = scheme.primary
+                    val usageTrack = scheme.outlineVariant
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -320,12 +323,12 @@ fun SubscriptionScreen(
                             Text(
                                 sub?.profileTitle?.takeIf { it.isNotBlank() } ?: stringResource(R.string.sub_account),
                                 style = MaterialTheme.typography.labelLarge,
-                                color = Color.White.copy(.8f)
+                                color = scheme.onSurfaceVariant
                             )
                             Text(
                                 sub?.username ?: "—",
                                 style = MaterialTheme.typography.titleLarge,
-                                color = Color.White
+                                color = scheme.onSurface
                             )
                         }
                         StatusBadgePill(sub?.status ?: SubscriptionStatus.UNKNOWN)
@@ -341,8 +344,8 @@ fun SubscriptionScreen(
                         )
                     }
                     Text(stringResource(R.string.subscription_usage_label), style = MaterialTheme.typography.labelMedium,
-                        color = Color.White.copy(.8f))
-                    Text(traffic, style = MaterialTheme.typography.titleLarge, color = Color.White)
+                        color = scheme.onSurfaceVariant)
+                    Text(traffic, style = MaterialTheme.typography.titleLarge, color = scheme.onSurface)
                     if (sub != null && !sub.isUnlimitedTraffic) {
                         val fraction = (1f - sub.remainingTrafficFraction).coerceIn(0f, 1f)
                         val meter by animateFloatAsState(fraction, tween(600), label = "traffic used")
@@ -359,29 +362,29 @@ fun SubscriptionScreen(
                                     val position = if (layoutDirection == LayoutDirection.Rtl) count - i - 1 else i
                                     val at = Offset(position * pitch, 0f)
                                     drawRoundRect(
-                                        color = Color.White.copy(.18f), topLeft = at, size = segment,
+                                        color = usageTrack, topLeft = at, size = segment,
                                         cornerRadius = CornerRadius(pitch)
                                     )
                                     val fill = (meter * count - i).coerceIn(0f, 1f)
                                     if (fill > 0f) drawRoundRect(
-                                        color = Color(0xFF81FFE0).copy(alpha = fill), topLeft = at, size = segment,
+                                        color = usageInk.copy(alpha = fill), topLeft = at, size = segment,
                                         cornerRadius = CornerRadius(pitch)
                                     )
                                 }
                             }
                             Text(
                                 Formatters.toPersianDigitsIfNeeded("${(fraction * 100).roundToInt()}%", persianDigits),
-                                style = MaterialTheme.typography.titleMedium, color = Color(0xFF81FFE0)
+                                style = MaterialTheme.typography.titleMedium, color = usageInk
                             )
                         }
                     } else Spacer(Modifier.height(12.dp))
                     Text(formatLiveCountdown(sub, nowEpochSec, isPersian, persianDigits),
-                        style = MaterialTheme.typography.bodyMedium, color = Color.White)
+                        style = MaterialTheme.typography.bodyMedium, color = scheme.onSurface)
                     if (sub != null) {
                         Text(
                             stringResource(R.string.sub_last_synced, Formatters.formatRelativeSync(sub.lastSyncedEpochMs, persianDigits)),
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(.8f)
+                            color = scheme.onSurfaceVariant
                         )
                     }
                 }
@@ -783,16 +786,23 @@ private fun StatusBadgePill(status: SubscriptionStatus) {
         SubscriptionStatus.DISABLED -> R.string.sub_status_disabled
         SubscriptionStatus.UNKNOWN -> R.string.subscription_unknown_status
     }
+    val colors = PasarGuardTheme.colors
+    val ink = when (status) {
+        SubscriptionStatus.ACTIVE -> colors.statusConnected
+        SubscriptionStatus.ON_HOLD, SubscriptionStatus.LIMITED -> colors.statusWarning
+        SubscriptionStatus.EXPIRED, SubscriptionStatus.DISABLED -> colors.statusDanger
+        SubscriptionStatus.UNKNOWN -> colors.textSecondary
+    }
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
-            .background(Color.White.copy(alpha = 0.22f))
+            .background(ink.copy(alpha = .10f))
             .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
         Text(
             text = stringResource(labelRes),
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-            color = Color.White
+            color = ink
         )
     }
 }
