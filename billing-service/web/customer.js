@@ -131,11 +131,15 @@ function renderOrder(order, refund) {
   const path = "billing/orders/" + id;
   const cancel = "customer/orders/" + id + "/cancel";
   const ready = order.activation_status === "READY";
+  const gateway = order.payment_method === "ONLINE_GATEWAY";
+  const sandbox = gateway && order.gateway_sandbox;
   const labels = {
-    AWAITING_RECEIPT: "در انتظار واریز", PENDING_REVIEW: "در حال بررسی رسید",
+    AWAITING_RECEIPT: gateway ? "در انتظار پرداخت تتراپی" : "در انتظار واریز",
+    PENDING_REVIEW: gateway ? "در انتظار تأیید تتراپی" : "در حال بررسی رسید",
     APPROVED: ready ? "فعال شد" : "پرداخت تأیید شد، در انتظار فعال‌سازی",
     EXPIRED: "پایان مهلت", REJECTED: "رد شد",
   };
+  if (sandbox) labels.APPROVED = "پرداخت آزمایشی تأیید شد";
   const heading = add(row, "div", "");
   heading.className = "order-title";
   add(heading, "h3", order.plan_title_fa);
@@ -146,7 +150,9 @@ function renderOrder(order, refund) {
   const invoice = add(row, "div", "");
   invoice.className = "invoice";
   add(invoice, "strong", money(order.final_price_toman));
-  add(invoice, "span", order.payment_method === "WALLET" ? "کیف پول" : "کارت‌به‌کارت");
+  const method = gateway ? (sandbox ? "تتراپی آزمایشی" : "درگاه تتراپی") :
+    order.payment_method === "WALLET" ? "کیف پول" : "کارت‌به‌کارت";
+  add(invoice, "span", method);
   if (order.created_at_ms) add(invoice, "time", new Date(order.created_at_ms).toLocaleDateString("fa-IR"));
   add(row, "small", order.id).dir = "ltr";
   if (refund) {
@@ -154,7 +160,16 @@ function renderOrder(order, refund) {
     add(row, "p", refund.finished ? "برگشت به کیف پول · " + money(refund.amount) : "در حال بررسی بازگشت وجه");
     return;
   }
-  if (order.status === "AWAITING_RECEIPT") {
+  if (gateway && order.status === "AWAITING_RECEIPT") {
+    add(row, "p", "برای ادامهٔ پرداخت، این سفارش را از تاریخچهٔ سفارش‌ها در برنامهٔ اندروید باز کنید.");
+  }
+  if (gateway && order.status === "PENDING_REVIEW") {
+    add(row, "p", "نتیجهٔ پرداخت را در تاریخچهٔ سفارش‌ها در برنامهٔ اندروید پیگیری کنید.");
+  }
+  if (sandbox && order.status === "APPROVED") {
+    add(row, "p", "این تراکنش در محیط آزمایشی ثبت شده و اشتراک را فعال نمی‌کند.");
+  }
+  if (order.status === "AWAITING_RECEIPT" && (order.payment_method ?? "CARD_TO_CARD") === "CARD_TO_CARD") {
     const card = order.destination_card;
     add(row, "p", "مبلغ دقیق بالا را تا " + new Date(order.expires_at_ms).toLocaleString("fa-IR") + " واریز کنید.");
     const box = add(row, "div", "");
@@ -185,7 +200,7 @@ function renderOrder(order, refund) {
       });
     };
   }
-  if (ready && order.new_subscription && order.status === "APPROVED") {
+  if (!sandbox && ready && order.new_subscription && order.status === "APPROVED") {
     add(row, "button", "دریافت لینک").onclick = () => run(async () => {
       const { subscription_url } = await api(path + "/subscription");
       const link = row.querySelector("input") || add(row, "input", "");
@@ -221,13 +236,16 @@ async function load() {
   el("signin").hidden = true;
   el("account").hidden = false;
   await refresh();
-  const { plans } = await api("billing/plans");
+  const { plans, payment_methods: methods } = await api("billing/plans");
+  const webCheckout = !Array.isArray(methods) || methods.includes("CARD_TO_CARD");
+  el("purchase").hidden = !webCheckout;
+  el("web-checkout-help").hidden = webCheckout;
   el("plan").replaceChildren(...plans.map(plan => {
     const option = new Option(plan.title_fa, plan.id);
     option.dataset.price = plan.price_toman;
     return option;
   }));
-  el("buy").disabled = !plans.length;
+  el("buy").disabled = !webCheckout || !plans.length;
   updatePurchase();
   if (!plans.length) return "فعلاً پلنی برای فروش وجود ندارد.";
 }
@@ -249,6 +267,7 @@ el("purchase").onsubmit = event => {
   event.preventDefault();
   run(async () => {
     const plan = el("plan").selectedOptions[0];
+    if (!plan || el("purchase").hidden) return;
     const body = { plan_id: plan.value, payment_method: el("method").value };
     const headers = {};
     if (el("kind").value === "renew") {

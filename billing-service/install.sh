@@ -208,7 +208,8 @@ import json, sys
 
 env = dict(value.split("=", 1) for value in json.load(sys.stdin))
 required = ("BILLING_PUBLIC_URL", "PANEL_URL", "BILLING_KEY", "ADMIN_PASSWORD", "SMS_WEBHOOK_SECRET")
-optional = ("PANEL_PUBLIC_URL", "BILLING_ACME_EMAIL", "DESTINATION_CARD", "CARD_HOLDER", "CARD_BANK", "SMS_FORMAT", "SMS_ACCOUNT", "ANDROID_RELEASE_REPOSITORY", "FCM_SERVICE_ACCOUNT_FILE")
+optional = ("PANEL_PUBLIC_URL", "BILLING_ACME_EMAIL", "DESTINATION_CARD", "CARD_HOLDER", "CARD_BANK", "SMS_FORMAT", "SMS_ACCOUNT", "ANDROID_RELEASE_REPOSITORY", "FCM_SERVICE_ACCOUNT_FILE",
+            "TETRAPAY_ENABLED", "TETRAPAY_MODE", "TETRAPAY_API_KEY", "TETRAPAY_WEBHOOK_SECRET")
 if any(not env.get(key) for key in required):
     sys.exit("The existing container is missing required settings")
 for key in (*required, *optional):

@@ -32,6 +32,7 @@ import customer_accounts
 import operations
 import panel_updates
 import provisioning
+import tetrapay
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import (
     APIRouter,
@@ -274,6 +275,12 @@ def initialize():
         db.execute("""CREATE TABLE IF NOT EXISTS android_storefront (
             id INTEGER PRIMARY KEY CHECK(id=1), config TEXT NOT NULL
         )""")
+        db.execute("""CREATE TABLE IF NOT EXISTS tetrapay_payments (
+            order_id TEXT PRIMARY KEY REFERENCES orders(id),
+            mode TEXT NOT NULL CHECK(mode IN ('live','sandbox')),
+            token TEXT UNIQUE, payment_url TEXT, payable_rials INTEGER,
+            start_after INTEGER NOT NULL DEFAULT 0, verify_after INTEGER NOT NULL DEFAULT 0
+        )""")
         operations.initialize(db)
         repair_uploaded_release_version(db)
 
@@ -370,9 +377,14 @@ def expiration_ms(panel_expire):
 def subscription_renewals(db, order_id):
     return db.execute(
         """SELECT o.owner,o.status,o.expires,o.details,
-                  COALESCE(json_extract(o.details,'$.wallet_paid_toman'), json_extract(o.details,'$.reconciled_amount'), o.amount) AS amount
-           FROM orders o WHERE json_extract(o.details,'$.renewal_target')=?""",
-        (provisioning.panel_username(order_id),),
+                  EXISTS(SELECT 1 FROM tetrapay_payments g WHERE g.order_id=o.id
+                         AND (g.token IS NOT NULL OR g.start_after > ?)) AS gateway_in_flight,
+                  COALESCE(CASE WHEN json_extract(o.details, '$.payment_method')='ONLINE_GATEWAY'
+                      THEN json_extract(o.details, '$.base_price_toman') END,
+                      json_extract(o.details, '$.wallet_paid_toman'), json_extract(o.details, '$.reconciled_amount'), o.amount) AS amount
+           FROM orders o WHERE json_extract(o.details,'$.renewal_target')=?
+           AND NOT COALESCE(json_extract(o.details,'$.gateway_sandbox'), 0)""",
+        (now(), provisioning.panel_username(order_id)),
     ).fetchall()
 
 
@@ -380,7 +392,9 @@ def process_refund_job():
     current = now()
     with transaction() as db:
         job = db.execute(
-            """SELECT r.*, COALESCE(json_extract(o.details, '$.wallet_paid_toman'), json_extract(o.details, '$.reconciled_amount'), o.amount) AS order_amount,
+            """SELECT r.*, COALESCE(CASE WHEN json_extract(o.details, '$.payment_method')='ONLINE_GATEWAY'
+                      THEN json_extract(o.details, '$.base_price_toman') END,
+                      json_extract(o.details, '$.wallet_paid_toman'), json_extract(o.details, '$.reconciled_amount'), o.amount) AS order_amount,
                o.details FROM customer_refunds r
                JOIN orders o ON o.id=r.order_id WHERE r.finished IS NULL AND r.next_run<=?
                ORDER BY r.next_run LIMIT 1""", (current,),
@@ -627,11 +641,11 @@ def configured_plans(db=None, *, include_hidden=False):
                   key=lambda item: (item["sort_order"], item["id"]))
 
 
-def catalog(db=None):
+def catalog(db=None, *, require_card=True):
     items = [{key: value for key, value in item.items() if key not in ("visible", "sort_order")}
              for item in configured_plans(db)]
     card = destination_card(db)
-    if db is not None and not card["number"]:
+    if db is not None and require_card and not card["number"]:
         raise HTTPException(503, "DESTINATION_CARD_NOT_CONFIGURED")
     return {
         "currency": "TOMAN", "payment_window_minutes": WINDOW_MS // 60_000,
@@ -646,13 +660,22 @@ def catalog(db=None):
     }
 
 
+def public_order_amount(details, amount):
+    if details.get("payment_method") == "ONLINE_GATEWAY":
+        return details["base_price_toman"]
+    return details.get("wallet_paid_toman", details.get("reconciled_amount", amount))
+
+
 def present(row, *, admin=False):
     data = json.loads(row["details"])
     data.pop("purchased_plan", None)
     data.pop("renewal_changes", None)
     data.pop("renewal_target", None)
     reconciled = data.pop("reconciled_amount", row["amount"])
-    amount = data.pop("wallet_paid_toman", reconciled)
+    amount = public_order_amount(data, reconciled)
+    data.pop("wallet_paid_toman", None)
+    if data.get("gateway_sandbox"):
+        data["new_subscription"] = False
     if admin:
         data.setdefault("receipt_revision", 0)
         data.pop("receipt_upload_sha256", None)
@@ -669,13 +692,18 @@ def present(row, *, admin=False):
 
 @app.get("/v1/billing/plans")
 def list_plans(actor=Depends(billing_actor)):
+    gateway = tetrapay.config()
+    gateway_enabled = gateway is not None and gateway.enabled
     with transaction(write=False) as db:
-        result = catalog(db)
+        result = catalog(db, require_card=not gateway_enabled)
         result["plans"] = [dict(plan, offer_revision=offer_revision(plan)) for plan in sale_plans(db, result)]
         storefront = storefront_config(db)
         if not any(plan["id"] == storefront.featured_plan_id for plan in result["plans"]):
             storefront.featured_plan_id = None
         result["storefront"] = storefront.model_dump()
+        result["payment_methods"] = ["CARD_TO_CARD"] if result["destination_card"]["card_number"] else []
+        if gateway_enabled:
+            result["payment_methods"].append("ONLINE_GATEWAY")
         return result
 
 
@@ -762,15 +790,19 @@ def replay_order(db, actor, key, body):
 def create_order(body: OrderRequest, idempotency_key: Annotated[UUID, Header()], request: IncomingRequest,
                  actor=Depends(billing_actor)):
     owner = actor.owner
-    if body.payment_method not in ("CARD_TO_CARD", "WALLET") or body.discount_code:
+    if body.payment_method not in ("CARD_TO_CARD", "WALLET", "ONLINE_GATEWAY") or body.discount_code:
         raise HTTPException(422, "Unsupported payment method or discount")
     with_wallet = body.payment_method == "WALLET"
+    with_gateway = body.payment_method == "ONLINE_GATEWAY"
     if with_wallet and not actor.account_id:
         raise HTTPException(401)
     key = str(idempotency_key)
     with transaction(write=False) as db:
         if previous := replay_order(db, actor, key, body):
             return previous
+    gateway = tetrapay.config() if with_gateway else None
+    if with_gateway and (gateway is None or not gateway.enabled):
+        raise HTTPException(503, "GATEWAY_UNAVAILABLE")
     if actor.is_guest:
         ensure_guest_checkout()
     else:
@@ -798,11 +830,16 @@ def create_order(body: OrderRequest, idempotency_key: Annotated[UUID, Header()],
             ).fetchone()
             pending = db.execute(
                 """SELECT 1 FROM orders WHERE owner=? AND (
-                   (status='AWAITING_RECEIPT' AND expires>?) OR status='PENDING_REVIEW')""", (owner, current),
+                   (status='AWAITING_RECEIPT' AND expires>?) OR (
+                       status='PENDING_REVIEW' AND (
+                           COALESCE(json_extract(details, '$.payment_method'), 'CARD_TO_CARD')<>'ONLINE_GATEWAY'
+                           OR expires>?
+                       )
+                   ))""", (owner, current, current),
             ).fetchone()
             if budget[0] >= 120 or budget[1] >= 5 or pending:
                 raise HTTPException(429)
-        config = catalog(db)
+        config = catalog(db, require_card=not with_gateway)
         plan = next((p for p in sale_plans(db, config) if p["id"] == body.plan_id), None)
         if plan is None:
             raise HTTPException(404)
@@ -820,11 +857,11 @@ def create_order(body: OrderRequest, idempotency_key: Annotated[UUID, Header()],
                 raise HTTPException(503, "RENEWAL_UNAVAILABLE") from None
             if not any(account.get(key) != value for key, value in changes.items()):
                 raise HTTPException(409, "RENEWAL_NOT_APPLICABLE")
-        if with_wallet:
-            if wallet_balance(db, actor.account_id) < price:
+        if with_gateway or with_wallet:
+            if with_wallet and wallet_balance(db, actor.account_id) < price:
                 raise HTTPException(409, "INSUFFICIENT_WALLET")
-            # Wallet orders cannot match a positive bank deposit. The amount column remains
-            # unique for existing installations. Display and ledgers use the debit amount.
+            # These orders must not match incoming bank deposits. The unique amount
+            # column holds a negative marker; the public amount comes from the order.
             lowest = db.execute("SELECT MIN(amount) FROM orders").fetchone()[0]
             amount = min(lowest or 0, 0) - 1
         else:
@@ -855,6 +892,9 @@ def create_order(body: OrderRequest, idempotency_key: Annotated[UUID, Header()],
             details["renewal_target"] = actor.subscriber
         if with_wallet:
             details["wallet_paid_toman"] = price
+        if with_gateway:
+            details["gateway_sandbox"] = gateway.mode == "sandbox"
+            details["destination_card"] = dict.fromkeys(config["destination_card"], "")
         order_id = uuid4().hex
         db.execute("INSERT INTO orders VALUES (?,?,?,?,?,?,?,?)", (
             order_id, owner, key, amount, "AWAITING_RECEIPT", current,
@@ -862,10 +902,235 @@ def create_order(body: OrderRequest, idempotency_key: Annotated[UUID, Header()],
         ))
         if actor.is_guest:
             db.execute("INSERT INTO guest_reservations VALUES (?,?,?)", (order_id, source, current))
+        if with_gateway:
+            db.execute("INSERT INTO tetrapay_payments (order_id, mode) VALUES (?, ?)", (order_id, gateway.mode))
         if with_wallet:
             db.execute("INSERT INTO wallet_debits VALUES (?, ?, ?, ?)", (order_id, actor.account_id, price, current))
             decide(db, order_id, "APPROVED", "WALLET_PAID")
         return present(db.execute("SELECT * FROM orders WHERE id=?", (order_id,)).fetchone())
+
+
+TETRAPAY_MAX_WEBHOOK = 16 * 1024
+TETRAPAY_TOKEN = re.compile(r"[A-Za-z0-9_-]{1,128}")
+TETRAPAY_RETURN_PATH = "/v1/billing/tetrapay/return"
+TETRAPAY_WEBHOOK_PATH = "/v1/billing/tetrapay/webhook"
+
+
+def tetrapay_order(db, order_id, owner=None):
+    query = """SELECT o.*, g.mode AS gateway_mode, g.token AS gateway_token,
+                      g.payment_url, g.payable_rials, g.start_after, g.verify_after
+               FROM tetrapay_payments g JOIN orders o ON o.id=g.order_id
+               WHERE o.id=?"""
+    row = db.execute(query if owner is None else query + " AND o.owner=?",
+                     (order_id,) if owner is None else (order_id, owner)).fetchone()
+    if row is None:
+        raise HTTPException(404)
+    return row
+
+
+def gateway_config_for(mode):
+    config = tetrapay.config()
+    if config is None or config.mode != mode:
+        raise HTTPException(503, "GATEWAY_UNAVAILABLE")
+    return config
+
+
+def gateway_rials(value):
+    # The v1 response represents rial amounts as strings, including all fees.
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{1,16}", value):
+        raise HTTPException(502, "GATEWAY_INVALID_RESULT")
+    return int(value)
+
+
+def validate_gateway_order(row, result):
+    details = json.loads(row["details"])
+    base_rials = details["base_price_toman"] * 10
+    if (result.get("token") != row["gateway_token"]
+            or result.get("order_id") != row["id"]
+            or result.get("currency", "IRR") != "IRR"
+            or gateway_rials(result.get("amount")) != base_rials
+            or gateway_rials(result.get("payable_amount")) != row["payable_rials"]):
+        raise HTTPException(409, "GATEWAY_PAYMENT_MISMATCH")
+    return base_rials
+
+
+def apply_gateway_result(db, row, result):
+    base_rials = validate_gateway_order(row, result)
+    status = result.get("status")
+    if status not in ("created", "pending", "paid", "expired"):
+        raise HTTPException(502, "GATEWAY_INVALID_RESULT")
+    if row["status"] in ("APPROVED", "REJECTED"):
+        return
+    if status == "paid":
+        if (row["payable_rials"] < base_rials
+                or result.get("partial", False) is not False
+                or gateway_rials(result.get("received_amount")) != row["payable_rials"]):
+            # A provider-approved partial transfer cannot buy the full service.
+            raise HTTPException(409, "GATEWAY_PAYMENT_MISMATCH")
+        sandbox = row["gateway_mode"] == "sandbox"
+        decide(db, row["id"], "APPROVED", "TETRAPAY_TEST_PAID" if sandbox else "TETRAPAY_PAID",
+               provision=not sandbox)
+    elif status == "expired":
+        db.execute("UPDATE orders SET status='EXPIRED' WHERE id=?", (row["id"],))
+    elif status == "pending" and row["status"] == "AWAITING_RECEIPT":
+        db.execute("UPDATE orders SET status='PENDING_REVIEW' WHERE id=?", (row["id"],))
+
+
+@app.post("/v1/billing/orders/{order_id}/gateway")
+def start_gateway_checkout(order_id: str, actor=Depends(billing_actor)):
+    with transaction() as db:
+        row = tetrapay_order(db, order_id, actor.owner)
+        current = now()
+        if row["status"] not in ("AWAITING_RECEIPT", "PENDING_REVIEW") or row["expires"] <= current:
+            raise HTTPException(409, "GATEWAY_LINK_CLOSED")
+        config = gateway_config_for(row["gateway_mode"])
+        target = json.loads(row["details"]).get("renewal_target")
+        if target and db.execute(
+            "SELECT 1 FROM customer_refunds WHERE 'pg_' || substr(order_id,1,28)=?", (target,),
+        ).fetchone():
+            raise HTTPException(409, "SUBSCRIPTION_CANCELLED")
+        if row["payment_url"]:
+            return JSONResponse({"payment_url": row["payment_url"]}, headers=CHECKOUT_HEADERS)
+        if row["start_after"] > current:
+            raise HTTPException(429, "GATEWAY_RETRY", headers={"Retry-After": "10"})
+        # The provider deduplicates create requests by order ID and amount. Lease the
+        # local start to limit concurrent calls without holding a SQLite write lock.
+        db.execute("UPDATE tetrapay_payments SET start_after=? WHERE order_id=?", (current + 10_000, order_id))
+        amount = json.loads(row["details"])["base_price_toman"] * 10
+
+    origin = setting("BILLING_PUBLIC_URL")
+    try:
+        result = tetrapay.create(config, order_id, amount, origin + TETRAPAY_RETURN_PATH,
+                                 origin + TETRAPAY_WEBHOOK_PATH)
+    except tetrapay.TetraPayError:
+        raise HTTPException(503, "GATEWAY_UNAVAILABLE") from None
+    token = result.get("token")
+    payable = gateway_rials(result.get("payable_amount"))
+    url = result.get("payment_url")
+    if (not isinstance(token, str) or TETRAPAY_TOKEN.fullmatch(token) is None
+            or not isinstance(url, str)
+            or gateway_rials(result.get("amount")) != amount or payable < amount):
+        raise HTTPException(502, "GATEWAY_INVALID_RESULT")
+    expiry = result.get("expires_at")
+    if not isinstance(expiry, str) or not expiry:
+        raise HTTPException(502, "GATEWAY_INVALID_RESULT")
+    try:
+        expires = expiration_ms(expiry)
+    except provisioning.PanelError:
+        raise HTTPException(502, "GATEWAY_INVALID_RESULT") from None
+
+    with transaction() as db:
+        row = tetrapay_order(db, order_id, actor.owner)
+        taken = db.execute("SELECT order_id FROM tetrapay_payments WHERE token=?", (token,)).fetchone()
+        if ((row["gateway_token"] and row["gateway_token"] != token)
+                or (taken and taken["order_id"] != order_id)):
+            raise HTTPException(409, "GATEWAY_PAYMENT_MISMATCH")
+        if not row["gateway_token"]:
+            db.execute("""UPDATE tetrapay_payments SET token=?, payment_url=?, payable_rials=?
+                          WHERE order_id=?""", (token, url, payable, order_id))
+            db.execute("UPDATE orders SET expires=? WHERE id=?", (expires, order_id))
+        # Persist an already-expired provider link too. A delayed signed payment can
+        # still be matched to this order even when the link can no longer be opened.
+        expired = expires <= now()
+    if expired:
+        raise HTTPException(409, "GATEWAY_LINK_CLOSED")
+    return JSONResponse({"payment_url": url}, headers=CHECKOUT_HEADERS)
+
+
+def verify_gateway_order(order_id, owner=None):
+    with transaction() as db:
+        row = tetrapay_order(db, order_id, owner)
+        if row["status"] in ("APPROVED", "REJECTED") or not row["gateway_token"]:
+            return present(row)
+        current = now()
+        if row["verify_after"] > current:
+            return present(row)
+        config = gateway_config_for(row["gateway_mode"])
+        token = row["gateway_token"]
+        db.execute("UPDATE tetrapay_payments SET verify_after=? WHERE order_id=?", (current + 10_000, order_id))
+
+    try:
+        result = tetrapay.verify(config, token)
+    except tetrapay.TetraPayError:
+        raise HTTPException(503, "GATEWAY_UNAVAILABLE") from None
+    with transaction() as db:
+        apply_gateway_result(db, tetrapay_order(db, order_id, owner), result)
+        return present(tetrapay_order(db, order_id, owner))
+
+
+@app.post("/v1/billing/orders/{order_id}/gateway/verify")
+def verify_gateway_checkout(order_id: str, actor=Depends(billing_actor)):
+    order = verify_gateway_order(order_id, actor.owner)
+    return JSONResponse(order, headers=CHECKOUT_HEADERS)
+
+
+@app.get(TETRAPAY_RETURN_PATH)
+def tetrapay_return(token: str = Query(default="", max_length=128)):
+    order_id = None
+    if TETRAPAY_TOKEN.fullmatch(token):
+        with transaction(write=False) as db:
+            row = db.execute("SELECT order_id FROM tetrapay_payments WHERE token=?", (token,)).fetchone()
+        if row:
+            order_id = row["order_id"]
+            try:
+                # The callback's status query parameter is deliberately ignored.
+                verify_gateway_order(order_id)
+            except HTTPException:
+                # The user can retry in the app. A signed webhook can settle the
+                # same order independently of this browser request.
+                pass
+    app_link = "pasarguardvpn://payment/callback"
+    if order_id and re.fullmatch(r"[a-f0-9]{32}", order_id):
+        app_link += "?order_id=" + order_id
+    return HTMLResponse(
+        '<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        '<title>پیگیری پرداخت</title><main><h1>پیگیری سفارش</h1>'
+        '<p>برای مشاهدهٔ نتیجهٔ تأیید پرداخت، به برنامه برگردید.</p>'
+        f'<p><a href="{app_link}">بازگشت به برنامه</a></p>'
+        '<p>اگر برنامه باز نشد، آن را باز کنید و وضعیت سفارش را بررسی کنید.</p></main></html>',
+        headers=CHECKOUT_HEADERS,
+    )
+
+
+@app.post(TETRAPAY_WEBHOOK_PATH, status_code=204)
+async def tetrapay_webhook(request: IncomingRequest):
+    config = tetrapay.config()
+    if config is None:
+        raise HTTPException(503, "GATEWAY_UNAVAILABLE")
+    raw = bytearray()
+    async for chunk in request.stream():
+        if len(raw) + len(chunk) > TETRAPAY_MAX_WEBHOOK:
+            raise HTTPException(413, "GATEWAY_WEBHOOK_TOO_LARGE")
+        raw.extend(chunk)
+    try:
+        event = tetrapay.webhook(config, bytes(raw), request.headers.get("X-TetraPay-Signature", ""),
+                                request.headers.get("X-TetraPay-Event-Id", ""))
+    except tetrapay.TetraPayError:
+        raise HTTPException(401, "GATEWAY_WEBHOOK_INVALID") from None
+    if (event.get("sandbox", False) is not (config.mode == "sandbox")
+            or event.get("event") != "payment.paid" or event.get("status") != "paid"
+            or request.headers.get("X-TetraPay-Event") != "payment.paid"):
+        raise HTTPException(409, "GATEWAY_PAYMENT_MISMATCH")
+
+    def record():
+        order_id = event.get("order_id")
+        if not isinstance(order_id, str) or not re.fullmatch(r"[a-f0-9]{32}", order_id):
+            raise HTTPException(404)
+        with transaction() as db:
+            row = tetrapay_order(db, order_id)
+            if row["gateway_mode"] != config.mode:
+                raise HTTPException(409, "GATEWAY_PAYMENT_MISMATCH")
+            if not row["gateway_token"]:
+                # Provider retries on failure. Never attach an unknown token to an
+                # order merely because an event arrived before create completed.
+                raise HTTPException(503, "GATEWAY_RETRY")
+            apply_gateway_result(db, row, event)
+
+    await asyncio.to_thread(record)
+    return Response(status_code=204, headers=CHECKOUT_HEADERS)
+
+
 
 
 @app.get("/v1/billing/orders")
@@ -982,7 +1247,7 @@ def bank_webhook(body: BankMessage, x_webhook_secret: str = Header(default="")):
         latest_creation = received if sms_minute is None else min(received, sms_minute + MINUTE_MS - 1)
         row = db.execute(
             """SELECT id FROM orders WHERE amount=? AND status IN ('AWAITING_RECEIPT','PENDING_REVIEW')
-               AND created<=? AND expires>?""", (amount, latest_creation, received)
+               AND created<=? AND expires>? AND COALESCE(json_extract(details,'$.payment_method'),'CARD_TO_CARD')='CARD_TO_CARD'""", (amount, latest_creation, received)
         ).fetchone()
         order_id = row["id"] if row else None
         db.execute("INSERT INTO deposits VALUES (?,?,?,?)", (digest, amount, received, order_id))
@@ -991,14 +1256,14 @@ def bank_webhook(body: BankMessage, x_webhook_secret: str = Header(default="")):
         return {"result": "matched" if order_id else "no_match"}
 
 
-def decide(db, order_id, status, audit, reason=None):
+def decide(db, order_id, status, audit, reason=None, *, provision=True):
     timestamp = now()
     row = db.execute("SELECT details FROM orders WHERE id=?", (order_id,)).fetchone()
     details = json.loads(row["details"])
     details["reviewed_at_ms"] = timestamp
     if audit == "ADMIN_REJECTED" and reason:
         details["rejection_reason_fa"] = reason
-    if status == "APPROVED" and (details.get("new_subscription") or details.get("renewal_target")):
+    if provision and status == "APPROVED" and (details.get("new_subscription") or details.get("renewal_target")):
         details["activation_status"] = "PENDING"
         db.execute("INSERT OR IGNORE INTO provisioning_jobs (order_id, next_run) VALUES (?, ?)", (order_id, timestamp))
     db.execute("UPDATE orders SET status=?, details=? WHERE id=?", (status, json.dumps(details), order_id))
@@ -1163,7 +1428,7 @@ def cancellation_orders(db, order_id, customer_id, current):
     if order["status"] != "APPROVED" or not order["ready"]:
         raise HTTPException(409, "SUBSCRIPTION_NOT_READY")
     details = json.loads(order["details"])
-    if not details.get("new_subscription"):
+    if not details.get("new_subscription") or details.get("gateway_sandbox"):
         raise HTTPException(404)
     started = details.get("activation_started_at_ms") or details["reviewed_at_ms"]
     if db.execute("SELECT 1 FROM customer_refunds WHERE order_id=?", (order_id,)).fetchone():
@@ -1173,7 +1438,8 @@ def cancellation_orders(db, order_id, customer_id, current):
     for renewal in renewals:
         item = json.loads(renewal["details"])
         if (renewal["status"] == "PENDING_REVIEW"
-                or (renewal["status"] == "AWAITING_RECEIPT" and renewal["expires"] > current)):
+                or (renewal["status"] == "AWAITING_RECEIPT"
+                    and (renewal["expires"] > current or renewal["gateway_in_flight"]))):
             raise HTTPException(409, "RENEWAL_IN_PROGRESS")
         if renewal["status"] == "APPROVED":
             if item.get("activation_status") != "READY":
@@ -1193,8 +1459,7 @@ def estimate_refund(order_id, records, timestamp):
         expire = provisioning.refund_account(order_id, provision_config()).get("expire")
         if expiration_ms(expire) <= now():
             raise HTTPException(409, "SUBSCRIPTION_EXPIRED")
-        total = refundable_amount(details.get("wallet_paid_toman", details.get("reconciled_amount", order["amount"])),
-                                  details, timestamp, expire)
+        total = refundable_amount(public_order_amount(details, order["amount"]), details, timestamp, expire)
         for renewal in renewals:
             if renewal["status"] == "APPROVED":
                 total += refundable_amount(renewal["amount"], json.loads(renewal["details"]), timestamp, expire)
@@ -1426,14 +1691,18 @@ def admin_overview(days: int = 7):
     boundaries = [int((today - timedelta(days=i)).timestamp() * 1000) for i in range(days - 1, -2, -1)]
     with transaction(write=False) as db:
         approved = db.execute(
-            """SELECT COALESCE(json_extract(o.details, '$.wallet_paid_toman'), json_extract(o.details, '$.reconciled_amount'), o.amount) AS amount,
+            """SELECT COALESCE(CASE WHEN json_extract(o.details, '$.payment_method')='ONLINE_GATEWAY'
+                      THEN json_extract(o.details, '$.base_price_toman') END,
+                      json_extract(o.details, '$.wallet_paid_toman'), json_extract(o.details, '$.reconciled_amount'), o.amount) AS amount,
                       d.timestamp, d.decision FROM decisions d
                JOIN orders o ON o.id=d.order_id
                WHERE d.timestamp>=? AND d.timestamp<=?
-               AND d.decision IN ('SMS_APPROVED', 'ADMIN_APPROVED', 'ADMIN_MATCHED', 'WALLET_PAID') AND o.status='APPROVED'""",
+               AND d.decision IN ('SMS_APPROVED', 'ADMIN_APPROVED', 'ADMIN_MATCHED', 'WALLET_PAID', 'TETRAPAY_PAID')
+               AND o.status='APPROVED'""",
             (boundaries[0], current),
         ).fetchall()
-        pending = db.execute("SELECT count(*) FROM orders WHERE status='PENDING_REVIEW'").fetchone()[0]
+        pending = db.execute("""SELECT count(*) FROM orders WHERE status='PENDING_REVIEW'
+            AND COALESCE(json_extract(details, '$.payment_method'), 'CARD_TO_CARD')='CARD_TO_CARD'""").fetchone()[0]
         unmatched = db.execute(
             "SELECT count(*) FROM deposits WHERE order_id IS NULL AND received BETWEEN ? AND ?",
             (boundaries[0], current),
@@ -1442,17 +1711,22 @@ def admin_overview(days: int = 7):
             "SELECT * FROM orders ORDER BY created DESC, id DESC LIMIT 6"
         )]
         review_queue = [present(row, admin=True) for row in db.execute(
-            "SELECT * FROM orders WHERE status='PENDING_REVIEW' ORDER BY created, id LIMIT 4"
+            """SELECT * FROM orders WHERE status='PENDING_REVIEW'
+               AND COALESCE(json_extract(details, '$.payment_method'), 'CARD_TO_CARD')='CARD_TO_CARD'
+               ORDER BY created, id LIMIT 4"""
         )]
         card = destination_card(db)
         activating = db.execute("SELECT count(*) FROM provisioning_jobs WHERE ready=0").fetchone()[0]
         oldest = db.execute("""SELECT MIN(COALESCE(json_extract(details, '$.submitted_at_ms'), created))
-                               FROM orders WHERE status='PENDING_REVIEW'""").fetchone()[0]
+                               FROM orders WHERE status='PENDING_REVIEW'
+                               AND COALESCE(json_extract(details, '$.payment_method'), 'CARD_TO_CARD')='CARD_TO_CARD'""").fetchone()[0]
         oldest_activation = db.execute("""SELECT MIN(COALESCE(json_extract(details, '$.reviewed_at_ms'), created))
                                           FROM provisioning_jobs j JOIN orders o ON o.id=j.order_id
                                           WHERE j.ready=0""").fetchone()[0]
         awaiting = db.execute(
-            "SELECT count(*) FROM orders WHERE status='AWAITING_RECEIPT' AND expires>?", (current,),
+            """SELECT count(*) FROM orders WHERE status='AWAITING_RECEIPT' AND expires>?
+               AND COALESCE(json_extract(details, '$.payment_method'), 'CARD_TO_CARD')='CARD_TO_CARD'""",
+            (current,),
         ).fetchone()[0]
     series = []
     for start, end in pairwise(boundaries):
@@ -1462,7 +1736,7 @@ def admin_overview(days: int = 7):
         "series": series,
         "approved_amount": sum(row["amount"] for row in approved),
         "approved_count": len(approved),
-        "automatic_count": sum(row["decision"] in ("SMS_APPROVED", "WALLET_PAID") for row in approved),
+        "automatic_count": sum(row["decision"] in ("SMS_APPROVED", "WALLET_PAID", "TETRAPAY_PAID") for row in approved),
         "pending_count": pending,
         "activating_count": activating,
         "unmatched_count": unmatched,
@@ -1478,8 +1752,10 @@ def admin_overview(days: int = 7):
     }
 
 
-def filtered_orders(status, q, receipt, activation=""):
-    if (status and status not in ORDER_STATES) or receipt not in ("", "image") or activation not in ("", "pending"):
+def filtered_orders(status, q, receipt, activation="", payment_method=""):
+    if ((status and status not in ORDER_STATES) or receipt not in ("", "image")
+            or activation not in ("", "pending")
+            or payment_method not in ("", "CARD_TO_CARD", "ONLINE_GATEWAY", "WALLET")):
         raise HTTPException(422)
     search = q.strip().translate(DIGITS).lower()
     query = """
@@ -1489,6 +1765,7 @@ def filtered_orders(status, q, receipt, activation=""):
             FROM orders
         ) AS shown_orders
         WHERE (?='' OR shown_status=?)
+        AND (?='' OR COALESCE(json_extract(details, '$.payment_method'), 'CARD_TO_CARD')=?)
         AND (?='' OR json_extract(details, '$.has_receipt_image')=1)
         AND (?='' OR EXISTS (SELECT 1 FROM provisioning_jobs j WHERE j.order_id=shown_orders.id AND j.ready=0))
         AND (?='' OR instr(lower(id), ?)>0
@@ -1496,13 +1773,14 @@ def filtered_orders(status, q, receipt, activation=""):
             OR instr(lower(json_extract(details, '$.plan_title_fa')), ?)>0
             OR instr(json_extract(details, '$.tracking_number'), ?)>0)
     """
-    return query, (now(), status, status, receipt, activation, search, search, search, search, search)
+    return query, (now(), status, status, payment_method, payment_method, receipt, activation,
+                   search, search, search, search, search)
 
 
 @admin.get("/api/orders")
 def admin_orders(status: str = "", q: str = Query(default="", max_length=100), receipt: str = "",
-                 page: int = Query(default=1, ge=1, le=1_000_000), activation: str = ""):
-    query, values = filtered_orders(status, q, receipt, activation)
+                 page: int = Query(default=1, ge=1, le=1_000_000), activation: str = "", payment_method: str = ""):
+    query, values = filtered_orders(status, q, receipt, activation, payment_method)
     with transaction(write=False) as db:
         total = db.execute("SELECT count(*) " + query, values).fetchone()[0]
         ordering = "created, id" if activation else "created DESC, id DESC"
@@ -1514,14 +1792,17 @@ def admin_orders(status: str = "", q: str = Query(default="", max_length=100), r
 
 
 @admin.get("/api/exports/orders")
-def export_orders(status: str = "", q: str = Query(default="", max_length=100), receipt: str = "", activation: str = ""):
-    query, values = filtered_orders(status, q, receipt, activation)
+def export_orders(status: str = "", q: str = Query(default="", max_length=100), receipt: str = "",
+                  activation: str = "", payment_method: str = ""):
+    query, values = filtered_orders(status, q, receipt, activation, payment_method)
     output = StringIO()
     writer = csv.writer(output)
     writer.writerow(("order_id", "amount_toman", "status", "created_at_utc", "has_receipt_image"))
     with transaction(write=False) as db:
         rows = db.execute(
-            """SELECT id, COALESCE(json_extract(details, '$.wallet_paid_toman'), json_extract(details, '$.reconciled_amount'), amount) AS amount,
+            """SELECT id, COALESCE(CASE WHEN json_extract(details, '$.payment_method')='ONLINE_GATEWAY'
+                      THEN json_extract(details, '$.base_price_toman') END,
+                      json_extract(details, '$.wallet_paid_toman'), json_extract(details, '$.reconciled_amount'), amount) AS amount,
                       shown_status, created, json_extract(details, '$.has_receipt_image') AS image """
             + query + " ORDER BY created DESC, id DESC LIMIT ?",
             (*values, EXPORT_MAX_ROWS + 1),
@@ -1561,6 +1842,13 @@ def admin_activity(kind: str = "", page: int = Query(default=1, ge=1, le=1_000_0
             (*values, PAGE_SIZE, (page - 1) * PAGE_SIZE),
         )
         return {"total": total, "page_size": PAGE_SIZE, "events": [dict(row) for row in rows]}
+
+
+@admin.get("/api/tetrapay/status")
+def admin_tetrapay_status():
+    config = tetrapay.config()
+    return {"configured": config is not None, "enabled": bool(config and config.enabled),
+            "mode": config.mode if config else None}
 
 
 @admin.get("/api/orders/{order_id}")
@@ -2150,6 +2438,8 @@ def review(order_id: str, request: IncomingRequest, decision: str = Form(),
         raise HTTPException(422)
     with transaction() as db:
         row = db.execute("SELECT status, expires, details FROM orders WHERE id=?", (order_id,)).fetchone()
+        if row and json.loads(row["details"]).get("payment_method") == "ONLINE_GATEWAY":
+            raise HTTPException(409, "GATEWAY_MANAGED_ORDER")
         if row and receipt_revision is not None and receipt_revision != json.loads(row["details"]).get("receipt_revision", 0):
             raise HTTPException(409, "RECEIPT_CHANGED")
         required = "AWAITING_RECEIPT" if decision == "CANCEL" else "PENDING_REVIEW"

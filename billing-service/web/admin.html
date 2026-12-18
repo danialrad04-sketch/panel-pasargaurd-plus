@@ -237,7 +237,7 @@
         </section>
         <section id="settings" data-view hidden>
           <div class="page-heading"><h1>تنظیمات پرداخت</h1><p>کارت مقصد و اتصال به پنل پاسارگارد</p></div>
-          <div class="settings-work"><nav class="settings-menu" aria-label="بخش تنظیمات"><button type="button" class="button" data-settings="card" aria-controls="setting-card" aria-pressed="true">کارت مقصد</button><button type="button" class="button" data-settings="service" aria-controls="setting-service" aria-pressed="false">فعال‌سازی اشتراک</button><button type="button" class="button" data-settings="android-storefront" aria-controls="setting-android-storefront" aria-pressed="false">فروشگاه اندروید</button><button type="button" class="button" data-settings="release" aria-controls="setting-release" aria-pressed="false">انتشار برنامه</button><button type="button" class="button" data-settings="panel-updates" aria-controls="setting-panel-updates" aria-pressed="false">آپدیت پنل</button><button type="button" class="button" data-settings="history" aria-controls="setting-history" aria-pressed="false">تاریخچهٔ کارت</button></nav><div class="settings-grid">
+          <div class="settings-work"><nav class="settings-menu" aria-label="بخش تنظیمات"><button type="button" class="button" data-settings="card" aria-controls="setting-card" aria-pressed="true">کارت مقصد</button><button type="button" class="button" data-settings="tetrapay" aria-controls="setting-tetrapay" aria-pressed="false">درگاه تتراپی</button><button type="button" class="button" data-settings="service" aria-controls="setting-service" aria-pressed="false">فعال‌سازی اشتراک</button><button type="button" class="button" data-settings="android-storefront" aria-controls="setting-android-storefront" aria-pressed="false">فروشگاه اندروید</button><button type="button" class="button" data-settings="release" aria-controls="setting-release" aria-pressed="false">انتشار برنامه</button><button type="button" class="button" data-settings="panel-updates" aria-controls="setting-panel-updates" aria-pressed="false">آپدیت پنل</button><button type="button" class="button" data-settings="history" aria-controls="setting-history" aria-pressed="false">تاریخچهٔ کارت</button></nav><div class="settings-grid">
             <article class="surface" id="setting-card">
               <div class="section-head"><div><h2>اطلاعات کارت مقصد</h2><p>تغییرات برای سفارش‌های بعدی اعمال می‌شوند.</p></div></div>
               <form id="card-form" class="settings-form">
@@ -258,6 +258,19 @@
                 <fieldset id="group-options" hidden><legend>گروه‌های اشتراک جدید</legend><div id="provision-groups"></div></fieldset>
                 <button id="save-provision" type="submit" class="button primary" disabled>ذخیرهٔ اتصال</button>
               </form>
+            </article>
+            <article class="surface" id="setting-tetrapay" hidden>
+              <div class="section-head">
+                <div><h2>درگاه تتراپی</h2><p>وضعیت اتصال پرداخت آنلاین در برنامهٔ اندروید</p></div>
+              </div>
+              <div class="settings-form">
+                <dl>
+                  <div><dt>پیکربندی سرور</dt><dd id="tetrapay-configured" role="status">—</dd></div>
+                  <div><dt>پذیرش سفارش جدید</dt><dd id="tetrapay-enabled">—</dd></div>
+                  <div><dt>محیط درگاه</dt><dd id="tetrapay-mode">—</dd></div>
+                </dl>
+                <p>دامنهٔ همین سایت پرداخت را در پنل تتراپی ثبت کنید. کلید API و کلید وب‌هوک را در فایل خصوصی <code dir="ltr">billing-service/.env</code> میزبان سرویس پرداخت تنظیم کنید، ابتدا در حالت سندباکس آزمایش کنید و پس از تغییرات، سرویس را راه‌اندازی دوباره کنید.</p>
+              </div>
             </article>
             <article class="surface" id="setting-panel-updates" hidden>
               <div class="section-head"><div><h2>به‌روزرسانی پنل پرداخت</h2><p>دریافت نسخه‌های پایدار از GitHub</p></div></div>

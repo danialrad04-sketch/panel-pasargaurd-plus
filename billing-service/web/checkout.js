@@ -28,6 +28,22 @@ const panelOrigin = location.pathname === "/subscription" && parent !== window
   ? document.querySelector('meta[name="panel-origin"]')?.content : null;
 
 function statusText(order) {
+  if (order.payment_method === "ONLINE_GATEWAY") {
+    switch (order.status) {
+      case "AWAITING_RECEIPT":
+        return ["در انتظار پرداخت تتراپی", "برای ادامهٔ پرداخت، این سفارش را از تاریخچهٔ سفارش‌ها در برنامهٔ اندروید باز کنید."];
+      case "PENDING_REVIEW":
+        return ["در انتظار تأیید تتراپی", "اگر پرداخت کرده‌اید، دوباره پرداخت نکنید. وضعیت را از تاریخچهٔ سفارش‌ها در برنامهٔ اندروید پیگیری کنید."];
+      case "APPROVED":
+        if (order.gateway_sandbox) return ["پرداخت آزمایشی تأیید شد", "این تراکنش در محیط آزمایشی ثبت شده و اشتراک را تمدید نمی‌کند."];
+        if (order.activation_status === "READY") return ["تمدید شد", "پلن روی اشتراک شما اعمال شد."];
+        return ["پرداخت تتراپی تأیید شد", "نتیجهٔ اعمال پلن را از تاریخچهٔ سفارش‌ها پیگیری کنید."];
+      case "EXPIRED":
+        return ["مهلت پرداخت پایان یافت", "برای خرید، از برنامهٔ اندروید سفارش تازه‌ای ثبت کنید."];
+      case "REJECTED":
+        return ["پرداخت تتراپی رد شد", "برای پیگیری، جزئیات سفارش را در برنامهٔ اندروید بررسی کنید."];
+    }
+  }
   if (order.status === "APPROVED") {
     if (order.activation_status === "READY") return ["تمدید شد", "پلن روی اشتراک شما اعمال شد."];
     if (order.activation_status === "PENDING") return ["در حال تمدید", "واریز تأیید شد. منتظر اعمال پلن بمانید و دوباره پرداخت نکنید."];
@@ -132,18 +148,23 @@ function showOrder(order) {
   byId("status-description").textContent = description;
   byId("amount").textContent = money.format(order.final_price_toman) + " تومان";
   byId("order-id").textContent = order.id;
+  const gateway = order.payment_method === "ONLINE_GATEWAY";
   const awaiting = order.status === "AWAITING_RECEIPT";
+  const cardPayment = (order.payment_method ?? "CARD_TO_CARD") === "CARD_TO_CARD";
+  const awaitingCard = awaiting && cardPayment;
+  byId("gateway-method-row").hidden = !gateway;
+  byId("gateway-method").textContent = order.gateway_sandbox ? "تتراپی آزمایشی" : "درگاه تتراپی";
   byId("deadline-row").hidden = !awaiting;
   byId("deadline").textContent = datetime.format(order.expires_at_ms);
-  byId("payment-details").hidden = !awaiting;
-  byId("receipt-panel").hidden = order.has_receipt_image ||
+  byId("payment-details").hidden = !awaitingCard;
+  byId("receipt-panel").hidden = !cardPayment || order.has_receipt_image ||
     !["AWAITING_RECEIPT", "PENDING_REVIEW", "APPROVED"].includes(order.status);
-  byId("tracking").disabled = !awaiting;
-  byId("tracking").hidden = !awaiting;
-  document.querySelector('label[for="tracking"]').hidden = !awaiting;
+  byId("tracking").disabled = !awaitingCard;
+  byId("tracking").hidden = !awaitingCard;
+  document.querySelector('label[for="tracking"]').hidden = !awaitingCard;
   byId("receipt-panel").querySelector("summary").textContent =
-    awaiting ? "ارسال تصویر رسید یا شمارهٔ پیگیری" : "پیوست تصویر رسید";
-  if (awaiting) {
+    awaitingCard ? "ارسال تصویر رسید یا شمارهٔ پیگیری" : "پیوست تصویر رسید";
+  if (awaitingCard) {
     const card = order.destination_card;
     byId("card-number").textContent = card.card_number.replace(/(.{4})(?=.)/g, "$1 ");
     byId("card-owner").textContent = [card.holder_name_fa, card.bank_name_fa].filter(Boolean).join(" · ");
@@ -207,8 +228,12 @@ async function signIn(value) {
       row.append(radio, title, price);
       return row;
     });
+    const canPayByCard = !Array.isArray(catalog.payment_methods) || catalog.payment_methods.includes("CARD_TO_CARD");
     byId("choices").replaceChildren(...plans);
-    byId("plan-form").querySelector("button").disabled = !plans.length;
+    byId("plan-form").hidden = !canPayByCard;
+    byId("card-checkout-help").hidden = !canPayByCard;
+    byId("web-checkout-help").hidden = canPayByCard;
+    byId("plan-form").querySelector("button").disabled = !canPayByCard || !plans.length;
     for (const order of history.orders) orderList.set(order.id, order);
     byId("signin-form").reset();
     byId("signin").hidden = true;
@@ -216,7 +241,10 @@ async function signIn(value) {
     notice(plans.length ? "" : "در حال حاضر پلنی برای تمدید عرضه نشده است.");
     if (history.orders.length) showOrder(history.orders[0]);
     else renderHistory();
-    if (!panelOrigin) byId("choices").querySelector("input")?.focus();
+    if (!panelOrigin) {
+      if (canPayByCard) byId("choices").querySelector("input")?.focus();
+      else byId("signout").focus();
+    }
   } catch (error) {
     token = "";
     if (panelOrigin) byId("retry").hidden = false;
@@ -271,7 +299,7 @@ byId("plan-form").addEventListener("submit", (event) => {
   event.preventDefault();
   run(async () => {
     const plan = byId("choices").querySelector(":checked")?.value;
-    if (!plan) return;
+    if (!plan || byId("plan-form").hidden) return;
     notice("در حال ثبت سفارش…");
     if (!pendingKeys.has(plan)) pendingKeys.set(plan, crypto.randomUUID());
     const order = await request("orders", {
@@ -333,11 +361,13 @@ byId("receipt-form").addEventListener("submit", (event) => {
 
 byId("refresh").addEventListener("click", () => run(refreshOrder));
 byId("copy").addEventListener("click", () => run(async () => {
+  if (!selected || byId("payment-details").hidden) return;
   await navigator.clipboard.writeText(selected.destination_card.card_number);
   notice("شمارهٔ کارت کپی شد.");
 }));
 
 byId("copy-amount").addEventListener("click", () => run(async () => {
+  if (!selected || byId("payment-details").hidden) return;
   await navigator.clipboard.writeText(String(selected.final_price_toman));
   notice("مبلغ به تومان کپی شد.");
 }));

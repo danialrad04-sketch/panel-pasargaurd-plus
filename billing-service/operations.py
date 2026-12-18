@@ -392,9 +392,15 @@ class Operations:
             raise HTTPException(422)
         with self.transaction(write=False) as db:
             query = """
-                 SELECT 'receipt' AS kind, id, created, status, amount, NULL AS subject, 0 AS urgent, NULL AS team FROM orders WHERE status='PENDING_REVIEW'
+                 SELECT 'receipt' AS kind, id, created, status, amount, NULL AS subject, 0 AS urgent, NULL AS team
+                   FROM orders WHERE status='PENDING_REVIEW'
+                   AND COALESCE(json_extract(details, '$.payment_method'), 'CARD_TO_CARD')='CARD_TO_CARD'
                  UNION ALL SELECT 'deposit', digest, received, 'UNMATCHED', amount, NULL, 0, NULL FROM deposits WHERE order_id IS NULL
-                 UNION ALL SELECT 'activation', o.id, o.created, 'PENDING', o.amount, NULL, 0, NULL
+                 UNION ALL SELECT 'activation', o.id, o.created, 'PENDING',
+                   COALESCE(CASE WHEN json_extract(o.details, '$.payment_method')='ONLINE_GATEWAY'
+                       THEN json_extract(o.details, '$.base_price_toman') END,
+                     json_extract(o.details, '$.wallet_paid_toman'),
+                     json_extract(o.details, '$.reconciled_amount'), o.amount), NULL, 0, NULL
                    FROM orders o JOIN provisioning_jobs j ON j.order_id=o.id
                    WHERE o.status='APPROVED' AND j.ready=0
                  UNION ALL SELECT 'support', t.id, t.updated, t.status, NULL, t.subject,

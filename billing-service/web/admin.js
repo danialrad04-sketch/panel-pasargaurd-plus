@@ -13,7 +13,7 @@ const statusLabels = {
   APPROVED: "تأییدشده", REJECTED: "ردشده", EXPIRED: "منقضی",
   matched: "دارای سفارش", unmatched: "بدون سفارش",
 };
-const decisionLabels = { ADMIN_MATCHED: "تطبیق دستی واریز و تأیید پرداخت", ADMIN_EXPEDITED: "تسریع فعال‌سازی توسط مدیر", ADMIN_CANCEL: "لغو سفارش پرداخت‌نشده توسط مدیر", SMS_APPROVED: "تأیید خودکار با پیامک بانک", ADMIN_APPROVED: "تأیید دستی مدیر", ADMIN_REJECTED: "رد دستی مدیر" };
+const decisionLabels = { TETRAPAY_PAID: "تأیید پرداخت از تتراپی", TETRAPAY_TEST_PAID: "تأیید آزمایشی از تتراپی", ADMIN_MATCHED: "تطبیق دستی واریز و تأیید پرداخت", ADMIN_EXPEDITED: "تسریع فعال‌سازی توسط مدیر", ADMIN_CANCEL: "لغو سفارش پرداخت‌نشده توسط مدیر", SMS_APPROVED: "تأیید خودکار با پیامک بانک", ADMIN_APPROVED: "تأیید دستی مدیر", ADMIN_REJECTED: "رد دستی مدیر" };
 const activityLabels = {
   ...decisionLabels, SUPPORT_REPLY: "پاسخ پشتیبان", SUPPORT_TRIAGE: "ارجاع و اولویت گفت‌وگو", SUPPORT_NOTE: "یادداشت داخلی", SUPPORT_STATUS: "تغییر وضعیت گفت‌وگو", SERVICE_INCIDENT: "انتشار اطلاعیه", LOGIN: "ورود به پنل", LOGOUT: "خروج از پنل",
   RELEASE_UPDATED: "تغییر نسخهٔ برنامه", WALLET_PAID: "پرداخت از کیف پول", CUSTOMER_CANCELLED: "لغو اشتراک و ثبت اعتبار کیف پول", CATALOG_UPDATED: "تغییر پلن فروش", ANDROID_STOREFRONT_UPDATED: "تغییر فروشگاه اندروید", CARD_UPDATED: "تغییر کارت مقصد", PROVISIONING_UPDATED: "تغییر تنظیمات ساخت اشتراک",
@@ -114,6 +114,28 @@ function status(value) {
   return element;
 }
 
+function isGateway(order) {
+  return order.payment_method === "ONLINE_GATEWAY";
+}
+
+function methodLabel(order) {
+  if (isGateway(order)) return order.gateway_sandbox ? "تتراپی آزمایشی" : "درگاه تتراپی";
+  return order.payment_method === "WALLET" ? "کیف پول" : "کارت‌به‌کارت";
+}
+
+function orderStatus(order) {
+  const badge = status(order.status);
+  if (isGateway(order)) {
+    const labels = {
+      AWAITING_RECEIPT: "در انتظار پرداخت تتراپی",
+      PENDING_REVIEW: "در انتظار تأیید تتراپی",
+      APPROVED: order.gateway_sandbox ? "تأیید آزمایشی" : "تأیید تتراپی",
+    };
+    badge.textContent = labels[order.status] || badge.textContent;
+  }
+  return badge;
+}
+
 function table(target, columns, rows, empty) {
   if (!rows.length) {
     target.replaceChildren(node("p", empty, "empty"));
@@ -144,11 +166,12 @@ function ordersTable(target, orders, empty = "سفارشی در این فهرس�
   table(target, [["اشتراک و پلن"], ["مبلغ"], ["وضعیت"], ["زمان ثبت", "optional"], ["جزئیات"]], orders.map((order) => {
     const customer = node("div");
     customer.append(node("strong", order.subscriber || "—"), node("p", order.plan_title_fa));
-    if (order.has_receipt_image) customer.append(node("span", "عکس فیش", "receipt-flag"));
+    if (isGateway(order)) customer.append(node("span", methodLabel(order), "receipt-flag"));
+    else if (order.has_receipt_image) customer.append(node("span", "عکس فیش", "receipt-flag"));
+    const review = !isGateway(order) && order.status === "PENDING_REVIEW";
     return [
-      customer, money(order.final_price_toman), status(order.status), date(order.created_at_ms),
-      button(order.status === "PENDING_REVIEW" ? "بررسی فیش" : "جزئیات", () => showOrder(order.id),
-        order.status === "PENDING_REVIEW" ? "subtle" : "text-button"),
+      customer, money(order.final_price_toman), orderStatus(order), date(order.created_at_ms),
+      button(review ? "بررسی فیش" : "جزئیات", () => showOrder(order.id), review ? "subtle" : "text-button"),
     ];
   }), empty);
 }
@@ -204,6 +227,7 @@ function renderChart() {
 
 function renderReviewQueue(orders) {
   const queue = get("review-queue");
+  orders = orders.filter(order => !isGateway(order));
   if (!orders.length) {
     queue.replaceChildren(node("p", "رسیدی در صف بررسی نیست.", "empty"));
     return;
@@ -280,7 +304,9 @@ async function orderList(signal) {
 }
 
 async function receiptList(signal) {
-  const query = new URLSearchParams({ status: "PENDING_REVIEW", receipt: receiptFilter, page: receiptPage });
+  const query = new URLSearchParams({
+    status: "PENDING_REVIEW", payment_method: "CARD_TO_CARD", receipt: receiptFilter, page: receiptPage,
+  });
   const data = await request("/api/orders?" + query, { signal });
   if (signal.aborted) return;
   const last = Math.max(1, Math.ceil(data.total / data.page_size));
@@ -361,13 +387,14 @@ async function catalogList(signal) {
 for (const control of document.querySelectorAll("[data-settings]")) {
   control.addEventListener("click", () => {
     if (control.getAttribute("aria-pressed") === "true") return;
-    const wasStorefront = !get("setting-android-storefront").hidden;
+    const needsOwnLoad = ["android-storefront", "tetrapay"];
+    const wasSeparate = needsOwnLoad.some(key => !get("setting-" + key).hidden);
     for (const item of document.querySelectorAll("[data-settings]")) {
       const active = item === control;
       item.setAttribute("aria-pressed", String(active));
       get(item.getAttribute("aria-controls")).hidden = !active;
     }
-    if (wasStorefront || control.dataset.settings === "android-storefront") load();
+    if (wasSeparate || needsOwnLoad.includes(control.dataset.settings)) load();
   });
 }
 
@@ -659,8 +686,25 @@ storefrontForm.addEventListener("submit", async event => {
   }
 });
 
+async function loadTetrapayStatus(signal) {
+  get("tetrapay-configured").textContent = "در حال دریافت…";
+  get("tetrapay-enabled").textContent = "—";
+  get("tetrapay-mode").textContent = "—";
+  try {
+    const data = await request("/api/tetrapay/status", { signal });
+    if (signal.aborted) return;
+    get("tetrapay-configured").textContent = data.configured ? "تنظیم شده" : "تنظیم نشده";
+    get("tetrapay-enabled").textContent = data.enabled ? "فعال" : "غیرفعال";
+    get("tetrapay-mode").textContent = data.mode === "live" ? "واقعی" : data.mode === "sandbox" ? "آزمایشی (سندباکس)" : "—";
+  } catch (error) {
+    if (!signal.aborted) get("tetrapay-configured").textContent = "وضعیت در دسترس نیست";
+    throw error;
+  }
+}
+
 async function settings(signal) {
   if (!get("setting-android-storefront").hidden) return loadStorefront(signal);
+  if (!get("setting-tetrapay").hidden) return loadTetrapayStatus(signal);
   const [data, provision, appReleases, library] = await Promise.all([
     request("/api/card", { signal }), request("/api/provisioning", { signal }),
     request("/api/releases", { signal }), request("/api/apk", { signal }),
@@ -1116,14 +1160,16 @@ function navigate() {
 function detailList(order) {
   const list = node("dl", null, "details-list");
   const fields = [
-    ["وضعیت", status(order.status)], ["اشتراک", order.subscriber],
+    ["وضعیت", orderStatus(order)], ["روش پرداخت", methodLabel(order)], ["اشتراک", order.subscriber],
     ...(order.new_subscription ? [["ساخت اشتراک", order.activation_status === "READY" ? "آماده" :
       order.activation_status === "PENDING" ? "در صف فعال‌سازی" : "پس از تأیید پرداخت"]] : []),
     ["پلن", order.plan_title_fa],
-    ["شماره پیگیری", order.tracking_number], ["چهار رقم کارت پرداخت‌کننده", order.payer_card_last4],
-    ["کارت مقصد هنگام ثبت", order.destination_card?.card_number ? last4(order.destination_card.card_number.slice(-4)) : "—"],
-    ["دلیل تطبیق دستی", order.reconciliation_reason],
-    ["زمان ثبت رسید", order.submitted_at_ms ? date(order.submitted_at_ms) : "—"],
+    ...(!isGateway(order) ? [
+      ["شماره پیگیری", order.tracking_number], ["چهار رقم کارت پرداخت‌کننده", order.payer_card_last4],
+      ["کارت مقصد هنگام ثبت", order.destination_card?.card_number ? last4(order.destination_card.card_number.slice(-4)) : "—"],
+      ["دلیل تطبیق دستی", order.reconciliation_reason],
+      ["زمان ثبت رسید", order.submitted_at_ms ? date(order.submitted_at_ms) : "—"],
+    ] : []),
     ["زمان تصمیم", order.reviewed_at_ms ? date(order.reviewed_at_ms) : "—"],
     ["آماده‌شدن اشتراک", order.activation_ready_at_ms ? date(order.activation_ready_at_ms) : "—"],
     ["زمان ثبت", date(order.created_at_ms)], ["مهلت پرداخت", date(order.expires_at_ms)],
@@ -1173,10 +1219,16 @@ async function showOrder(orderId, message = "") {
     amount.append(node("span", "مبلغ سفارش"), node("strong", money(data.order.final_price_toman)));
     facts.append(amount, detailList(data.order));
     const receiptArea = node("section", null, "receipt-preview");
-    receiptArea.append(node("h3", "رسید پرداخت"));
+    const gateway = isGateway(data.order);
+    receiptArea.append(node("h3", gateway ? "تأیید درگاه" : "رسید پرداخت"));
     let approve;
     let viewedReceipt = !data.order.has_receipt_image;
-    if (data.order.has_receipt_image) {
+    if (gateway) {
+      const guidance = data.order.gateway_sandbox
+        ? "سفارش آزمایشی در تتراپی است و اشتراک را فعال نمی‌کند."
+        : "وضعیت این سفارش با پاسخ درگاه تتراپی به‌روز می‌شود.";
+      receiptArea.append(node("p", guidance, "text-muted"));
+    } else if (data.order.has_receipt_image) {
       const receipt = node("a");
       const revision = data.order.receipt_revision;
       const params = Number.isInteger(revision) ? "?" + new URLSearchParams({ revision }) : "";
@@ -1240,7 +1292,7 @@ async function showOrder(orderId, message = "") {
       }
       content.append(panel);
     }
-    if (["PENDING_REVIEW", "AWAITING_RECEIPT"].includes(data.order.status)) {
+    if (!gateway && ["PENDING_REVIEW", "AWAITING_RECEIPT"].includes(data.order.status)) {
       const actionTray = node("section", null, "order-decisions");
       actionTray.setAttribute("aria-label", "ثبت تصمیم");
       const actions = node("div", null, "dialog-actions");
