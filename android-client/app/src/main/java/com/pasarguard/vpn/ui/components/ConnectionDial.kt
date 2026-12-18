@@ -94,17 +94,17 @@ fun ConnectionDial(
             )
             val stroke = Stroke(.7.dp.toPx())
             val glow = Brush.radialGradient(
-                listOf(signal.copy(.18f), signal.copy(0f)), radius = (minOf(w, h) * .5f).coerceAtLeast(1f)
+                listOf(signal.copy(if (colors.isDark) .18f else .08f), signal.copy(0f)), radius = (minOf(w, h) * .5f).coerceAtLeast(1f)
             )
             onDrawBehind {
                 drawRect(glow)
-                drawPath(lines, ink, style = stroke)
+                if (colors.isDark) drawPath(lines, ink, style = stroke)
             }
         },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
-            modifier = Modifier.widthIn(max = 238.dp).fillMaxWidth().aspectRatio(1f)
+            modifier = Modifier.widthIn(max = 222.dp).fillMaxWidth().aspectRatio(1f)
                 .graphicsLayer { scaleX = travel; scaleY = travel }
                 .clickable(interactionSource = interaction, indication = null,
                     enabled = actionLabel != null, role = Role.Button, onClick = onClick),
@@ -114,52 +114,57 @@ fun ConnectionDial(
                 val r = size.minDimension / 2f
                 if (r <= 0f) return@Canvas
                 val dark = colors.isDark
-                val frost = if (dark) Color.White else scheme.primary
-                val shade = if (dark) scheme.background else Color.White
-                val halo = if (status == ConnectionStatus.CONNECTED) .41f else .24f
-                drawCircle(Brush.radialGradient(
-                    0f to accent.copy(.03f), .55f to accent.copy(halo), 1f to accent.copy(0f)
-                ))
-                // Calibrated ticks and highlights sit behind the curved glass rim.
-                repeat(72) { tick ->
-                    rotate(tick * 5f) {
-                        val major = tick % 6 == 0
-                        drawLine(accent.copy(if (major) .8f else .37f),
-                            Offset(r, r * .054f), Offset(r, r * if (major) .125f else .09f),
-                            strokeWidth = r * if (major) .015f else .009f, cap = StrokeCap.Round)
-                    }
-                }
+                val glass = if (dark) scheme.surface else Color(0xFFF9FCFF)
+                val highlight = Color.White
+                val core = r * .68f
                 val edge = Brush.sweepGradient(listOf(
-                    accent.copy(.12f), accent.copy(.9f), frost.copy(.65f),
-                    accent.copy(.18f), frost.copy(.88f), accent.copy(.12f)
+                    accent.copy(.35f), highlight.copy(.96f), accent.copy(.48f),
+                    accent.copy(.70f), highlight.copy(.95f), accent.copy(.35f)
                 ))
-                drawCircle(accent.copy(.08f), r * .82f)
-                drawCircle(edge, r * .82f, style = Stroke(r * .009f))
-                drawCircle(Brush.radialGradient(
-                    0f to shade, .78f to shade.copy(.83f), 1f to accent.copy(.47f),
-                    radius = r * .72f
-                ), r * .72f)
-                drawCircle(Brush.linearGradient(listOf(
-                    Color.White.copy(if (dark) .32f else .95f), accent.copy(.09f),
-                    shade.copy(.25f), accent.copy(.31f)
-                )), r * .70f)
-                drawCircle(edge, r * .71f, style = Stroke(r * .018f))
-                drawCircle(accent.copy(.34f), r * .64f, style = Stroke(r * .006f))
+                val shadowCenter = center + Offset(0f, r * .09f)
+                drawCircle(
+                    Brush.radialGradient(
+                        listOf(accent.copy(if (dark) .28f else .16f), Color.Transparent),
+                        center = shadowCenter, radius = r * .89f
+                    ), r * .89f, shadowCenter
+                )
+                drawCircle(accent.copy(if (dark) .26f else .16f), r * .88f, style = Stroke(r * .008f))
+                drawCircle(accent.copy(.22f), r * .77f, style = Stroke(r * .012f))
+                // Offset the brightest point from center to give the glass lens volume.
+                drawCircle(
+                    Brush.radialGradient(
+                        0f to (if (dark) Color(0xFF667C9C) else highlight),
+                        .63f to glass,
+                        1f to lerp(glass, accent, if (dark) .34f else .24f),
+                        center = center - Offset(r * .24f, r * .29f),
+                        radius = r * .99f
+                    ), core
+                )
+                drawCircle(edge, core, style = Stroke(r * .026f))
+                drawCircle(highlight.copy(if (dark) .18f else .71f), core - r * .034f,
+                    style = Stroke(r * .009f))
+                val specular = core * .88f
+                drawArc(
+                    highlight.copy(if (dark) .58f else .94f), 202f, 93f, false,
+                    topLeft = center - Offset(specular, specular),
+                    size = androidx.compose.ui.geometry.Size(specular * 2f, specular * 2f),
+                    style = Stroke(r * .023f, cap = StrokeCap.Round)
+                )
                 rotate(rotation?.value ?: 0f) {
-                    val half = r * .776f
+                    val half = r * .77f
                     drawArc(Brush.sweepGradient(listOf(accent.copy(0f), accent.copy(.32f), accent)),
-                        202f, 157f, false, topLeft = Offset(r - half, r - half),
+                        if (busy) 246f else 285f, if (busy) 114f else 75f, false, topLeft = Offset(r - half, r - half),
                         size = androidx.compose.ui.geometry.Size(half * 2, half * 2),
-                        style = Stroke(r * .034f, cap = StrokeCap.Round))
+                        style = Stroke(r * .022f, cap = StrokeCap.Round))
                     val point = center + Offset(half, 0f)
                     drawCircle(Brush.radialGradient(listOf(accent.copy(.82f), accent.copy(0f)),
                         center = point, radius = r * .16f), r * .16f, point)
-                    drawCircle(accent, r * .038f, point)
-                    drawCircle(Color.White, r * .020f, point)
+                    drawCircle(accent, r * .022f, point)
+                    drawCircle(Color.White, r * .011f, point)
                 }
             }
             Column(Modifier.fillMaxWidth(.77f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Rounded.PowerSettingsNew, null, tint = accent, modifier = Modifier.size(50.dp))
+                Icon(Icons.Rounded.PowerSettingsNew, null, tint = accent, modifier = Modifier.size(43.dp))
                 if (actionLabel != null) {
                     Text(actionLabel, style = MaterialTheme.typography.labelLarge,
                         color = scheme.onSurface, textAlign = TextAlign.Center)
