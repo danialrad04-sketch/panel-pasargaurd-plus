@@ -22,7 +22,8 @@ from itertools import pairwise
 from pathlib import Path
 from typing import Annotated, Literal
 from urllib.error import HTTPError as UpstreamHTTPError, URLError
-from urllib.parse import urlsplit
+from html import escape
+from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
@@ -61,7 +62,7 @@ WEB = Path(__file__).with_name("web")
 # Keep each customer page paired with its own scripts and stylesheet on upgrades.
 WEB_REVISIONS = {
     name: hashlib.sha256((WEB / name).read_bytes()).hexdigest()[:16]
-    for name in ("checkout.css", "checkout.js", "customer.css", "customer.js")
+    for name in ("store.css", "checkout.css", "checkout.js", "customer.css", "customer.js")
 }
 
 
@@ -485,7 +486,49 @@ def health():
     return {"status": "ok"}
 
 
+def fa_number(value):
+    return f"{value:,}".translate(str.maketrans("0123456789,", "۰۱۲۳۴۵۶۷۸۹٬"))
+
+
+def store_card(plan, featured):
+    volume = plan.get("data_limit_gb")
+    devices = plan.get("max_devices")
+    days = plan["duration_days"]
+    price = plan["price_toman"]
+    old = plan.get("old_price_toman")
+    badge = "پیشنهاد ویژه" if featured else plan.get("tag_fa")
+    specs = [fa_number(volume) + " گیگابایت" if volume else "حجم نامحدود",
+             fa_number(days) + " روز" if days else "بدون محدودیت زمانی"]
+    if devices:
+        specs.append(f"{fa_number(devices)} دستگاه")
+    details = "".join(f"<li>{escape(item)}</li>" for item in plan.get("features_fa", []))
+    return f"""
+    <article class="{'featured' if featured else ''}">
+      <header><span>{' • '.join(specs)}</span>{f'<b>{escape(badge)}</b>' if badge else ''}</header>
+      <h3>{escape(plan["title_fa"])}</h3>
+      <ul>{details}</ul>
+      <div class="price">{f'<del>{fa_number(old)}</del>' if old and old > price else ''}
+      <strong>{fa_number(price)}</strong> تومان</div>
+      <a class="btn" href="/customer?plan={quote(plan['id'], safe='')}">انتخاب و خرید <span>←</span></a>
+    </article>"""
+
+
 @app.get("/")
+def store():
+    with transaction(write=False) as db:
+        plans = sale_plans(db, {"plans": configured_plans(db)})
+        featured = storefront_config(db).featured_plan_id
+    cards = "".join(store_card(p, p["id"] == featured) for p in plans)
+    page = customer_html("store.html").replace("<!--plans-->", cards or "<p>در حال حاضر بسته‌ای برای فروش موجود نیست.</p>")
+    return HTMLResponse(page, headers=CHECKOUT_HEADERS)
+
+
+@app.get("/store.css")
+def store_styles():
+    return FileResponse(WEB / "store.css", media_type="text/css", headers=CHECKOUT_HEADERS)
+
+
+@app.get("/renew")
 def checkout():
     return HTMLResponse(customer_html("checkout.html"), headers=CHECKOUT_HEADERS)
 

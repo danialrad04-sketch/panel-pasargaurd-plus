@@ -67,12 +67,14 @@ def deploy(updater):
     try:
         switch(SERVICE, candidate)
         base = "http://127.0.0.1:8087"
-        for route in ("/", "/subscription", "/customer"):
+        for route in ("/", "/renew", "/subscription", "/customer"):
             with urlopen(base + route, timeout=8) as response:
                 page = response.read(100000)
             if route == "/subscription" and b"panel-origin" not in page:
                 raise RuntimeError("Missing renewal page: " + route)
             names = ("checkout.css", "customer.css", "customer.js") if route == "/customer" else ("checkout.css", "checkout.js")
+            if route == "/":
+                names = ("store.css",)
             for name in names:
                 expected = (HERE / "web" / name).read_bytes()
                 revision = hashlib.sha256(expected).hexdigest()[:16]

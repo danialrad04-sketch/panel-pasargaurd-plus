@@ -197,6 +197,7 @@ def test_storefront_settings_follow_admin_changes_without_changing_plans(service
     public = client.get(plans_url, headers=TOKEN).json()
     assert public["storefront"]["featured_plan_id"] is None
     assert featured not in [plan["id"] for plan in public["plans"]]
+    assert f"/customer?plan={featured}" not in client.get("/").text
     assert client.get(admin_url).json()["featured_plan_id"] == featured
 
 
@@ -250,12 +251,14 @@ def test_card_order_rejects_stale_terms_at_the_same_price(service):
     assert accepted.status_code == 200
 
 
-@pytest.mark.parametrize("route", ["/", "/subscription", "/customer"])
+@pytest.mark.parametrize("route", ["/", "/renew", "/subscription", "/customer"])
 def test_customer_page_asset_versions(service, route):
     client, _ = service
     page = client.get(route)
     assert page.headers["cache-control"] == "no-store"
     names = ["checkout.css", "customer.css", "customer.js"] if route == "/customer" else ["checkout.css", "checkout.js"]
+    if route == "/":
+        names = ["store.css"]
     for name in names:
         revision = hashlib.sha256((HERE / "web" / name).read_bytes()).hexdigest()[:16]
         url = f"/{name}?v={revision}"
@@ -264,3 +267,14 @@ def test_customer_page_asset_versions(service, route):
         asset = client.get(url)
         assert asset.headers["cache-control"] == "no-store"
         assert hashlib.sha256(asset.content).hexdigest()[:16] == revision
+
+
+def test_public_store(service):
+    client, _ = service
+    page = client.get("/")
+    assert page.status_code == 200 and "۰" in page.text
+    assert "0" * 16 not in page.text
+    assert "/customer?plan=renew_1m_50g" in page.text
+    card = main.store_card(dict(id="a&b", title_fa="<script>", duration_days=30, price_toman=100,
+                                features_fa=["<img>"]), True)
+    assert "<script>" not in card and "<img>" not in card and "?plan=a%26b" in card

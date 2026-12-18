@@ -245,9 +245,12 @@ async function load() {
     option.dataset.price = plan.price_toman;
     return option;
   }));
+  const requested = new URLSearchParams(location.search).get("plan");
+  if (requested) el("plan").value = requested;
   el("buy").disabled = !webCheckout || !plans.length;
   updatePurchase();
   if (!plans.length) return "فعلاً پلنی برای فروش وجود ندارد.";
+  if (requested && !el("plan").value) return "بستهٔ انتخابی دیگر عرضه نمی‌شود. بستهٔ دیگری انتخاب کنید.";
 }
 
 function updatePurchase() {
