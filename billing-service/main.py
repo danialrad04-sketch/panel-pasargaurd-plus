@@ -282,6 +282,9 @@ def initialize():
             token TEXT UNIQUE, payment_url TEXT, payable_rials INTEGER,
             start_after INTEGER NOT NULL DEFAULT 0, verify_after INTEGER NOT NULL DEFAULT 0
         )""")
+        db.execute("""CREATE TABLE IF NOT EXISTS tetrapay_settings (
+            id INTEGER PRIMARY KEY CHECK(id=1), payload BLOB NOT NULL
+        )""")
         operations.initialize(db)
         repair_uploaded_release_version(db)
 
@@ -735,7 +738,7 @@ def present(row, *, admin=False):
 
 @app.get("/v1/billing/plans")
 def list_plans(actor=Depends(billing_actor)):
-    gateway = tetrapay.config()
+    gateway = gateway_config()
     gateway_enabled = gateway is not None and gateway.enabled
     with transaction(write=False) as db:
         result = catalog(db, require_card=not gateway_enabled)
@@ -843,7 +846,7 @@ def create_order(body: OrderRequest, idempotency_key: Annotated[UUID, Header()],
     with transaction(write=False) as db:
         if previous := replay_order(db, actor, key, body):
             return previous
-    gateway = tetrapay.config() if with_gateway else None
+    gateway = gateway_config() if with_gateway else None
     if with_gateway and (gateway is None or not gateway.enabled):
         raise HTTPException(503, "GATEWAY_UNAVAILABLE")
     if actor.is_guest:
@@ -858,6 +861,8 @@ def create_order(body: OrderRequest, idempotency_key: Annotated[UUID, Header()],
     with transaction() as db:
         if previous := replay_order(db, actor, key, body):
             return previous
+        if with_gateway and gateway_config(db) != gateway:
+            raise HTTPException(409, "GATEWAY_UNAVAILABLE")
         current = now()
         recent = db.execute(
             "SELECT count(*) FROM orders WHERE owner=? AND created>?",
@@ -971,8 +976,8 @@ def tetrapay_order(db, order_id, owner=None):
     return row
 
 
-def gateway_config_for(mode):
-    config = tetrapay.config()
+def gateway_config_for(db, mode):
+    config = gateway_config(db)
     if config is None or config.mode != mode:
         raise HTTPException(503, "GATEWAY_UNAVAILABLE")
     return config
@@ -988,7 +993,8 @@ def gateway_rials(value):
 def validate_gateway_order(row, result):
     details = json.loads(row["details"])
     base_rials = details["base_price_toman"] * 10
-    if (result.get("token") != row["gateway_token"]
+    if (("sandbox" in result and result["sandbox"] is not (row["gateway_mode"] == "sandbox"))
+            or result.get("token") != row["gateway_token"]
             or result.get("order_id") != row["id"]
             or result.get("currency", "IRR") != "IRR"
             or gateway_rials(result.get("amount")) != base_rials
@@ -1026,7 +1032,7 @@ def start_gateway_checkout(order_id: str, actor=Depends(billing_actor)):
         current = now()
         if row["status"] not in ("AWAITING_RECEIPT", "PENDING_REVIEW") or row["expires"] <= current:
             raise HTTPException(409, "GATEWAY_LINK_CLOSED")
-        config = gateway_config_for(row["gateway_mode"])
+        config = gateway_config_for(db, row["gateway_mode"])
         target = json.loads(row["details"]).get("renewal_target")
         if target and db.execute(
             "SELECT 1 FROM customer_refunds WHERE 'pg_' || substr(order_id,1,28)=?", (target,),
@@ -1088,7 +1094,7 @@ def verify_gateway_order(order_id, owner=None):
         current = now()
         if row["verify_after"] > current:
             return present(row)
-        config = gateway_config_for(row["gateway_mode"])
+        config = gateway_config_for(db, row["gateway_mode"])
         token = row["gateway_token"]
         db.execute("UPDATE tetrapay_payments SET verify_after=? WHERE order_id=?", (current + 10_000, order_id))
 
@@ -1138,7 +1144,7 @@ def tetrapay_return(token: str = Query(default="", max_length=128)):
 
 @app.post(TETRAPAY_WEBHOOK_PATH, status_code=204)
 async def tetrapay_webhook(request: IncomingRequest):
-    config = tetrapay.config()
+    config = await asyncio.to_thread(gateway_config)
     if config is None:
         raise HTTPException(503, "GATEWAY_UNAVAILABLE")
     raw = bytearray()
@@ -1887,11 +1893,73 @@ def admin_activity(kind: str = "", page: int = Query(default=1, ge=1, le=1_000_0
         return {"total": total, "page_size": PAGE_SIZE, "events": [dict(row) for row in rows]}
 
 
+def gateway_cipher():
+    key = hmac.digest(setting("BILLING_KEY").encode(), b"tetrapay-settings:v1", "sha256")
+    return Fernet(base64.urlsafe_b64encode(key))
+
+
+def gateway_config(db=None):
+    if db is None:
+        with transaction(write=False) as connection:
+            return gateway_config(connection)
+    row = db.execute("SELECT payload FROM tetrapay_settings WHERE id=1").fetchone()
+    if not row:
+        return tetrapay.config()
+    try:
+        return tetrapay.Config(**json.loads(gateway_cipher().decrypt(row["payload"])))
+    except InvalidToken:
+        # Never silently fall back to another merchant or mode after a key change.
+        raise HTTPException(503, "GATEWAY_KEY_UNAVAILABLE") from None
+
+
 @admin.get("/api/tetrapay/status")
 def admin_tetrapay_status():
-    config = tetrapay.config()
+    config = gateway_config()
+    origin = setting("BILLING_PUBLIC_URL")
     return {"configured": config is not None, "enabled": bool(config and config.enabled),
-            "mode": config.mode if config else None}
+            "mode": config.mode if config else None, "website": origin,
+            "callback_url": origin + TETRAPAY_RETURN_PATH, "webhook_url": origin + TETRAPAY_WEBHOOK_PATH}
+
+
+@admin.put("/api/tetrapay/settings", status_code=204)
+async def save_gateway_settings(request: IncomingRequest):
+    verify_admin_origin(request)
+    # Parse privately so validation errors cannot reflect secret inputs.
+    raw = bytearray()
+    async for chunk in request.stream():
+        if len(raw) + len(chunk) > 4096:
+            raise HTTPException(413)
+        raw.extend(chunk)
+    try:
+        body = json.loads(raw)
+    except (ValueError, RecursionError):
+        raise HTTPException(422, "GATEWAY_INVALID_SETTINGS") from None
+    if (not isinstance(body, dict) or set(body) != {"mode", "enabled", "api_key", "webhook_secret"}
+            or body["mode"] not in ("live", "sandbox") or type(body["enabled"]) is not bool
+            or not all(isinstance(body[k], str) for k in ("api_key", "webhook_secret"))):
+        raise HTTPException(422, "GATEWAY_INVALID_SETTINGS")
+
+    def persist():
+        with transaction() as db:
+            previous = gateway_config(db)
+            for key, pattern in (("api_key", r"tp_live_[!-~]{8,504}"), ("webhook_secret", r"whsec_[!-~]{12,512}")):
+                value = body[key].strip()
+                if not value and previous:
+                    body[key] = getattr(previous, key)
+                elif not re.fullmatch(pattern, value):
+                    raise HTTPException(422, "GATEWAY_INVALID_SETTINGS")
+                else:
+                    body[key] = value
+            if (previous and previous.mode == "live" and body["mode"] != "live" and db.execute(
+                    """SELECT 1 FROM tetrapay_payments g JOIN orders o ON o.id=g.order_id
+                       WHERE g.mode='live' AND o.status IN ('AWAITING_RECEIPT','PENDING_REVIEW')
+                       AND (o.expires>? OR o.status='PENDING_REVIEW') LIMIT 1""", (now(),)).fetchone()):
+                raise HTTPException(409, "GATEWAY_OPEN_ORDERS")
+            payload = gateway_cipher().encrypt(json.dumps(body).encode())
+            db.execute("INSERT OR REPLACE INTO tetrapay_settings VALUES (1, ?)", (payload,))
+            log_admin_activity(db, "TETRAPAY_SETTINGS", now())
+
+    await asyncio.to_thread(persist)
 
 
 @admin.get("/api/orders/{order_id}")

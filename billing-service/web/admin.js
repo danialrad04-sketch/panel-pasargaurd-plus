@@ -15,6 +15,7 @@ const statusLabels = {
 };
 const decisionLabels = { TETRAPAY_PAID: "تأیید پرداخت از تتراپی", TETRAPAY_TEST_PAID: "تأیید آزمایشی از تتراپی", ADMIN_MATCHED: "تطبیق دستی واریز و تأیید پرداخت", ADMIN_EXPEDITED: "تسریع فعال‌سازی توسط مدیر", ADMIN_CANCEL: "لغو سفارش پرداخت‌نشده توسط مدیر", SMS_APPROVED: "تأیید خودکار با پیامک بانک", ADMIN_APPROVED: "تأیید دستی مدیر", ADMIN_REJECTED: "رد دستی مدیر" };
 const activityLabels = {
+  TETRAPAY_SETTINGS: "تنظیم درگاه تتراپی",
   ...decisionLabels, SUPPORT_REPLY: "پاسخ پشتیبان", SUPPORT_TRIAGE: "ارجاع و اولویت گفت‌وگو", SUPPORT_NOTE: "یادداشت داخلی", SUPPORT_STATUS: "تغییر وضعیت گفت‌وگو", SERVICE_INCIDENT: "انتشار اطلاعیه", LOGIN: "ورود به پنل", LOGOUT: "خروج از پنل",
   RELEASE_UPDATED: "تغییر نسخهٔ برنامه", WALLET_PAID: "پرداخت از کیف پول", CUSTOMER_CANCELLED: "لغو اشتراک و ثبت اعتبار کیف پول", CATALOG_UPDATED: "تغییر پلن فروش", ANDROID_STOREFRONT_UPDATED: "تغییر فروشگاه اندروید", CARD_UPDATED: "تغییر کارت مقصد", PROVISIONING_UPDATED: "تغییر تنظیمات ساخت اشتراک",
 };
@@ -85,6 +86,9 @@ async function request(path, options = {}) {
     }
     const detail = (await response.json().catch(() => null))?.detail;
     const messages = {
+      GATEWAY_OPEN_ORDERS: "ابتدا سفارش‌های واقعی باز را تعیین تکلیف کنید.",
+      GATEWAY_INVALID_SETTINGS: "کلید API با tp_live_ و کلید وب‌هوک با whsec_ شروع می‌شود. هر دو را بررسی کنید.",
+      GATEWAY_KEY_UNAVAILABLE: "کلید رمزگذاری سرور تغییر کرده است. مقدار قبلی BILLING_KEY را بازیابی کنید.",
       APK_METADATA_MISMATCH: "نام بسته، نسخه، شمارهٔ ساخت یا معماری با اطلاعات فایل APK هماهنگ نیست.",
       INVALID_APK: "اطلاعات فایل APK معتبر یا قابل خواندن نیست.",
       STOREFRONT_PLAN_NOT_OFFERED: "پلن پیشنهادی دیگر قابل خرید نیست. پلن دیگری یا انتخاب خودکار را برگزینید.",
@@ -686,13 +690,66 @@ storefrontForm.addEventListener("submit", async event => {
   }
 });
 
+const tetraForm = get("tetra-form");
+const tetraMessage = get("tetra-notice");
+function displayGateway(data) {
+  get("tetra-env").value = data.mode || "sandbox";
+  get("tetra-switch").value = data.enabled ? "on" : "off";
+  get("tetra-addresses").replaceChildren();
+  for (const [label, url] of [["وب‌سایت", data.website], ["بازگشت (Callback)", data.callback_url], ["وب‌هوک (Webhook)", data.webhook_url]]) {
+    const field = node("label", label, "field");
+    const input = document.createElement("input");
+    input.dir = "ltr";
+    input.readOnly = true;
+    input.value = url;
+    field.append(input);
+    const copy = node("button", "کپی", "button subtle");
+    copy.type = "button";
+    copy.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(url);
+        setNotice("آدرس " + label + " کپی شد.", false, tetraMessage);
+      } catch {
+        input.select();
+        setNotice("آدرس انتخاب شد. آن را کپی کنید.", false, tetraMessage);
+      }
+    };
+    get("tetra-addresses").append(field, copy);
+  }
+  get("tetra-save").disabled = false;
+}
+
+tetraForm.onsubmit = async event => {
+  event.preventDefault();
+  const mode = get("tetra-env").value;
+  const enabled = get("tetra-switch").value === "on";
+  if (enabled && mode === "live" && !confirm("پرداخت واقعی برای کاربران اندروید فعال شود؟")) return;
+  get("tetra-save").disabled = true;
+  try {
+    await request("/api/tetrapay/settings", {
+      method: "PUT", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({mode, enabled, api_key: get("tetra-api").value, webhook_secret: get("tetra-secret").value}),
+    });
+    setNotice("تنظیمات ذخیره شد. برای بررسی اتصال، یک پرداخت آزمایشی انجام دهید.", false, tetraMessage);
+    await load();
+  } catch (error) {
+    setNotice(error.message, true, tetraMessage);
+    get("tetra-save").disabled = false;
+  } finally {
+    get("tetra-api").value = get("tetra-secret").value = "";
+  }
+};
+
 async function loadTetrapayStatus(signal) {
+  get("tetra-save").disabled = true;
+  tetraForm.reset();
   get("tetrapay-configured").textContent = "در حال دریافت…";
   get("tetrapay-enabled").textContent = "—";
   get("tetrapay-mode").textContent = "—";
   try {
     const data = await request("/api/tetrapay/status", { signal });
     if (signal.aborted) return;
+    displayGateway(data);
     get("tetrapay-configured").textContent = data.configured ? "تنظیم شده" : "تنظیم نشده";
     get("tetrapay-enabled").textContent = data.enabled ? "فعال" : "غیرفعال";
     get("tetrapay-mode").textContent = data.mode === "live" ? "واقعی" : data.mode === "sandbox" ? "آزمایشی (سندباکس)" : "—";

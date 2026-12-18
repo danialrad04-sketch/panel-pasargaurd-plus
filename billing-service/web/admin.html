@@ -269,7 +269,20 @@
                   <div><dt>پذیرش سفارش جدید</dt><dd id="tetrapay-enabled">—</dd></div>
                   <div><dt>محیط درگاه</dt><dd id="tetrapay-mode">—</dd></div>
                 </dl>
-                <p>دامنهٔ همین سایت پرداخت را در پنل تتراپی ثبت کنید. کلید API و کلید وب‌هوک را در فایل خصوصی <code dir="ltr">billing-service/.env</code> میزبان سرویس پرداخت تنظیم کنید، ابتدا در حالت سندباکس آزمایش کنید و پس از تغییرات، سرویس را راه‌اندازی دوباره کنید.</p>
+                <h3>۱. ثبت در تتراپی</h3>
+                <p>دامنهٔ سایت و آدرس وب‌هوک را در تنظیمات همان درگاه وارد کنید. آدرس بازگشت همراه هر سفارش ارسال می‌شود.</p>
+                <div id="tetra-addresses"></div>
+                <h3>۲. اتصال برنامهٔ اندروید</h3>
+                <form id="tetra-form" class="settings-form" autocomplete="off" method="post">
+                  <label class="field">کلید API درگاه<input id="tetra-api" dir="ltr" type="password" maxlength="512" placeholder="tp_live_…" autocomplete="new-password"></label>
+                  <label class="field">کلید امضای وب‌هوک<input id="tetra-secret" dir="ltr" type="password" maxlength="512" placeholder="whsec_…" autocomplete="new-password"></label>
+                  <p>کلید وب‌هوک فقط یک‌بار در تتراپی نمایش داده می‌شود. کلیدهای ذخیره‌شده را برای حفظ مقدار فعلی خالی بگذارید.</p>
+                  <label class="field">محیط پرداخت<select id="tetra-env"><option value="sandbox">آزمایشی (سندباکس)</option><option value="live">واقعی</option></select></label>
+                  <label class="field">سفارش جدید در اندروید<select id="tetra-switch"><option value="off">غیرفعال</option><option value="on">فعال</option></select></label>
+                  <p>در حالت آزمایشی، سندباکس را در تتراپی هم روشن کنید. در این حالت مشتریان برنامه نیز پرداخت آزمایشی می‌بینند و اشتراک واقعی دریافت نمی‌کنند. پیش از تغییر کلیدها سفارش‌های باز را بررسی کنید.</p>
+                  <button class="button primary" id="tetra-save" disabled>ذخیرهٔ تنظیمات</button>
+                </form>
+                <p id="tetra-notice" role="status" hidden></p>
               </div>
             </article>
             <article class="surface" id="setting-panel-updates" hidden>

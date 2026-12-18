@@ -106,10 +106,13 @@ def test_tetrapay_orders_in_existing_web_surfaces(service, monkeypatch):
         page.get_by_text("تنظیم نشده", exact=True).wait_for()
         assert page.locator("#tetrapay-enabled").inner_text() == "غیرفعال"
 
-        monkeypatch.setenv("TETRAPAY_ENABLED", "true")
-        monkeypatch.setenv("TETRAPAY_MODE", "sandbox")
-        monkeypatch.setenv("TETRAPAY_API_KEY", "fictional-test-tetra-api-key")
-        monkeypatch.setenv("TETRAPAY_WEBHOOK_SECRET", "whsec_fictional-test-secret")
+        assert page.locator("#tetra-addresses input").nth(1).input_value() == PAY + main.TETRAPAY_RETURN_PATH
+        page.fill("#tetra-api", "tp_live_synthetic-testing-key")
+        page.fill("#tetra-secret", "whsec_fictional-test-secret")
+        page.select_option("#tetra-switch", "on")
+        page.click("#tetra-save")
+        page.get_by_text("تنظیم شده", exact=True).wait_for()
+        assert page.input_value("#tetra-api") == page.input_value("#tetra-secret") == ""
         monkeypatch.delenv("DESTINATION_CARD")
         page.goto(PAY + "/renew")
         page.fill("#subscription", "synthetic123")

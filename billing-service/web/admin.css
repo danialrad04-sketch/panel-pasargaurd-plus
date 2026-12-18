@@ -582,3 +582,7 @@ dialog::backdrop { background: #031a2d85; backdrop-filter: blur(4px); }
 @media (max-width: 580px) {
   .storefront-group .field-pair { grid-template-columns: minmax(0, 1fr); }
 }
+
+#tetra-addresses {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:.8rem}
+#tetra-addresses .field,#tetra-form .field {min-width:0}
+#tetra-notice[data-error] {color:var(--danger,#b91c1c)}

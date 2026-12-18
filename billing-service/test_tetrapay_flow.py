@@ -199,7 +199,9 @@ def test_manual_card_operations_cannot_settle_gateway_orders(gateway):
     assert client.post("/admin/login", headers=ORIGIN, follow_redirects=False, data={
         "username": "admin", "password": os.environ["ADMIN_PASSWORD"],
     }).status_code == 303
-    assert client.get("/admin/api/tetrapay/status").json() == {"configured": True, "enabled": True, "mode": "live"}
+    assert client.get("/admin/api/tetrapay/status").json() == {
+        "configured": True, "enabled": True, "mode": "live", "website": PAY,
+        "callback_url": PAY + main.TETRAPAY_RETURN_PATH, "webhook_url": PAY + main.TETRAPAY_WEBHOOK_PATH}
     assert client.get("/admin/api/orders", params={"status": "PENDING_REVIEW", "payment_method": "CARD_TO_CARD"}).json()["total"] == 0
     assert client.post(f"/admin/orders/{order['id']}", headers=ORIGIN, data={"decision": "APPROVED"}).status_code == 409
     assert client.get(path, headers=TOKEN).json()["status"] == "PENDING_REVIEW"
@@ -218,3 +220,39 @@ def test_gateway_catalog_and_checkout_can_operate_without_destination_card(gatew
     assert create_checkout(client).status_code == 200
     monkeypatch.setenv("TETRAPAY_ENABLED", "false")
     assert client.get("/v1/billing/plans", headers=TOKEN).status_code == 503
+
+
+def test_private_gateway_settings(gateway):
+    client, _, _ = gateway
+    path = "/admin/api/tetrapay/settings"
+    settings = dict(mode="live", enabled=True, api_key="tp_live_synthetic-not-real",
+                    webhook_secret="whsec_synthetic-testing-secret")
+    assert client.put(path, headers=ORIGIN, json=settings).status_code == 401
+    client.post("/admin/login", headers=ORIGIN, follow_redirects=False,
+                data={"username": "admin", "password": os.environ["ADMIN_PASSWORD"]})
+    assert client.put(path, json=settings).status_code == 403
+    invalid = client.put(path, headers=ORIGIN, json=dict(settings, api_key="invalid"))
+    assert invalid.status_code == 422 and settings["webhook_secret"] not in invalid.text
+    assert client.put(path, headers=ORIGIN, json=settings).status_code == 204
+    with main.transaction(write=False) as db:
+        data = db.execute("SELECT payload FROM tetrapay_settings").fetchone()[0]
+    status = client.get("/admin/api/tetrapay/status")
+    for key in ["api_key", "webhook_secret"]:
+        assert settings[key].encode() not in data and settings[key] not in status.text
+    order = create_checkout(client).json()
+    assert client.put(path, headers=ORIGIN, json=dict(settings, mode="sandbox")).status_code == 409
+    assert client.put(path, headers=ORIGIN, json=dict(settings, api_key="", webhook_secret="", enabled=False)).status_code == 204
+    assert main.gateway_config() == tetrapay.Config("live", settings["api_key"], settings["webhook_secret"], False)
+    assert "ONLINE_GATEWAY" not in client.get("/v1/billing/plans", headers=TOKEN).json()["payment_methods"]
+    assert client.post(f"{ORDERS}/{order['id']}/gateway", headers=TOKEN).status_code == 200
+
+
+def test_sandbox_marker_cannot_settle_live_order(gateway, monkeypatch):
+    client, _, held = gateway
+    order = create_checkout(client).json()
+    path = f"{ORDERS}/{order['id']}"
+    assert client.post(path + "/gateway", headers=TOKEN).status_code == 200
+    held["status"] = "paid"
+    monkeypatch.setattr(tetrapay, "verify", lambda *_: payment_result(held, sandbox=True))
+    assert client.post(path + "/gateway/verify", headers=TOKEN).status_code == 409
+    assert client.get(path, headers=TOKEN).json()["status"] == "AWAITING_RECEIPT"
