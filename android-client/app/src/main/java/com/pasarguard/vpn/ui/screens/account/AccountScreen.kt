@@ -22,7 +22,6 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.layout.PaddingValues
@@ -252,7 +251,7 @@ fun AccountScreen(
                         )
                         Text(
                             viewModel.email.orEmpty(),
-                            color = Color.White.copy(.84f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr)
                         )
                     }
