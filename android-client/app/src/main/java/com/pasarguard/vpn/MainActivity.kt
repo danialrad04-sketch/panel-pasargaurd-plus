@@ -81,7 +81,7 @@ import kotlinx.coroutines.launch
 data class RootUiState(
     val isReady: Boolean = false,
     val startDestination: String = Routes.ONBOARDING,
-    val themeMode: ThemeMode = ThemeMode.DARK,
+    val themeMode: ThemeMode = ThemeMode.LIGHT,
     val themePalette: ThemePalette = ThemePalette.OBSIDIAN,
     val dynamicColorEnabled: Boolean = false,
     val language: AppLanguage = AppLanguage.PERSIAN,
