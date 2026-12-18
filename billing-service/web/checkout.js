@@ -90,7 +90,7 @@ async function request(path, { headers = {}, ...options } = {}) {
         throw new Error("اشتراک غیرفعال است. برای تمدید با پشتیبانی تماس بگیرید.");
       }
       if (problem.detail === "DESTINATION_CARD_NOT_CONFIGURED") {
-        throw new Error("کارت مقصد هنوز در پنل مدیریت ثبت نشده است.");
+        throw new Error("پرداخت کارت‌به‌کارت فعلاً در دسترس نیست.");
       }
     }
     throw new Error(errors[response.status] || "ارتباط با سرویس برقرار نشد. کمی بعد دوباره امتحان کنید.");
