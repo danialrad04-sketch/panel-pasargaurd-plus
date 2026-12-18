@@ -504,8 +504,8 @@ def store_card(plan, featured):
     details = "".join(f"<li>{escape(item)}</li>" for item in plan.get("features_fa", []))
     return f"""
     <article class="{'featured' if featured else ''}">
-      <header><span>{' • '.join(specs)}</span>{f'<b>{escape(badge)}</b>' if badge else ''}</header>
-      <h3>{escape(plan["title_fa"])}</h3>
+      <header><h3>{escape(plan["title_fa"])}</h3>{f'<b>{escape(badge)}</b>' if badge else ''}</header>
+      <div class="specs">{"".join(f"<span>{spec}</span>" for spec in specs)}</div>
       <ul>{details}</ul>
       <div class="price">{f'<del>{fa_number(old)}</del>' if old and old > price else ''}
       <strong>{fa_number(price)}</strong> تومان</div>

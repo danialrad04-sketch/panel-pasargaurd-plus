@@ -73,3 +73,33 @@ footer a:first-child{margin-right:auto}
  nav{flex-wrap:wrap;padding:12px 0}
  h2{font-size:23px}
 }
+
+.hero{position:relative;isolation:isolate}
+.hero:before{content:"";position:absolute;inset:0 -4%;z-index:-1;background:radial-gradient(ellipse 42% 52% at 26% 50%,#8553ff42,transparent)}
+em{background:linear-gradient(108deg,#87e882,#ceff63 68%,#efffc9);background-clip:text;color:transparent}
+.actions .btn{box-shadow:0 6px 32px #b4fc4824}
+.actions a:last-child{padding:10px 14px;border:1px solid #ffffff26;border-radius:12px;background:#ffffff06}
+#plans h2{margin-bottom:4px}
+#plans .note{margin:0 0 22px}
+article{position:relative;isolation:isolate;overflow:hidden;padding:22px;background:linear-gradient(145deg,#232338c9,#131320);border-color:#ffffff20}
+article:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse 85% 50% at 95% 0%,#8261e72b,transparent)}
+article.featured{border-color:var(--lime)}
+article.featured:before{background:radial-gradient(ellipse 85% 50% at 95% 0%,#bcfc491c,transparent)}
+article header{min-height:44px;color:white}
+article h3{margin:0;font-size:18px}
+article b{padding:3px 9px;border-radius:8px;font-size:12px;background:#c0fb5714}
+.specs{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 8px}
+.specs span{padding:5px 9px;color:#e3ddff;border:1px solid #beaff325;border-radius:8px;background:#a49bef0c;font-size:13px}
+article .btn{justify-content:space-between}
+article .btn span{color:var(--lime)}
+article.featured .btn span,article .btn:hover span{color:inherit}
+#guide .grid>div{padding:18px 22px;background:#ffffff04;border-right:2px solid #9580e7;border-radius:14px}
+a:focus-visible,summary:focus-visible{outline:3px solid var(--lime);outline-offset:3px}
+@media(prefers-reduced-motion:no-preference){
+ .orbit{animation:route 16s linear infinite}
+ @keyframes route{to{stroke-dashoffset:-220}}
+ article,.btn{transition:transform .22s,border-color .22s}
+ article:hover,article:focus-within{transform:translateY(-4px);border-color:#b9a2ff}
+}
+@media(max-width:850px){#plans .note{margin-inline:0}.hero:before{background:radial-gradient(ellipse 60% 30% at 50% 77%,#8553ff42,transparent)}}
+@media(max-width:540px){.actions a:last-child{padding:10px 8px}.actions{flex-wrap:wrap}.hero{padding-bottom:10px}article{padding:18px}}
