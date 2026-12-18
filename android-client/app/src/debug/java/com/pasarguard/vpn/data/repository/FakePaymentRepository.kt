@@ -303,6 +303,12 @@ class FakePaymentRepository @Inject constructor(
         }
     }
 
+    override suspend fun openGateway(orderId: String): Result<String> =
+        Result.failure(UnsupportedOperationException("The fake repository has no payment gateway"))
+
+    override suspend fun verifyGateway(orderId: String): Result<PaymentOrder> =
+        Result.failure(UnsupportedOperationException("The fake repository has no payment gateway"))
+
     override suspend fun refreshOrderStatus(orderId: String): Result<PaymentOrder> = withContext(Dispatchers.IO) {
         mutex.withLock {
             runCatching {

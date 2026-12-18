@@ -333,7 +333,7 @@ private fun OrderRowCard(
                 text = dateLabel, modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.bodySmall, color = colors.textSecondary
             )
-            OrderStatusChip(status = order.status)
+            OrderStatusChip(order)
         }
         Spacer(Modifier.height(10.dp))
         Text(
@@ -389,7 +389,7 @@ private fun OrderDetailSheetContent(
             .padding(bottom = Spacing.xl),
         verticalArrangement = Arrangement.spacedBy(Spacing.sm)
     ) {
-        OrderStatusChip(status = order.status)
+        OrderStatusChip(order)
         Text(
             text = if (isPersian) order.planTitleFa else order.planTitleEn,
             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
@@ -447,12 +447,16 @@ private fun OrderDetailSheetContent(
         val canAddSubscription = order.newSubscription && order.activationStatus == "READY"
         val canAttachReceipt = order.status == OrderStatus.APPROVED && !order.hasReceiptImage &&
             order.paymentMethod == PaymentMethodType.CARD_TO_CARD
-        if (!order.status.isTerminal || canAddSubscription || canAttachReceipt) {
+        val canVerifyGateway = order.paymentMethod == PaymentMethodType.ONLINE_GATEWAY &&
+            order.status == OrderStatus.EXPIRED
+        if (!order.status.isTerminal || canAddSubscription || canAttachReceipt || canVerifyGateway) {
             BillingButton(
                 text = if (canAddSubscription) {
                     stringResource(R.string.purchase_activate)
                 } else if (canAttachReceipt) {
                     stringResource(R.string.checkout_upload_receipt)
+                } else if (canVerifyGateway) {
+                    stringResource(R.string.renew_check_again)
                 } else {
                     stringResource(R.string.plans_resume_cta)
                 },
@@ -461,7 +465,7 @@ private fun OrderDetailSheetContent(
             )
         }
 
-        OutlinedButton(onClick = onShareInvoice, modifier = Modifier.fillMaxWidth()) {
+        if (!order.gatewaySandbox) OutlinedButton(onClick = onShareInvoice, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(Spacing.sm))
             Text(stringResource(R.string.orders_share_invoice))
@@ -470,15 +474,17 @@ private fun OrderDetailSheetContent(
 }
 
 @Composable
-private fun OrderStatusChip(status: OrderStatus) {
+private fun OrderStatusChip(order: PaymentOrder) {
+    val status = order.status
+    val isGateway = order.paymentMethod == PaymentMethodType.ONLINE_GATEWAY
     val colors = PasarGuardTheme.colors
     val (labelRes, tint) = when (status) {
         OrderStatus.AWAITING_RECEIPT ->
-            R.string.billing_status_receipt_needed to colors.statusWarning
+            (if (isGateway) R.string.gateway_awaiting else R.string.billing_status_receipt_needed) to colors.statusWarning
         OrderStatus.PENDING_REVIEW ->
-            R.string.order_status_pending to colors.heroEnd
+            (if (isGateway) R.string.gateway_pending else R.string.order_status_pending) to colors.heroEnd
         OrderStatus.APPROVED ->
-            R.string.order_status_approved to colors.statusConnected
+            (if (order.gatewaySandbox) R.string.gateway_test_paid else R.string.order_status_approved) to colors.statusConnected
         OrderStatus.REJECTED ->
             R.string.order_status_rejected to colors.statusDanger
         OrderStatus.EXPIRED ->

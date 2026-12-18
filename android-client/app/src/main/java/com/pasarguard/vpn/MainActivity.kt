@@ -93,6 +93,7 @@ data class RootUiState(
     val isLocked: Boolean = false,
     val prefilledSubUrl: String? = null,
     val paymentCallbackTimestamp: Long = 0L,
+    val paymentCallbackOrderId: String? = null,
     val toggleVpnTrigger: Long = 0L,
     val openRouteTarget: String? = null
 )
@@ -164,6 +165,10 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch { settingsRepository.setOnboardingCompleted(true) }
     }
 
+    fun consumePaymentCallback() {
+        _state.update { it.copy(paymentCallbackTimestamp = 0L, paymentCallbackOrderId = null) }
+    }
+
     fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
         if (intent.getBooleanExtra(MainActivity.EXTRA_TOGGLE_VPN, false)) {
@@ -178,7 +183,15 @@ class MainViewModel @Inject constructor(
 
         when (data.host?.lowercase()) {
             "payment" -> {
-                _state.update { it.copy(paymentCallbackTimestamp = System.currentTimeMillis()) }
+                if (data.path != "/callback") return
+                val orderId = data.getQueryParameters("order_id").singleOrNull()
+                    ?.takeIf { it.matches(Regex("[a-f0-9]{32}")) }
+                _state.update {
+                    it.copy(
+                        paymentCallbackTimestamp = System.currentTimeMillis(),
+                        paymentCallbackOrderId = orderId
+                    )
+                }
             }
 
             "import" -> {
@@ -265,6 +278,8 @@ class MainActivity : AppCompatActivity() {
                                 startDestination = rootState.startDestination,
                                 prefilledSubscriptionUrl = rootState.prefilledSubUrl,
                                 paymentCallbackTimestamp = rootState.paymentCallbackTimestamp,
+                                paymentCallbackOrderId = rootState.paymentCallbackOrderId,
+                                onConsumePaymentCallback = viewModel::consumePaymentCallback,
                                 toggleVpnTrigger = rootState.toggleVpnTrigger,
                                 openRouteTarget = rootState.openRouteTarget,
                                 onConsumePrefilledUrl = viewModel::consumePrefilledSubUrl,

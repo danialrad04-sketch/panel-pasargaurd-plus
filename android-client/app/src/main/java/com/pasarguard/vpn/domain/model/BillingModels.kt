@@ -75,7 +75,8 @@ data class PlansCatalogConfig(
     val paymentWindowMinutes: Int = 30,
     val destinationCard: DestinationCardInfo,
     val plans: List<CatalogPlan>,
-    val storefront: StorefrontConfig = StorefrontConfig()
+    val storefront: StorefrontConfig = StorefrontConfig(),
+    val paymentMethods: Set<PaymentMethodType> = setOf(PaymentMethodType.CARD_TO_CARD)
 )
 
 @Serializable
@@ -175,7 +176,8 @@ data class PaymentOrder(
     val newSubscription: Boolean = false,
     val activationStatus: String? = null,
     val hasReceiptImage: Boolean = false,
-    val activationReadyAtMs: Long? = null
+    val activationReadyAtMs: Long? = null,
+    val gatewaySandbox: Boolean = false
 ) {
     fun remainingPaymentWindowMs(nowMs: Long = System.currentTimeMillis()): Long =
         max(0L, expiresAtMs - nowMs)
@@ -186,13 +188,13 @@ data class PaymentOrder(
     fun buildTimeline(): List<OrderTimelineEvent> {
         val events = mutableListOf(
             OrderTimelineEvent(
-                titleFa = "ثبت سفارش و رزرو مبلغ",
-                titleEn = "Order created & amount reserved",
+                titleFa = if (paymentMethod == PaymentMethodType.ONLINE_GATEWAY) "ثبت سفارش" else "ثبت سفارش و رزرو مبلغ",
+                titleEn = if (paymentMethod == PaymentMethodType.ONLINE_GATEWAY) "Order created" else "Order created & amount reserved",
                 timestampMs = createdAtMs,
                 completed = true
             )
         )
-        if (submittedAtMs != null) {
+        if (submittedAtMs != null && paymentMethod == PaymentMethodType.CARD_TO_CARD) {
             events += OrderTimelineEvent(
                 titleFa = "ارسال رسید و اطلاعات کارت‌به‌کارت",
                 titleEn = "Card-to-card receipt submitted",
@@ -202,8 +204,8 @@ data class PaymentOrder(
         }
         when (status) {
             OrderStatus.APPROVED -> events += OrderTimelineEvent(
-                titleFa = "تأیید پرداخت",
-                titleEn = "Payment approved",
+                titleFa = if (gatewaySandbox) "تأیید پرداخت آزمایشی" else "تأیید پرداخت",
+                titleEn = if (gatewaySandbox) "Test payment approved" else "Payment approved",
                 timestampMs = reviewedAtMs,
                 completed = true
             )
@@ -220,14 +222,14 @@ data class PaymentOrder(
                 completed = true
             )
             OrderStatus.PENDING_REVIEW -> events += OrderTimelineEvent(
-                titleFa = "در انتظار بررسی و تأیید مالی",
-                titleEn = "Awaiting manual verification",
+                titleFa = if (paymentMethod == PaymentMethodType.ONLINE_GATEWAY) "در انتظار تأیید درگاه" else "در انتظار بررسی و تأیید مالی",
+                titleEn = if (paymentMethod == PaymentMethodType.ONLINE_GATEWAY) "Awaiting gateway confirmation" else "Awaiting manual verification",
                 timestampMs = submittedAtMs ?: createdAtMs,
                 completed = false
             )
             OrderStatus.AWAITING_RECEIPT -> events += OrderTimelineEvent(
-                titleFa = "در انتظار واریز و ثبت رسید",
-                titleEn = "Waiting for transfer & receipt",
+                titleFa = if (paymentMethod == PaymentMethodType.ONLINE_GATEWAY) "در انتظار پرداخت از درگاه" else "در انتظار واریز و ثبت رسید",
+                titleEn = if (paymentMethod == PaymentMethodType.ONLINE_GATEWAY) "Waiting for online payment" else "Waiting for transfer & receipt",
                 timestampMs = createdAtMs,
                 completed = false
             )

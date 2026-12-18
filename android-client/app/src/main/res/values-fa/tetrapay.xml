@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gateway_method_title">درگاه تتراپی</string>
+    <string name="gateway_method_description">تتراپی مبلغ نهایی و کارمزد احتمالی را نمایش می‌دهد. برای پیگیری سفارش به برنامه برگردید.</string>
+    <string name="gateway_open">ادامه در تتراپی</string>
+    <string name="gateway_resume">باز کردن صفحهٔ پرداخت</string>
+    <string name="gateway_pending">در انتظار تأیید درگاه</string>
+    <string name="gateway_awaiting">در انتظار پرداخت از درگاه</string>
+    <string name="gateway_return_help">پس از پرداخت یا بستن مرورگر، برای بررسی وضعیت برگردید. اشتراک پس از تأیید پرداخت از سمت سرور آماده می‌شود.</string>
+    <string name="gateway_late_payment">اگر قبلاً پرداخت کرده‌اید، پیش از پرداخت مجدد وضعیت را دوباره بررسی کنید.</string>
+    <string name="gateway_test_notice">پرداخت آزمایشی است. مبلغی جابه‌جا نمی‌شود و اشتراک فعال یا تمدید نمی‌شود.</string>
+    <string name="gateway_test_paid">پرداخت آزمایشی تأیید شد</string>
+    <string name="gateway_link_error">صفحهٔ پرداخت باز نشد. دوباره تلاش کنید.</string>
+    <string name="gateway_verify_error">وضعیت پرداخت از درگاه دریافت نشد. کمی صبر کنید و دوباره بررسی کنید.</string>
+    <string name="gateway_browser_unavailable">مرورگری برای باز کردن صفحهٔ پرداخت در دسترس نیست.</string>
+    <string name="gateway_no_payment_method">روشی برای پرداخت این سفارش در دسترس نیست.</string>
+</resources>

@@ -2,10 +2,14 @@ package com.pasarguard.vpn.ui.screens.billing
 
 import com.pasarguard.vpn.domain.model.PaymentMethodType
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import com.pasarguard.vpn.ui.screens.support.ServiceIncidentBanner
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.browser.customtabs.CustomTabsIntent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -27,6 +31,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -37,6 +43,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SupportAgent
@@ -69,6 +76,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -77,6 +85,8 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pasarguard.vpn.BrandConfig
 import com.pasarguard.vpn.R
@@ -102,6 +112,7 @@ fun CheckoutScreen(
     onDoneHome: () -> Unit,
     onViewSubscription: () -> Unit,
     onSupport: (String?) -> Unit = {},
+    verifyReturnedPayment: Boolean = false,
     viewModel: CheckoutViewModel = hiltViewModel()
 ) {
     LaunchedEffect(planId, orderId) {
@@ -109,6 +120,11 @@ fun CheckoutScreen(
     }
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val currentOrder = state.order
+    LaunchedEffect(verifyReturnedPayment, currentOrder?.id) {
+        if (verifyReturnedPayment && currentOrder?.paymentMethod == PaymentMethodType.ONLINE_GATEWAY &&
+            currentOrder.status != OrderStatus.APPROVED) viewModel.checkOrderStatusNow()
+    }
     LaunchedEffect(Unit) { viewModel.loadWallet() }
     var pickingPhoto by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state.purchaseConnected, state.selectedReceiptPath, state.isPreparingReceipt, state.isSubmittingReceipt, pickingPhoto) {
@@ -119,6 +135,27 @@ fun CheckoutScreen(
     }
     val colors = PasarGuardTheme.colors
     val context = LocalContext.current
+    var gatewayBrowserOrder by rememberSaveable { mutableStateOf<String?>(null) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        val returningFrom = gatewayBrowserOrder
+        if (returningFrom != null && returningFrom == viewModel.uiState.value.order?.id) {
+            gatewayBrowserOrder = null
+            viewModel.checkOrderStatusNow()
+        }
+    }
+    LaunchedEffect(state.gatewayUrl) {
+        val url = state.gatewayUrl ?: return@LaunchedEffect
+        viewModel.consumeGatewayLink(url)
+        val currentOrder = viewModel.uiState.value.order
+        if (currentOrder?.paymentMethod != PaymentMethodType.ONLINE_GATEWAY || currentOrder.status.isTerminal) {
+            return@LaunchedEffect
+        }
+        gatewayBrowserOrder = currentOrder.id
+        if (!openTetraPayPage(context, url)) {
+            gatewayBrowserOrder = null
+            Toast.makeText(context, R.string.gateway_browser_unavailable, Toast.LENGTH_LONG).show()
+        }
+    }
     val haptics = LocalHapticFeedback.current
     val persianDigits = LocalPersianDigits.current
     val isPersian = state.language == AppLanguage.PERSIAN
@@ -128,7 +165,7 @@ fun CheckoutScreen(
         pickingPhoto = false
     }
     val receiptContent: @Composable () -> Unit = {
-        ReceiptAttachment(
+        if (state.order?.paymentMethod == PaymentMethodType.CARD_TO_CARD) ReceiptAttachment(
             state, {
                 pickingPhoto = true
                 photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -148,8 +185,10 @@ fun CheckoutScreen(
         title = stringResource(when (state.step) {
             CheckoutStep.SUMMARY -> R.string.checkout_summary_title
             CheckoutStep.CARD_TO_CARD -> R.string.checkout_card_title
+            CheckoutStep.GATEWAY -> R.string.gateway_method_title
             CheckoutStep.WAITING -> R.string.checkout_waiting_title
-            CheckoutStep.SUCCESS -> R.string.checkout_success_title
+            CheckoutStep.SUCCESS -> if (state.order?.gatewaySandbox == true) R.string.gateway_test_paid
+                else R.string.checkout_success_title
         }),
         onBack = onBack,
         actions = {
@@ -167,7 +206,7 @@ fun CheckoutScreen(
             BillingError(stringResource(R.string.billing_status_could_not_refresh), viewModel::checkOrderStatusNow)
             Spacer(Modifier.height(Spacing.sm))
         }
-        state.errorMessage?.takeIf { state.order != null && state.step in listOf(CheckoutStep.WAITING, CheckoutStep.SUCCESS) }?.let {
+        state.errorMessage?.takeIf { state.order != null && state.step in setOf(CheckoutStep.WAITING, CheckoutStep.SUCCESS) }?.let {
             BillingError(it)
             Spacer(Modifier.height(Spacing.sm))
         }
@@ -188,7 +227,8 @@ fun CheckoutScreen(
                     isPersian = isPersian,
                     persianDigits = persianDigits,
                     currency = currency,
-                    onContinue = viewModel::proceedToCardToCard,
+                    onSelectMethod = viewModel::selectPaymentMethod,
+                    onContinue = viewModel::proceedToPayment,
                     onWallet = viewModel::payWithWallet
                 )
 
@@ -212,6 +252,20 @@ fun CheckoutScreen(
                     }
                 }
 
+                CheckoutStep.GATEWAY -> state.order?.let { order ->
+                    GatewayPaymentStep(
+                        state = state,
+                        order = order,
+                        isPersian = isPersian,
+                        persianDigits = persianDigits,
+                        currency = currency,
+                        onOpenGateway = viewModel::openGateway,
+                        onCheckNow = viewModel::checkOrderStatusNow,
+                        onOpenOrders = onOpenOrders,
+                        onCopyOrder = { copyText("Order ID", order.id) }
+                    )
+                }
+
                 CheckoutStep.WAITING -> {
                     val order = state.order
                     if (order != null) {
@@ -229,7 +283,9 @@ fun CheckoutScreen(
                     }
                 }
 
-                CheckoutStep.SUCCESS -> {
+                CheckoutStep.SUCCESS -> if (state.order?.gatewaySandbox == true) {
+                    SandboxPaymentSuccess(onOpenOrders)
+                } else {
                     SuccessCelebrationStep(
                         order = state.order,
                         isRefreshingSub = state.isRefreshingSubscription,
@@ -253,7 +309,7 @@ fun CheckoutScreen(
 private fun CheckoutStageProgress(step: CheckoutStep, persianDigits: Boolean) {
     val index = when (step) {
         CheckoutStep.SUMMARY -> 1
-        CheckoutStep.CARD_TO_CARD -> 2
+        CheckoutStep.CARD_TO_CARD, CheckoutStep.GATEWAY -> 2
         CheckoutStep.WAITING -> 3
         CheckoutStep.SUCCESS -> 4
     }
@@ -286,6 +342,7 @@ private fun SummaryAndMethodStep(
     isPersian: Boolean,
     persianDigits: Boolean,
     currency: String,
+    onSelectMethod: (PaymentMethodType) -> Unit,
     onContinue: () -> Unit,
     onWallet: () -> Unit
 ) {
@@ -320,38 +377,60 @@ private fun SummaryAndMethodStep(
                     value = "${Formatters.formatNumber(balance, persianDigits)} $currency"
                 )
             }
-            Spacer(Modifier.height(Spacing.sm))
-            Text(
-                stringResource(R.string.checkout_card_amount_reservation),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.textSecondary
-            )
+            if (state.paymentMethod == PaymentMethodType.CARD_TO_CARD) {
+                Spacer(Modifier.height(Spacing.sm))
+                Text(
+                    stringResource(R.string.checkout_card_amount_reservation),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary
+                )
+            }
         }
 
         BillingCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
             BillingSectionTitle(stringResource(R.string.checkout_method_title))
             Spacer(Modifier.height(Spacing.sm))
-            PaymentMethodRow(
-                icon = Icons.Rounded.CreditCard,
-                title = stringResource(R.string.checkout_method_card),
-                subtitle = stringResource(R.string.checkout_method_card_desc),
-                selected = true,
-                enabled = true
-            )
-
+            Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                if (PaymentMethodType.ONLINE_GATEWAY in state.paymentMethods) {
+                    PaymentMethodRow(
+                        icon = Icons.Rounded.Language,
+                        title = stringResource(R.string.gateway_method_title),
+                        subtitle = stringResource(R.string.gateway_method_description),
+                        selected = state.paymentMethod == PaymentMethodType.ONLINE_GATEWAY,
+                        enabled = !state.isCreatingOrder,
+                        onClick = { onSelectMethod(PaymentMethodType.ONLINE_GATEWAY) }
+                    )
+                }
+                if (PaymentMethodType.CARD_TO_CARD in state.paymentMethods) {
+                    PaymentMethodRow(
+                        icon = Icons.Rounded.CreditCard,
+                        title = stringResource(R.string.checkout_method_card),
+                        subtitle = stringResource(R.string.checkout_method_card_desc),
+                        selected = state.paymentMethod == PaymentMethodType.CARD_TO_CARD,
+                        enabled = !state.isCreatingOrder,
+                        onClick = { onSelectMethod(PaymentMethodType.CARD_TO_CARD) }
+                    )
+                }
+            }
         }
 
         if (state.errorMessage != null) {
             BillingError(state.errorMessage)
         }
 
-        BillingButton(
-            text = stringResource(R.string.checkout_continue_card),
-            onClick = onContinue,
-            isLoading = state.isCreatingOrder,
-            leadingIcon = Icons.Rounded.CreditCard,
-            modifier = Modifier.fillMaxWidth()
-        )
+        val selected = state.paymentMethod
+        if (selected in state.paymentMethods) {
+            val online = selected == PaymentMethodType.ONLINE_GATEWAY
+            BillingButton(
+                text = stringResource(if (online) R.string.gateway_open else R.string.checkout_continue_card),
+                onClick = onContinue,
+                isLoading = state.isCreatingOrder,
+                leadingIcon = if (online) Icons.Rounded.Language else Icons.Rounded.CreditCard,
+                modifier = Modifier.fillMaxWidth()
+            )
+        } else {
+            BillingError(stringResource(R.string.gateway_no_payment_method))
+        }
         if ((state.walletBalance ?: 0L) >= plan.priceToman) {
             OutlinedButton(onClick = onWallet, enabled = !state.isCreatingOrder, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.account_wallet_pay))
@@ -868,7 +947,8 @@ private fun SuccessCelebrationStep(
         )
         Spacer(Modifier.height(Spacing.sm))
         OutlinedButton(onClick = onViewOrders, modifier = Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.orders_view_receipt))
+            Text(stringResource(if (order?.paymentMethod == PaymentMethodType.ONLINE_GATEWAY)
+                R.string.orders_title else R.string.orders_view_receipt))
         }
     }
 }
@@ -906,7 +986,8 @@ private fun PaymentMethodRow(
     title: String,
     subtitle: String,
     selected: Boolean,
-    enabled: Boolean
+    enabled: Boolean,
+    onClick: () -> Unit
 ) {
     val colors = PasarGuardTheme.colors
     val alpha = if (enabled) 1f else 0.45f
@@ -922,6 +1003,7 @@ private fun PaymentMethodRow(
                 color = if (selected) colors.heroEnd else colors.glassBorder,
                 shape = RoundedCornerShape(16.dp)
             )
+            .selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -952,5 +1034,133 @@ private fun PaymentMethodRow(
                 modifier = Modifier.size(20.dp)
             )
         }
+    }
+}
+
+@Composable
+private fun GatewayPaymentStep(
+    state: CheckoutUiState,
+    order: PaymentOrder,
+    isPersian: Boolean,
+    persianDigits: Boolean,
+    currency: String,
+    onOpenGateway: () -> Unit,
+    onCheckNow: () -> Unit,
+    onOpenOrders: () -> Unit,
+    onCopyOrder: () -> Unit
+) {
+    val terminal = order.status.isTerminal
+    val linkExpired by produceState(
+        order.remainingPaymentWindowMs() == 0L,
+        order.id,
+        order.expiresAtMs
+    ) {
+        val remaining = order.remainingPaymentWindowMs()
+        value = remaining == 0L
+        if (remaining > 0L) {
+            delay(remaining)
+            value = true
+        }
+    }
+    val isPending = order.status == OrderStatus.PENDING_REVIEW
+    val colors = PasarGuardTheme.colors
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = Spacing.sm),
+        verticalArrangement = Arrangement.spacedBy(Spacing.md)
+    ) {
+        BillingCard(Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+            BillingSectionTitle(if (isPersian) order.planTitleFa else order.planTitleEn)
+            Spacer(Modifier.height(Spacing.sm))
+            PriceLineRow(
+                label = stringResource(R.string.checkout_base_price),
+                value = "${Formatters.formatNumber(order.basePriceToman, persianDigits)} $currency"
+            )
+            Spacer(Modifier.height(Spacing.sm))
+            Text(
+                stringResource(when (order.status) {
+                    OrderStatus.EXPIRED -> R.string.order_status_expired
+                    OrderStatus.REJECTED -> R.string.order_status_rejected
+                    OrderStatus.PENDING_REVIEW -> R.string.gateway_pending
+                    else -> R.string.gateway_awaiting
+                }),
+                style = MaterialTheme.typography.titleSmall,
+                color = if (terminal) colors.statusWarning else colors.heroEnd
+            )
+            Spacer(Modifier.height(Spacing.xs))
+            Text(
+                stringResource(if (terminal || linkExpired) R.string.gateway_late_payment else R.string.gateway_return_help),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textSecondary
+            )
+            if (order.gatewaySandbox) {
+                Spacer(Modifier.height(Spacing.xs))
+                Text(stringResource(R.string.gateway_test_notice), color = colors.statusWarning)
+            }
+        }
+        state.errorMessage?.let { BillingError(it) }
+        if (!terminal && !linkExpired) BillingButton(
+            text = stringResource(if (isPending) R.string.gateway_resume else R.string.gateway_open),
+            onClick = onOpenGateway,
+            enabled = !state.isCheckingStatus,
+            isLoading = state.isOpeningGateway,
+            leadingIcon = Icons.Rounded.Language,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedButton(
+            onClick = onCheckNow,
+            enabled = !state.isCheckingStatus && !state.isOpeningGateway,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(stringResource(if (state.isCheckingStatus) R.string.billing_status_checking
+                else R.string.renew_check_again))
+        }
+        OrderProgressTimeline(order, isPersian)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            TextButton(onClick = onCopyOrder) { Text(stringResource(R.string.orders_copy_id)) }
+            TextButton(onClick = onOpenOrders) { Text(stringResource(R.string.orders_title)) }
+        }
+    }
+}
+
+@Composable
+private fun SandboxPaymentSuccess(onOpenOrders: () -> Unit) {
+    val colors = PasarGuardTheme.colors
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(Spacing.lg),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Spacing.md, Alignment.CenterVertically)
+    ) {
+        BillingStatusMark(Icons.Rounded.CheckCircle, colors.statusConnected)
+        Text(stringResource(R.string.gateway_test_paid), style = MaterialTheme.typography.headlineSmall)
+        Text(
+            text = stringResource(R.string.gateway_test_notice),
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center
+        )
+        BillingButton(
+            text = stringResource(R.string.orders_title),
+            onClick = onOpenOrders,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+// Use the system browser so the customer can see the gateway's actual origin.
+private fun openTetraPayPage(context: Context, url: String): Boolean {
+    val uri = Uri.parse(url)
+    return try {
+        CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, uri)
+        true
+    } catch (_: ActivityNotFoundException) {
+        try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        }
+    } catch (_: SecurityException) {
+        false
     }
 }

@@ -45,6 +45,18 @@ interface BillingBackendApi {
         @Body request: CreateOrderRequestDto
     ): OrderDto
 
+    @POST("v1/billing/orders/{orderId}/gateway")
+    suspend fun openGateway(
+        @HeaderMap auth: Map<String, String>,
+        @Path("orderId") orderId: String
+    ): GatewayLinkDto
+
+    @POST("v1/billing/orders/{orderId}/gateway/verify")
+    suspend fun verifyGateway(
+        @HeaderMap auth: Map<String, String>,
+        @Path("orderId") orderId: String
+    ): OrderDto
+
     @Multipart
     @POST("v1/billing/orders/{orderId}/receipt")
     suspend fun uploadOrderReceipt(
@@ -117,8 +129,12 @@ data class PlansCatalogResponseDto(
     @SerialName("payment_window_minutes") val paymentWindowMinutes: Int = 30,
     @SerialName("destination_card") val destinationCard: DestinationCardDto,
     val plans: List<PlanDto> = emptyList(),
-    val storefront: StorefrontConfig = StorefrontConfig()
+    val storefront: StorefrontConfig = StorefrontConfig(),
+    @SerialName("payment_methods") val paymentMethods: List<String> = listOf("CARD_TO_CARD")
 )
+
+@Serializable
+data class GatewayLinkDto(@SerialName("payment_url") val paymentUrl: String)
 
 @Serializable
 data class DestinationCardDto(
@@ -200,7 +216,8 @@ data class OrderDto(
     @SerialName("activation_status") val activationStatus: String? = null,
     @SerialName("activation_ready_at_ms") val activationReadyAtMs: Long? = null,
     @SerialName("has_receipt_image") val hasReceiptImage: Boolean = false,
-    @SerialName("receipt_upload_sha256") val receiptUploadSha256: String? = null
+    @SerialName("receipt_upload_sha256") val receiptUploadSha256: String? = null,
+    @SerialName("gateway_sandbox") val gatewaySandbox: Boolean = false
 )
 
 @Serializable

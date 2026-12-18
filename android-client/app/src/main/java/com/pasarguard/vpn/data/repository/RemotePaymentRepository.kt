@@ -125,11 +125,11 @@ class RemotePaymentRepository @Inject constructor(
         listOfNotNull(owner, if (!owner.guest || owner.session != null) savedGuest(owner.generation) else null,
             if (!owner.guest && owner.session != null) owner.copy(session = null) else null)
 
-    private suspend fun orderRequest(block: suspend (BillingAuth) -> PaymentOrder) = request { owner ->
+    private suspend fun <T> accessibleOrderRequest(block: suspend (BillingAuth) -> T) = request { owner ->
         var missing: HttpException? = null
         for (source in accessibleOrders(owner)) {
             try {
-                return@request remember(source, block(source))
+                return@request block(source)
             } catch (error: HttpException) {
                 if (error.code() != 404) throw error
                 missing = error
@@ -137,6 +137,9 @@ class RemotePaymentRepository @Inject constructor(
         }
         throw checkNotNull(missing)
     }
+
+    private suspend fun orderRequest(block: suspend (BillingAuth) -> PaymentOrder) =
+        accessibleOrderRequest { owner -> remember(owner, block(owner)) }
 
     override suspend fun loadPlansCatalog() = withContext(Dispatchers.IO) {
         try {
@@ -148,7 +151,9 @@ class RemotePaymentRepository @Inject constructor(
                         it.durationDays, it.dataLimitGb, it.priceToman, it.oldPriceToman, it.tagFa,
                         it.tagEn, it.isPopular, it.isBestValue, it.maxDevices, it.featuresFa, it.featuresEn,
                         it.offerRevision)
-                }, catalog.storefront))
+                }, catalog.storefront, catalog.paymentMethods.mapNotNull { name ->
+                    PaymentMethodType.entries.firstOrNull { it.name == name }
+                }.toSet()))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -242,6 +247,17 @@ class RemotePaymentRepository @Inject constructor(
             if (!current.confirmsReceipt(orderId, reference, last4, digest)) throw original
             current.toDomain()
         }
+    }
+
+    override suspend fun openGateway(orderId: String) = accessibleOrderRequest { owner ->
+        val link = api.openGateway(owner.headers(), orderId).paymentUrl
+        validatedTetraPayUrl(link) ?: throw BillingFailure(null, "GATEWAY_LINK_INVALID")
+    }
+
+    override suspend fun verifyGateway(orderId: String) = orderRequest { owner ->
+        val order = api.verifyGateway(owner.headers(), orderId).toDomain()
+        check(order.id == orderId && order.paymentMethod == PaymentMethodType.ONLINE_GATEWAY)
+        order
     }
 
     override suspend fun refreshOrderStatus(orderId: String) = orderRequest { owner ->
@@ -340,6 +356,16 @@ class RemotePaymentRepository @Inject constructor(
         payerCardLast4 = payerCardLast4, trackingNumber = trackingNumber,
         rejectionReasonFa = rejectionReasonFa, rejectionReasonEn = rejectionReasonEn,
         createdAtMs = createdAtMs, expiresAtMs = expiresAtMs, submittedAtMs = submittedAtMs, reviewedAtMs = reviewedAtMs,
-        newSubscription = newSubscription, activationStatus = activationStatus, activationReadyAtMs = activationReadyAtMs, hasReceiptImage = hasReceiptImage
+        newSubscription = newSubscription, activationStatus = activationStatus, activationReadyAtMs = activationReadyAtMs,
+        hasReceiptImage = hasReceiptImage, gatewaySandbox = gatewaySandbox
     )
+}
+
+internal fun validatedTetraPayUrl(raw: String): String? {
+    if (raw.length !in 1..2048 || raw.any { it.isWhitespace() || it.isISOControl() }) return null
+    val url = raw.toHttpUrlOrNull() ?: return null
+    return url.takeIf {
+        it.isHttps && it.port == 443 && it.username.isEmpty() && it.password.isEmpty() &&
+            it.fragment == null && it.host in setOf("tetrapay.online", "sandbox.tetra98.com")
+    }?.toString()
 }

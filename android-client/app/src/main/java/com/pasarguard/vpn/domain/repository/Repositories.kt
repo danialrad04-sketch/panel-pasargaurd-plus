@@ -94,6 +94,8 @@ interface PaymentRepository {
         receiptLocalPath: String?
     ): Result<com.pasarguard.vpn.domain.model.PaymentOrder>
 
+    suspend fun openGateway(orderId: String): Result<String>
+    suspend fun verifyGateway(orderId: String): Result<com.pasarguard.vpn.domain.model.PaymentOrder>
     suspend fun refreshOrderStatus(orderId: String): Result<com.pasarguard.vpn.domain.model.PaymentOrder>
     suspend fun getPurchasedSubscription(orderId: String): Result<String> =
         Result.failure(UnsupportedOperationException("New subscriptions are unavailable"))

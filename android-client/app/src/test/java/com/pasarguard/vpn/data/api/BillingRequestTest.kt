@@ -9,7 +9,42 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+import com.pasarguard.vpn.data.repository.validatedTetraPayUrl
+
 class BillingRequestTest {
+    @Test
+    fun gatewayCatalogDefaultsToCardAndReadsExplicitMethods() {
+        val catalog = PlansCatalogResponseDto(
+            destinationCard = DestinationCardDto("0000000000000000", "آزمایشی", "Test", "آزمایشی", "Test")
+        )
+        val oldCatalog = Json.encodeToString(PlansCatalogResponseDto.serializer(), catalog)
+        assertFalse(oldCatalog.contains("payment_methods"))
+        assertEquals(listOf("CARD_TO_CARD"),
+            Json.decodeFromString(PlansCatalogResponseDto.serializer(), oldCatalog).paymentMethods)
+        val enabled = oldCatalog.dropLast(1) + ""","payment_methods":["CARD_TO_CARD","ONLINE_GATEWAY"]}"""
+        assertEquals(listOf("CARD_TO_CARD", "ONLINE_GATEWAY"),
+            Json.decodeFromString(PlansCatalogResponseDto.serializer(), enabled).paymentMethods)
+    }
+
+    @Test
+    fun onlineCheckoutOnlyOpensAnApprovedProviderOrigin() {
+        assertEquals("https://tetrapay.online/pay/example",
+            validatedTetraPayUrl("https://tetrapay.online/pay/example"))
+        assertEquals("https://sandbox.tetra98.com/pay/example",
+            validatedTetraPayUrl("https://sandbox.tetra98.com/pay/example"))
+        listOf(
+            "http://tetrapay.online/pay/example",
+            "https://tetrapay.online.example.test/pay/example",
+            "https://example.test/tetrapay.online",
+            "https://tetrapay.online@elsewhere.test/pay/example",
+            "https://customer@tetrapay.online/pay/example",
+            "https://tetrapay.online:8443/pay/example",
+            "https://tetrapay.online/pay/example#other",
+            "tetrapay.online/pay/example",
+            " https://tetrapay.online/pay/example"
+        ).forEach { url -> assertEquals(null, validatedTetraPayUrl(url)) }
+    }
+
     @Test
     fun cardPaymentMethodIsIncludedWhenDefaultFieldsAreOmitted() {
         val request = CreateOrderRequestDto("renew_1m_50g", "CARD_TO_CARD")

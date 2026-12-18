@@ -52,6 +52,16 @@ class BillingFailure internal constructor(
                 "This order is closed or the payment window has expired."
             "OFFER_CHANGED" -> "شرایط پلن تغییر کرده است. قبل از ادامه جزئیات را دوباره بررسی کنید." to
                 "The plan terms changed. Review the details before continuing."
+            "GATEWAY_LINK_INVALID" -> "نشانی درگاه قابل تأیید نیست. دوباره تلاش کنید." to
+                "The payment page address could not be verified. Try again."
+            "GATEWAY_LINK_CLOSED" -> "مهلت این لینک تمام شده است. اگر پرداخت کرده‌اید، وضعیت را بررسی کنید." to
+                "This payment link has expired. If you already paid, check its status."
+            "GATEWAY_PAYMENT_MISMATCH" -> "اطلاعات دریافتی با سفارش همخوانی ندارد. اگر پرداخت انجام شده، با پشتیبانی تماس بگیرید." to
+                "The payment does not match the order. If you paid, contact support."
+            "GATEWAY_RETRY" -> "درگاه در حال پردازش درخواست است. چند ثانیه صبر کنید و دوباره تلاش کنید." to
+                "The gateway is processing a request. Wait a few seconds and try again."
+            "GATEWAY_UNAVAILABLE", "GATEWAY_INVALID_RESULT" -> "ارتباط با درگاه پرداخت برقرار نشد. دوباره تلاش کنید." to
+                "The payment gateway is unavailable. Try again."
             "PRICE_CHANGED" -> "قیمت پلن تغییر کرده است. قبل از ادامه مبلغ را دوباره بررسی کنید." to
                 "The plan price changed. Review the amount before continuing."
             "INSUFFICIENT_WALLET" -> "موجودی کیف پول کافی نیست." to "Your wallet balance is too low."

@@ -25,6 +25,17 @@ The card payment window is 30 minutes. Payment states are `AWAITING_RECEIPT`, `P
 
 After an ambiguous upload, Android reads the same order under the same identity. For new uploads the owner receives `receipt_upload_sha256`, the hexadecimal SHA-256 of the uploaded bytes before image processing. A missing or mismatched digest cannot confirm an image. Android retains unresolved checkout keys in encrypted storage for 30 minutes. A manual rejection can include `rejection_reason_fa`. A reconciled order reports the actual recorded amount as `final_price_toman`.
 
+## TetraPay hosted checkout
+
+The catalog may advertise `ONLINE_GATEWAY` in `payment_methods`. A catalog without that field continues to offer the legacy card flow. Create an owned order with the existing idempotency key and `payment_method: ONLINE_GATEWAY`, then use these endpoints with the same billing identity.
+
+| Method and path | Behavior |
+|---|---|
+| `POST /v1/billing/orders/{id}/gateway` | Start or retrieve the same hosted payment for this order. The response includes `payment_url` for opening in an external browser. |
+| `POST /v1/billing/orders/{id}/gateway/verify` | Verify on the backend and return the current order, including its fulfillment status. |
+
+The browser may reopen the app via a payment return link. The app reloads the order from the server with its existing billing credentials. The server verifies payment against TetraPay and performs the existing fulfillment flow. The configured website and webhook secret belong to the billing server. `gateway_sandbox` denotes a simulated order.
+
 ## Android storefront
 
 The authenticated catalog may include bilingual `title_*`, `subtitle_*`, `banner_title_*` and `banner_body_*`, an optional `featured_plan_id`, `layout` (`LIST` or `GRID`), `show_unit_prices`, `show_compare` and an ordered `faq` list. Language suffixes are `fa` and `en`. FAQ entries have bilingual `question_*` and `answer_*` fields. Missing storefront settings use the app defaults. The underlying `plans` array is authoritative for availability, amounts and renewals.

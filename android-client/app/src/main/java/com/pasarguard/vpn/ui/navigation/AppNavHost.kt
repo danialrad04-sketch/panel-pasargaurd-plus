@@ -67,7 +67,7 @@ object Routes {
     const val SUBSCRIPTION = "subscription"
     const val RENEWAL = "renewal"
     const val CHECKOUT_PLAN = "checkout_plan/{planId}"
-    const val CHECKOUT_ORDER = "checkout_order/{orderId}"
+    const val CHECKOUT_ORDER = "checkout_order/{orderId}?gatewayReturn={gatewayReturn}"
     const val ORDERS = "orders"
     const val SETTINGS = "settings"
     const val SPLIT_TUNNEL = "split_tunnel"
@@ -78,7 +78,8 @@ object Routes {
     const val LOGS = "logs"
 
     fun checkoutForPlan(planId: String): String = "checkout_plan/$planId"
-    fun checkoutForOrder(orderId: String): String = "checkout_order/$orderId"
+    fun checkoutForOrder(orderId: String, gatewayReturn: Boolean = false): String =
+        "checkout_order/$orderId" + if (gatewayReturn) "?gatewayReturn=true" else ""
 }
 
 @Composable
@@ -86,6 +87,8 @@ fun AppNavHost(
     startDestination: String,
     prefilledSubscriptionUrl: String?,
     paymentCallbackTimestamp: Long,
+    paymentCallbackOrderId: String? = null,
+    onConsumePaymentCallback: () -> Unit = {},
     toggleVpnTrigger: Long = 0L,
     openRouteTarget: String? = null,
     onConsumePrefilledUrl: () -> Unit,
@@ -110,9 +113,15 @@ fun AppNavHost(
         val mainRoutes = dockDestinations.map { it.route }.toSet()
 
         LaunchedEffect(paymentCallbackTimestamp) {
-            if (paymentCallbackTimestamp > 0L && currentRoute != Routes.ORDERS) {
+            if (paymentCallbackTimestamp <= 0L) return@LaunchedEffect
+            if (paymentCallbackOrderId != null) {
+                navController.navigate(Routes.checkoutForOrder(paymentCallbackOrderId, gatewayReturn = true)) {
+                    launchSingleTop = true
+                }
+            } else if (currentRoute != Routes.ORDERS) {
                 navController.navigate(Routes.ORDERS) { launchSingleTop = true }
             }
+            onConsumePaymentCallback()
         }
 
         LaunchedEffect(openRouteTarget) {
@@ -294,7 +303,13 @@ fun AppNavHost(
 
                 composable(
                     route = Routes.CHECKOUT_ORDER,
-                    arguments = listOf(navArgument("orderId") { type = NavType.StringType })
+                    arguments = listOf(
+                        navArgument("orderId") { type = NavType.StringType },
+                        navArgument("gatewayReturn") {
+                            type = NavType.BoolType
+                            defaultValue = false
+                        }
+                    )
                 ) { entry ->
                     val orderId = entry.arguments?.getString("orderId")
                     CheckoutScreen(
@@ -303,6 +318,7 @@ fun AppNavHost(
                         },
                         planId = null,
                         orderId = orderId,
+                        verifyReturnedPayment = entry.arguments?.getBoolean("gatewayReturn") == true,
                         onBack = { navController.popBackStack() },
                         onOpenOrders = {
                             navController.navigate(Routes.ORDERS) { launchSingleTop = true }
