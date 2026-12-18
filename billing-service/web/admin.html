@@ -35,6 +35,7 @@
           <a href="#catalog" data-tab="catalog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2Z M2 10h20 M6 15h4"/></svg>پلن‌ها</a>
           <a href="#operations" data-tab="operations"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v-4a8 8 0 0 1 16 0v6q0 4-5 4h-3 M4 11h3v6H4a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2 M20 11h-3v6h3a2 2 0 0 0 2-2v-2a2 2 0 0 0-2-2"/></svg>عملیات و پشتیبانی</a>
           <a href="#activity" data-tab="activity"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2-6L3 8m0-5v5h5 M12 7v5l3 2"/></svg>فعالیت‌ها</a>
+          <a href="#tetrapay" data-tab="tetrapay"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/></svg>درگاه تتراپی</a>
           <a href="#settings" data-tab="settings"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h9m6 0h3 M3 17h3m6 0h9 M12 7a3 3 0 1 0 6 0 3 3 0 0 0-6 0 M6 17a3 3 0 1 0 6 0 3 3 0 0 0-6 0"/></svg>تنظیمات</a>
         </nav>
       </div>
@@ -235,9 +236,46 @@
             <div id="activity-pages" class="pagination"></div>
           </article>
         </section>
+        <section id="tetrapay" data-view hidden>
+          <article class="surface tetra-head">
+            <div class="section-head">
+              <div><h2>پرداخت آنلاین در اندروید</h2><p id="tetra-summary">در حال دریافت وضعیت…</p></div>
+              <button type="button" id="tetra-disable" class="button subtle" hidden>غیرفعال‌کردن درگاه</button>
+            </div>
+            <dl class="tetra-state">
+              <div><dt>کلیدهای درگاه</dt><dd id="tetrapay-configured">—</dd></div>
+              <div><dt>پرداخت سفارش جدید</dt><dd id="tetrapay-enabled" role="status">—</dd></div>
+              <div><dt>محیط ذخیره‌شده</dt><dd id="tetrapay-mode">—</dd></div>
+            </dl>
+          </article>
+          <div class="settings-grid">
+            <article class="surface settings-form">
+              <h2>تنظیم و فعال‌سازی تتراپی</h2>
+              <form id="tetra-form" class="settings-form" autocomplete="off" method="post">
+                <label class="field">کلید API درگاه<input id="tetra-api" dir="ltr" type="password" maxlength="512" placeholder="tp_live_…" autocomplete="new-password"></label>
+                <label class="field">کلید امضای وب‌هوک<input id="tetra-secret" dir="ltr" type="password" maxlength="512" placeholder="whsec_…" autocomplete="new-password"></label>
+                <p id="tetra-keys"></p>
+                <label class="field">محیط پرداخت<select id="tetra-env"><option value="sandbox">آزمایشی (سندباکس)</option><option value="live">واقعی</option></select></label>
+                <p id="tetra-warning" role="status"></p>
+                <div class="tetra-actions">
+                  <button type="submit" class="button primary" id="tetra-activate" disabled>ذخیره و فعال‌سازی</button>
+                  <button type="submit" class="button subtle" id="tetra-save" disabled>فقط ذخیره</button>
+                </div>
+              </form>
+              <p id="tetra-notice" role="status" hidden></p>
+            </article>
+            <article class="surface settings-form">
+              <h2>اتصال به حساب پذیرنده</h2>
+              <p>در تنظیمات درگاه تتراپی، وب‌سایت را ثبت کنید، کلید وب‌هوک بسازید و آدرس وب‌هوک را وارد کنید. آدرس بازگشت همراه هر سفارش ارسال می‌شود.</p>
+              <div id="tetra-addresses"></div>
+              <p>کلید API و کلید وب‌هوک را از همان درگاه بگیرید. کلید وب‌هوک فقط یک‌بار در تتراپی نمایش داده می‌شود. کلید را در پیام یا تصویر ارسال نکنید.</p>
+              <p>پس از فعال‌سازی، صفحهٔ خرید را در اپ دوباره باز کنید. تأیید اعتبار کلیدها با پرداخت آزمایشی انجام می‌شود.</p>
+            </article>
+          </div>
+        </section>
         <section id="settings" data-view hidden>
           <div class="page-heading"><h1>تنظیمات پرداخت</h1><p>کارت مقصد و اتصال به پنل پاسارگارد</p></div>
-          <div class="settings-work"><nav class="settings-menu" aria-label="بخش تنظیمات"><button type="button" class="button" data-settings="card" aria-controls="setting-card" aria-pressed="true">کارت مقصد</button><button type="button" class="button" data-settings="tetrapay" aria-controls="setting-tetrapay" aria-pressed="false">درگاه تتراپی</button><button type="button" class="button" data-settings="service" aria-controls="setting-service" aria-pressed="false">فعال‌سازی اشتراک</button><button type="button" class="button" data-settings="android-storefront" aria-controls="setting-android-storefront" aria-pressed="false">فروشگاه اندروید</button><button type="button" class="button" data-settings="release" aria-controls="setting-release" aria-pressed="false">انتشار برنامه</button><button type="button" class="button" data-settings="panel-updates" aria-controls="setting-panel-updates" aria-pressed="false">آپدیت پنل</button><button type="button" class="button" data-settings="history" aria-controls="setting-history" aria-pressed="false">تاریخچهٔ کارت</button></nav><div class="settings-grid">
+          <div class="settings-work"><nav class="settings-menu" aria-label="بخش تنظیمات"><button type="button" class="button" data-settings="card" aria-controls="setting-card" aria-pressed="true">کارت مقصد</button><a class="button" href="#tetrapay">درگاه تتراپی</a><button type="button" class="button" data-settings="service" aria-controls="setting-service" aria-pressed="false">فعال‌سازی اشتراک</button><button type="button" class="button" data-settings="android-storefront" aria-controls="setting-android-storefront" aria-pressed="false">فروشگاه اندروید</button><button type="button" class="button" data-settings="release" aria-controls="setting-release" aria-pressed="false">انتشار برنامه</button><button type="button" class="button" data-settings="panel-updates" aria-controls="setting-panel-updates" aria-pressed="false">آپدیت پنل</button><button type="button" class="button" data-settings="history" aria-controls="setting-history" aria-pressed="false">تاریخچهٔ کارت</button></nav><div class="settings-grid">
             <article class="surface" id="setting-card">
               <div class="section-head"><div><h2>اطلاعات کارت مقصد</h2><p>تغییرات برای سفارش‌های بعدی اعمال می‌شوند.</p></div></div>
               <form id="card-form" class="settings-form">
@@ -258,32 +296,6 @@
                 <fieldset id="group-options" hidden><legend>گروه‌های اشتراک جدید</legend><div id="provision-groups"></div></fieldset>
                 <button id="save-provision" type="submit" class="button primary" disabled>ذخیرهٔ اتصال</button>
               </form>
-            </article>
-            <article class="surface" id="setting-tetrapay" hidden>
-              <div class="section-head">
-                <div><h2>درگاه تتراپی</h2><p>وضعیت اتصال پرداخت آنلاین در برنامهٔ اندروید</p></div>
-              </div>
-              <div class="settings-form">
-                <dl>
-                  <div><dt>پیکربندی سرور</dt><dd id="tetrapay-configured" role="status">—</dd></div>
-                  <div><dt>پذیرش سفارش جدید</dt><dd id="tetrapay-enabled">—</dd></div>
-                  <div><dt>محیط درگاه</dt><dd id="tetrapay-mode">—</dd></div>
-                </dl>
-                <h3>۱. ثبت در تتراپی</h3>
-                <p>دامنهٔ سایت و آدرس وب‌هوک را در تنظیمات همان درگاه وارد کنید. آدرس بازگشت همراه هر سفارش ارسال می‌شود.</p>
-                <div id="tetra-addresses"></div>
-                <h3>۲. اتصال برنامهٔ اندروید</h3>
-                <form id="tetra-form" class="settings-form" autocomplete="off" method="post">
-                  <label class="field">کلید API درگاه<input id="tetra-api" dir="ltr" type="password" maxlength="512" placeholder="tp_live_…" autocomplete="new-password"></label>
-                  <label class="field">کلید امضای وب‌هوک<input id="tetra-secret" dir="ltr" type="password" maxlength="512" placeholder="whsec_…" autocomplete="new-password"></label>
-                  <p>کلید وب‌هوک فقط یک‌بار در تتراپی نمایش داده می‌شود. کلیدهای ذخیره‌شده را برای حفظ مقدار فعلی خالی بگذارید.</p>
-                  <label class="field">محیط پرداخت<select id="tetra-env"><option value="sandbox">آزمایشی (سندباکس)</option><option value="live">واقعی</option></select></label>
-                  <label class="field">سفارش جدید در اندروید<select id="tetra-switch"><option value="off">غیرفعال</option><option value="on">فعال</option></select></label>
-                  <p>در حالت آزمایشی، سندباکس را در تتراپی هم روشن کنید. در این حالت مشتریان برنامه نیز پرداخت آزمایشی می‌بینند و اشتراک واقعی دریافت نمی‌کنند. پیش از تغییر کلیدها سفارش‌های باز را بررسی کنید.</p>
-                  <button class="button primary" id="tetra-save" disabled>ذخیرهٔ تنظیمات</button>
-                </form>
-                <p id="tetra-notice" role="status" hidden></p>
-              </div>
             </article>
             <article class="surface" id="setting-panel-updates" hidden>
               <div class="section-head"><div><h2>به‌روزرسانی پنل پرداخت</h2><p>دریافت نسخه‌های پایدار از GitHub</p></div></div>

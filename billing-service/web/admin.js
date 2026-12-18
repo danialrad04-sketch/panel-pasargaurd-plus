@@ -7,7 +7,7 @@ const fullDate = new Intl.DateTimeFormat("fa-IR", { timeZone: "Asia/Tehran", dat
 const dayLabel = new Intl.DateTimeFormat("fa-IR", { timeZone: "Asia/Tehran", month: "numeric", day: "numeric" });
 const localClock = new Intl.DateTimeFormat("fa-IR", { timeZone: "Asia/Tehran", timeStyle: "short" });
 const today = new Intl.DateTimeFormat("fa-IR", { timeZone: "Asia/Tehran", dateStyle: "full" });
-const titles = { operations: "عملیات و پشتیبانی", overview: "نمای کلی", orders: "سفارش‌ها", receipts: "صف فیش‌ها", deposits: "واریزی‌ها", activity: "فعالیت‌ها", catalog: "پلن‌ها", settings: "تنظیمات" };
+const titles = { tetrapay: "درگاه تتراپی", operations: "عملیات و پشتیبانی", overview: "نمای کلی", orders: "سفارش‌ها", receipts: "صف فیش‌ها", deposits: "واریزی‌ها", activity: "فعالیت‌ها", catalog: "پلن‌ها", settings: "تنظیمات" };
 const statusLabels = {
   AWAITING_RECEIPT: "در انتظار واریز", PENDING_REVIEW: "در انتظار بررسی",
   APPROVED: "تأییدشده", REJECTED: "ردشده", EXPIRED: "منقضی",
@@ -391,7 +391,7 @@ async function catalogList(signal) {
 for (const control of document.querySelectorAll("[data-settings]")) {
   control.addEventListener("click", () => {
     if (control.getAttribute("aria-pressed") === "true") return;
-    const needsOwnLoad = ["android-storefront", "tetrapay"];
+    const needsOwnLoad = ["android-storefront"];
     const wasSeparate = needsOwnLoad.some(key => !get("setting-" + key).hidden);
     for (const item of document.querySelectorAll("[data-settings]")) {
       const active = item === control;
@@ -692,9 +692,37 @@ storefrontForm.addEventListener("submit", async event => {
 
 const tetraForm = get("tetra-form");
 const tetraMessage = get("tetra-notice");
+let gatewayState;
+let savingGateway = false;
+function gatewayControls() {
+  const live = get("tetra-env").value === "live";
+  const enabled = gatewayState?.enabled;
+  const button = get("tetra-activate");
+  const mode = live ? "واقعی" : "آزمایشی";
+  const unchanged = enabled && gatewayState.mode === get("tetra-env").value;
+  button.textContent = unchanged ? "ذخیرهٔ تغییرات درگاه فعال" : "ذخیره و فعال‌سازی " + mode;
+  get("tetra-save").hidden = !!enabled;
+  get("tetra-disable").hidden = !enabled;
+  for (const id of ["tetra-activate", "tetra-save", "tetra-disable", "tetra-api", "tetra-secret", "tetra-env"]) {
+    get(id).disabled = savingGateway || !gatewayState;
+  }
+  get("tetra-warning").textContent = live
+    ? "در حالت واقعی، پس از تأیید پرداخت کامل، سفارش برای فعال‌سازی اشتراک ارسال می‌شود."
+    : "سندباکس را در تتراپی هم روشن کنید. با فعال‌سازی آزمایشی، همهٔ کاربران اندروید گزینهٔ آزمایشی می‌بینند و اشتراک واقعی تحویل نمی‌گیرند.";
+}
+get("tetra-env").onchange = gatewayControls;
+
 function displayGateway(data) {
+  gatewayState = data;
   get("tetra-env").value = data.mode || "sandbox";
-  get("tetra-switch").value = data.enabled ? "on" : "off";
+  get("tetra-api").required = get("tetra-secret").required = !data.configured;
+  get("tetra-keys").textContent = data.configured
+    ? "هر دو کلید ذخیره شده‌اند. برای حفظ آن‌ها فیلدها را خالی بگذارید."
+    : "در اولین ثبت، هر دو کلید لازم است. پیشوند کلیدها را حذف نکنید.";
+  get("tetra-summary").textContent = data.enabled
+    ? (data.mode === "live" ? "درگاه واقعی برای سفارش‌های جدید فعال است." : "درگاه آزمایشی فعال است. اشتراک واقعی تحویل داده نمی‌شود.")
+    : (data.configured ? "کلیدها ذخیره شده‌اند. برای نمایش درگاه در برنامه، آن را فعال کنید." : "برای اضافه کردن درگاه، کلیدهای پذیرنده را وارد کنید.");
+  get("tetrapay-enabled").toggleAttribute("data-live", data.enabled && data.mode === "live");
   get("tetra-addresses").replaceChildren();
   for (const [label, url] of [["وب‌سایت", data.website], ["بازگشت (Callback)", data.callback_url], ["وب‌هوک (Webhook)", data.webhook_url]]) {
     const field = node("label", label, "field");
@@ -716,33 +744,55 @@ function displayGateway(data) {
     };
     get("tetra-addresses").append(field, copy);
   }
-  get("tetra-save").disabled = false;
+  gatewayControls();
 }
 
-tetraForm.onsubmit = async event => {
-  event.preventDefault();
-  const mode = get("tetra-env").value;
-  const enabled = get("tetra-switch").value === "on";
+async function changeGateway(action) {
+  if (!gatewayState || savingGateway) return;
+  const stop = action === "disable";
+  const mode = stop ? gatewayState.mode : get("tetra-env").value;
+  const enabled = action === "activate";
   if (enabled && mode === "live" && !confirm("پرداخت واقعی برای کاربران اندروید فعال شود؟")) return;
-  get("tetra-save").disabled = true;
+  if (stop && !confirm("پذیرش سفارش جدید متوقف شود؟ کلیدها و پیگیری پرداخت‌های قبلی حفظ می‌شوند.")) return;
+  const body = {mode, enabled, api_key: stop ? "" : get("tetra-api").value,
+    webhook_secret: stop ? "" : get("tetra-secret").value};
+  savingGateway = true;
+  gatewayControls();
+  setNotice("در حال ثبت…", false, tetraMessage);
   try {
     await request("/api/tetrapay/settings", {
-      method: "PUT", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({mode, enabled, api_key: get("tetra-api").value, webhook_secret: get("tetra-secret").value}),
+      method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body),
     });
-    setNotice("تنظیمات ذخیره شد. برای بررسی اتصال، یک پرداخت آزمایشی انجام دهید.", false, tetraMessage);
+    tetraForm.reset();
+    if (active !== "tetrapay") return;
     await load();
+    if (!gatewayState || gatewayState.enabled !== enabled || gatewayState.mode !== mode) {
+      setNotice("وضعیت جدید تأیید نشد. صفحه را تازه‌سازی کنید.", true, tetraMessage);
+      return;
+    }
+    const message = stop ? "درگاه غیرفعال شد. سفارش‌های قبلی همچنان قابل پیگیری هستند."
+      : enabled ? "فعال‌سازی ثبت شد. صفحهٔ خرید را در اپ دوباره باز کنید." : "کلیدها ذخیره شدند. درگاه هنوز غیرفعال است.";
+    setNotice(message, false, tetraMessage);
   } catch (error) {
     setNotice(error.message, true, tetraMessage);
-    get("tetra-save").disabled = false;
   } finally {
-    get("tetra-api").value = get("tetra-secret").value = "";
+    savingGateway = false;
+    gatewayControls();
   }
+}
+
+tetraForm.onsubmit = event => {
+  event.preventDefault();
+  changeGateway(event.submitter?.id === "tetra-activate" ? "activate" : "save");
 };
+get("tetra-disable").onclick = () => changeGateway("disable");
 
 async function loadTetrapayStatus(signal) {
-  get("tetra-save").disabled = true;
+  gatewayState = null;
   tetraForm.reset();
+  gatewayControls();
+  get("tetra-summary").textContent = "در حال دریافت وضعیت…";
+  setNotice("", false, tetraMessage);
   get("tetrapay-configured").textContent = "در حال دریافت…";
   get("tetrapay-enabled").textContent = "—";
   get("tetrapay-mode").textContent = "—";
@@ -761,7 +811,6 @@ async function loadTetrapayStatus(signal) {
 
 async function settings(signal) {
   if (!get("setting-android-storefront").hidden) return loadStorefront(signal);
-  if (!get("setting-tetrapay").hidden) return loadTetrapayStatus(signal);
   const [data, provision, appReleases, library] = await Promise.all([
     request("/api/card", { signal }), request("/api/provisioning", { signal }),
     request("/api/releases", { signal }), request("/api/apk", { signal }),
@@ -1163,7 +1212,7 @@ get("incident-form").addEventListener("submit", async event => {
   finally { if (submit) submit.disabled = false; }
 });
 
-const loaders = { operations: operationsPage, overview, orders: orderList, receipts: receiptList, deposits: depositList, activity: activityList, catalog: catalogList, settings };
+const loaders = { tetrapay: loadTetrapayStatus, operations: operationsPage, overview, orders: orderList, receipts: receiptList, deposits: depositList, activity: activityList, catalog: catalogList, settings };
 
 async function load() {
   activeLoad?.abort();
@@ -1199,6 +1248,7 @@ function navigate() {
   const hash = location.hash.slice(1);
   const tab = Object.hasOwn(titles, hash) ? hash : "overview";
   if (active === tab) return;
+  if (active === "tetrapay") tetraForm.reset();
   active = tab;
   get("title").textContent = titles[tab];
   window.scrollTo(0, 0);

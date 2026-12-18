@@ -102,17 +102,32 @@ def test_tetrapay_orders_in_existing_web_surfaces(service, monkeypatch):
         dialog.wait_for(state="hidden")
 
         page.goto(PAY + "/admin#settings")
-        page.locator('[data-settings="tetrapay"]').click()
+        page.locator('.settings-menu a[href="#tetrapay"]').click()
+        page.wait_for_url(PAY + "/admin#tetrapay")
         page.get_by_text("تنظیم نشده", exact=True).wait_for()
         assert page.locator("#tetrapay-enabled").inner_text() == "غیرفعال"
 
         assert page.locator("#tetra-addresses input").nth(1).input_value() == PAY + main.TETRAPAY_RETURN_PATH
         page.fill("#tetra-api", "tp_live_synthetic-testing-key")
         page.fill("#tetra-secret", "whsec_fictional-test-secret")
-        page.select_option("#tetra-switch", "on")
         page.click("#tetra-save")
         page.get_by_text("تنظیم شده", exact=True).wait_for()
         assert page.input_value("#tetra-api") == page.input_value("#tetra-secret") == ""
+        assert not main.gateway_config().enabled
+        page.on("dialog", lambda prompt: prompt.accept())
+        page.select_option("#tetra-env", "live")
+        page.click("#tetra-activate")
+        page.locator("#tetrapay-enabled[data-live]").wait_for()
+        assert main.gateway_config().mode == "live" and main.gateway_config().enabled
+        page.reload()
+        page.click("#tetra-disable")
+        page.locator("#tetrapay-enabled", has_text="غیرفعال").wait_for()
+        assert not main.gateway_config().enabled
+        page.select_option("#tetra-env", "sandbox")
+        page.click("#tetra-activate")
+        page.locator("#tetra-disable").wait_for()
+        assert main.gateway_config().enabled and main.gateway_config().mode == "sandbox"
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         monkeypatch.delenv("DESTINATION_CARD")
         page.goto(PAY + "/renew")
         page.fill("#subscription", "synthetic123")

@@ -586,3 +586,13 @@ dialog::backdrop { background: #031a2d85; backdrop-filter: blur(4px); }
 #tetra-addresses {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:.8rem}
 #tetra-addresses .field,#tetra-form .field {min-width:0}
 #tetra-notice[data-error] {color:var(--danger,#b91c1c)}
+.tetra-head {margin-block-end:1rem}
+.tetra-state {display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:.75rem;margin:0}
+.tetra-state div {background:var(--accent-tint);border-radius:14px;padding:.9rem}
+.tetra-state dt {font-size:.83rem}
+.tetra-state dd {margin:.3rem 0 0;font-weight:800}
+#tetrapay-enabled[data-live] {color:var(--accent)}
+#tetrapay .settings-form {min-width:0}
+#tetrapay .section-head,.tetra-actions {display:flex;flex-wrap:wrap;gap:.65rem}
+#tetra-warning,#tetra-notice {border-inline-start:3px solid var(--accent);padding-inline-start:.85rem}
+#tetra-disable {color:var(--danger,#b91c1c)}
