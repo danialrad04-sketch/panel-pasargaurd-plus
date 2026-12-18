@@ -102,6 +102,14 @@ android {
     }
 
     buildTypes {
+        if (providers.gradleProperty("crystalBenchmark").isPresent) {
+            create("benchmark") {
+                initWith(getByName("release"))
+                applicationIdSuffix = ".benchmark"
+                signingConfig = signingConfigs.getByName("debug")
+                matchingFallbacks += "release"
+            }
+        }
         debug {
             applicationIdSuffix = ".debug"
             isMinifyEnabled = optimizeDebugApks
@@ -168,6 +176,7 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.extended)
     implementation(libs.androidx.compose.animation)
+    implementation("com.google.android.filament:filament-android:1.56.0")
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     implementation(libs.androidx.navigation.compose)

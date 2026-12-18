@@ -1,5 +1,6 @@
 package com.pasarguard.vpn.ui.screens.billing
 
+import com.pasarguard.vpn.ui.navigation.crystalShared
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -189,12 +190,18 @@ internal fun StorefrontPlanCard(
             }
         }
         if (features.isNotEmpty()) {
+            var expanded by rememberSaveable(plan.id) { mutableStateOf(false) }
             Spacer(Modifier.height(12.dp))
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                features.forEach { feature ->
+                (if (expanded) features else features.take(2)).forEach { feature ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
                         Icon(Icons.Rounded.Check, null, Modifier.padding(top = 2.dp).size(16.dp), tint = accent)
                         Text(feature, style = MaterialTheme.typography.bodySmall, color = secondaryInk)
+                    }
+                }
+                if (features.size > 2) {
+                    TextButton(onClick = { expanded = !expanded }) {
+                        Text(stringResource(if (expanded) R.string.storefront_hide_details else R.string.storefront_show_details))
                     }
                 }
             }
@@ -244,11 +251,13 @@ internal fun StorefrontPlanCard(
             }
         }
     }
+    val surface = Modifier.crystalShared("plan-" + plan.id)
+        .crystalPress(if (featured) 28.dp else 24.dp, accent)
     if (featured) {
-        AuroraPass(content = content)
+        AuroraPass(surface, content)
     } else {
         BillingCard(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = surface.fillMaxWidth(),
             cornerRadius = 24.dp,
             contentPadding = PaddingValues(if (compact) 12.dp else 16.dp),
             content = content
@@ -309,6 +318,9 @@ internal fun StorefrontComparison(
     onChoose: (String) -> Unit
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val maxVolume = plans.maxOfOrNull { it.dataLimitGb ?: 0 }?.coerceAtLeast(1) ?: 1
+        val maxDays = plans.maxOfOrNull { it.durationDays }?.coerceAtLeast(1) ?: 1
+        val maxDevices = plans.maxOfOrNull { it.maxDevices ?: 0 }?.coerceAtLeast(1) ?: 1
         val cardWidth = (maxWidth * .66f).coerceIn(180.dp, 280.dp)
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 20.dp),
@@ -321,7 +333,8 @@ internal fun StorefrontComparison(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(plans, key = { it.id }) { plan ->
-                    BillingCard(Modifier.width(cardWidth), contentPadding = PaddingValues(14.dp)) {
+                    val accent = MaterialTheme.colorScheme.primary
+                    BillingCard(Modifier.width(cardWidth).crystalPress(20.dp, accent), contentPadding = PaddingValues(14.dp)) {
                         Text(storefrontText(plan.titleFa, plan.titleEn, isPersian),
                             style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(6.dp))
@@ -329,8 +342,11 @@ internal fun StorefrontComparison(
                             style = MaterialTheme.typography.titleLarge)
                         HorizontalDivider(Modifier.padding(vertical = 10.dp))
                         ComparisonMetric(stringResource(R.string.compare_data), planData(plan))
+                        ComparisonTrack((plan.dataLimitGb ?: maxVolume).toFloat() / maxVolume, accent)
                         ComparisonMetric(stringResource(R.string.compare_duration), planDuration(plan))
+                        ComparisonTrack(plan.durationDays.toFloat() / maxDays, accent)
                         ComparisonMetric(stringResource(R.string.compare_devices), planDevices(plan))
+                        ComparisonTrack((plan.maxDevices ?: 0).toFloat() / maxDevices, accent)
                         if (showUnitPrices) {
                             ComparisonMetric(
                                 stringResource(R.string.compare_per_gb),

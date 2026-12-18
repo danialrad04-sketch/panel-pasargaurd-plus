@@ -1,6 +1,15 @@
 package com.pasarguard.vpn.ui.navigation
 
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.BoundsTransform
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -82,6 +91,35 @@ object Routes {
         "checkout_order/$orderId" + if (gatewayReturn) "?gatewayReturn=true" else ""
 }
 
+private val LocalPlanVisibility = staticCompositionLocalOf<AnimatedVisibilityScope?> { null }
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+private val LocalPlanScene = staticCompositionLocalOf<SharedTransitionScope?> { null }
+
+// Only screens with a unique, corresponding plan participate. Restored orders
+// and direct deep links keep normal navigation when no source card is present.
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+internal fun Modifier.crystalShared(key: String): Modifier {
+    if (rememberReduceMotion()) return this
+    val scene = LocalPlanScene.current ?: return this
+    val visibility = LocalPlanVisibility.current ?: return this
+    return with(scene) {
+        this@crystalShared.sharedBounds(
+            rememberSharedContentState(key), visibility,
+            boundsTransform = BoundsTransform { _, _ -> MotionSpec.standardTween() }
+        )
+    }
+}
+
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+private fun CrystalDockLayout(content: @Composable (Modifier) -> Unit) {
+    SharedTransitionLayout(Modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalPlanScene provides this) { DockLayout(content) }
+    }
+}
+
 @Composable
 fun AppNavHost(
     startDestination: String,
@@ -137,22 +175,32 @@ fun AppNavHost(
             }
         }
 
-        DockLayout { dockModifier ->
+        CrystalDockLayout { dockModifier ->
             NavHost(
                 navController = navController,
                 startDestination = startDestination,
                 modifier = Modifier.fillMaxSize(),
                 enterTransition = {
                     val fade = fadeIn(tween(fadeDuration))
-                    if (reduced || targetState.destination.route in mainRoutes) fade
-                    else fade + slideInHorizontally(MotionSpec.standardTween()) { forward * it / 5 }
+                    when {
+                        reduced -> fade
+                        targetState.destination.route in mainRoutes ->
+                            fade + scaleIn(MotionSpec.standardTween(), initialScale = .974f)
+                        else -> fade + slideInHorizontally(MotionSpec.standardTween()) { forward * it / 7 }
+                    }
                 },
-                exitTransition = { fadeOut(tween(fadeDuration)) },
-                popEnterTransition = { fadeIn(tween(fadeDuration)) },
+                exitTransition = {
+                    val fade = fadeOut(tween(fadeDuration))
+                    if (reduced) fade else fade + scaleOut(tween(fadeDuration), targetScale = .985f)
+                },
+                popEnterTransition = {
+                    val fade = fadeIn(tween(fadeDuration))
+                    if (reduced) fade else fade + scaleIn(MotionSpec.standardTween(), initialScale = .975f)
+                },
                 popExitTransition = {
                     val fade = fadeOut(tween(fadeDuration))
                     if (reduced || initialState.destination.route in mainRoutes) fade
-                    else fade + slideOutHorizontally(tween(fadeDuration)) { forward * it / 5 }
+                    else fade + slideOutHorizontally(tween(fadeDuration)) { forward * it / 7 }
                 }
             ) {
                 composable(Routes.ONBOARDING) {
@@ -258,18 +306,20 @@ fun AppNavHost(
                 }
 
                 composable(Routes.RENEWAL) {
-                    PlansScreen(
-                        onBack = { navController.popBackStack() },
-                        onSelectPlan = { planId ->
-                            navController.navigate(Routes.checkoutForPlan(planId))
-                        },
-                        onResumeOrder = { orderId ->
-                            navController.navigate(Routes.checkoutForOrder(orderId))
-                        },
-                        onOpenOrders = {
-                            navController.navigate(Routes.ORDERS) { launchSingleTop = true }
-                        }
-                    )
+                    CompositionLocalProvider(LocalPlanVisibility provides this) {
+                        PlansScreen(
+                            onBack = { navController.popBackStack() },
+                            onSelectPlan = { planId ->
+                                navController.navigate(Routes.checkoutForPlan(planId))
+                            },
+                            onResumeOrder = { orderId ->
+                                navController.navigate(Routes.checkoutForOrder(orderId))
+                            },
+                            onOpenOrders = {
+                                navController.navigate(Routes.ORDERS) { launchSingleTop = true }
+                            }
+                        )
+                    }
                 }
 
                 composable(
@@ -277,28 +327,30 @@ fun AppNavHost(
                     arguments = listOf(navArgument("planId") { type = NavType.StringType })
                 ) { entry ->
                     val planId = entry.arguments?.getString("planId")
-                    CheckoutScreen(
-                        onSupport = { orderId ->
-                            navController.navigate(if (orderId == null) Routes.SUPPORT else "support_order/$orderId") { launchSingleTop = true }
-                        },
-                        planId = planId,
-                        orderId = null,
-                        onBack = { navController.popBackStack() },
-                        onOpenOrders = {
-                            navController.navigate(Routes.ORDERS) { launchSingleTop = true }
-                        },
-                        onViewSubscription = {
-                            navController.navigate(Routes.SUBSCRIPTION) {
-                                popUpTo(Routes.HOME)
-                                launchSingleTop = true
+                    CompositionLocalProvider(LocalPlanVisibility provides this) {
+                        CheckoutScreen(
+                            onSupport = { orderId ->
+                                navController.navigate(if (orderId == null) Routes.SUPPORT else "support_order/$orderId") { launchSingleTop = true }
+                            },
+                            planId = planId,
+                            orderId = null,
+                            onBack = { navController.popBackStack() },
+                            onOpenOrders = {
+                                navController.navigate(Routes.ORDERS) { launchSingleTop = true }
+                            },
+                            onViewSubscription = {
+                                navController.navigate(Routes.SUBSCRIPTION) {
+                                    popUpTo(Routes.HOME)
+                                    launchSingleTop = true
+                                }
+                            },
+                            onDoneHome = {
+                                navController.navigate(Routes.HOME) {
+                                    popUpTo(navController.graph.id)
+                                }
                             }
-                        },
-                        onDoneHome = {
-                            navController.navigate(Routes.HOME) {
-                                popUpTo(navController.graph.id)
-                            }
-                        }
-                    )
+                        )
+                    }
                 }
 
                 composable(

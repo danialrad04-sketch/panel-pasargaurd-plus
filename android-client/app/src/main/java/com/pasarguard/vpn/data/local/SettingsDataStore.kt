@@ -24,6 +24,7 @@ import com.pasarguard.vpn.domain.model.RoutingMode
 import com.pasarguard.vpn.domain.model.ServerSortMode
 import com.pasarguard.vpn.domain.model.SplitTunnelMode
 import com.pasarguard.vpn.domain.model.SubscriptionFormatStrategy
+import com.pasarguard.vpn.domain.model.GraphicsQuality
 import com.pasarguard.vpn.domain.model.ThemePalette
 import com.pasarguard.vpn.domain.model.ThemeMode
 import com.pasarguard.vpn.domain.repository.SettingsRepository
@@ -47,6 +48,7 @@ private data class SettingsBackupPayload(
     val language: String = "fa",
     val persianDigitsEnabled: Boolean = true,
     val calendarSystem: String = CalendarSystem.JALALI.name,
+    val graphicsQuality: String = GraphicsQuality.AUTO.name,
     val themeMode: String = ThemeMode.DARK.name,
     val themePalette: String = ThemePalette.OCEAN.name,
     val dynamicColorEnabled: Boolean = false,
@@ -108,6 +110,7 @@ class SettingsDataStore @Inject constructor(
             language = AppLanguage.fromCode(prefs[KEY_LANGUAGE] ?: BrandConfig.defaultLanguageCode),
             persianDigitsEnabled = prefs[KEY_PERSIAN_DIGITS] ?: true,
             calendarSystem = enumOrDefault(prefs[KEY_CALENDAR_SYSTEM], CalendarSystem.JALALI),
+            graphicsQuality = enumOrDefault(prefs[KEY_GRAPHICS_QUALITY], GraphicsQuality.AUTO),
             themeMode = enumOrDefault(prefs[KEY_THEME_MODE], ThemeMode.DARK),
             themePalette = enumOrDefault(prefs[KEY_THEME_PALETTE],
                 if (prefs[KEY_ONBOARDING_DONE] == true) ThemePalette.OCEAN else ThemePalette.OBSIDIAN),
@@ -183,6 +186,7 @@ class SettingsDataStore @Inject constructor(
     override suspend fun setLanguage(language: AppLanguage) = edit { it[KEY_LANGUAGE] = language.code }
     override suspend fun setPersianDigitsEnabled(enabled: Boolean) = edit { it[KEY_PERSIAN_DIGITS] = enabled }
     override suspend fun setCalendarSystem(system: CalendarSystem) = edit { it[KEY_CALENDAR_SYSTEM] = system.name }
+    override suspend fun setGraphicsQuality(quality: GraphicsQuality) = edit { it[KEY_GRAPHICS_QUALITY] = quality.name }
     override suspend fun setThemeMode(mode: ThemeMode) = edit { it[KEY_THEME_MODE] = mode.name }
 
     override suspend fun setThemePalette(palette: ThemePalette) = edit {
@@ -252,6 +256,7 @@ class SettingsDataStore @Inject constructor(
             language = s.language.code,
             persianDigitsEnabled = s.persianDigitsEnabled,
             calendarSystem = s.calendarSystem.name,
+            graphicsQuality = s.graphicsQuality.name,
             themeMode = s.themeMode.name,
             themePalette = s.themePalette.name,
             dynamicColorEnabled = s.dynamicColorEnabled,
@@ -300,6 +305,7 @@ class SettingsDataStore @Inject constructor(
             prefs[KEY_LANGUAGE] = p.language
             prefs[KEY_PERSIAN_DIGITS] = p.persianDigitsEnabled
             prefs[KEY_CALENDAR_SYSTEM] = p.calendarSystem
+            prefs[KEY_GRAPHICS_QUALITY] = enumOrDefault(p.graphicsQuality, GraphicsQuality.AUTO).name
             prefs[KEY_THEME_MODE] = p.themeMode
             prefs[KEY_THEME_PALETTE] = p.themePalette
             prefs[KEY_DYNAMIC_COLOR] = p.dynamicColorEnabled
@@ -354,6 +360,7 @@ class SettingsDataStore @Inject constructor(
         private val KEY_LANGUAGE = stringPreferencesKey("language")
         private val KEY_PERSIAN_DIGITS = booleanPreferencesKey("persian_digits")
         private val KEY_CALENDAR_SYSTEM = stringPreferencesKey("calendar_system")
+        private val KEY_GRAPHICS_QUALITY = stringPreferencesKey("graphics_quality")
         private val KEY_THEME_PALETTE = stringPreferencesKey("theme_palette")
         private val KEY_THEME_MODE = stringPreferencesKey("theme_mode")
         private val KEY_DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")

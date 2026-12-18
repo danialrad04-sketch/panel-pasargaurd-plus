@@ -1,5 +1,6 @@
 package com.pasarguard.vpn.ui.screens.renewal
 
+import com.pasarguard.vpn.ui.screens.billing.crystalPress
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -262,6 +263,7 @@ fun RenewalScreen(
                                 GlassCard(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .crystalPress(24.dp, colors.heroEnd)
                                         .semantics { this.selected = selected }
                                         .then(
                                             if (selected) Modifier.border(

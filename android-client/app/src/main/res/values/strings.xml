@@ -116,6 +116,15 @@
     <string name="settings_lang_fa">فارسی (RTL)</string>
     <string name="settings_lang_en">English</string>
     <string name="settings_theme">Theme</string>
+    <string name="graphics_quality">Graphics quality</string>
+    <string name="graphics_auto">Auto</string>
+    <string name="graphics_ultra">Ultra</string>
+    <string name="graphics_balanced">Balanced</string>
+    <string name="graphics_lite">Lite</string>
+    <string name="graphics_auto_summary">Adapts the level of detail to your device.</string>
+    <string name="graphics_ultra_summary">Detailed reflections and three-dimensional lighting on supported devices.</string>
+    <string name="graphics_balanced_summary">Glass and light effects with simpler rendering.</string>
+    <string name="graphics_lite_summary">Simpler graphics to reduce power use.</string>
     <string name="settings_palette">Color palette</string>
     <string name="settings_palette_ocean">Ocean</string>
     <string name="settings_palette_jade">Jade</string>

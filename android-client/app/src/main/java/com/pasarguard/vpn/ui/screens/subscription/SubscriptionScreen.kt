@@ -7,7 +7,8 @@ import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import kotlin.math.roundToInt
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
+import com.pasarguard.vpn.ui.theme.rememberReduceMotion
 import androidx.compose.animation.core.tween
 import com.pasarguard.vpn.ui.components.LocalDockClearance
 import com.pasarguard.vpn.ui.screens.billing.AuroraPass
@@ -345,7 +346,11 @@ fun SubscriptionScreen(
                     Text(traffic, style = MaterialTheme.typography.titleLarge, color = Color.White)
                     if (sub != null && !sub.isUnlimitedTraffic) {
                         val fraction = (1f - sub.remainingTrafficFraction).coerceIn(0f, 1f)
-                        val meter by animateFloatAsState(fraction, tween(600), label = "traffic used")
+                        val reduce = rememberReduceMotion()
+                        val meter = remember(sub.username) { Animatable(if (reduce) fraction else 0f) }
+                        LaunchedEffect(meter, fraction, reduce) {
+                            if (reduce) meter.snapTo(fraction) else meter.animateTo(fraction, tween(600))
+                        }
                         Row(
                             modifier = Modifier.padding(vertical = 14.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -362,7 +367,7 @@ fun SubscriptionScreen(
                                         color = Color.White.copy(.18f), topLeft = at, size = segment,
                                         cornerRadius = CornerRadius(pitch)
                                     )
-                                    val fill = (meter * count - i).coerceIn(0f, 1f)
+                                    val fill = (meter.value * count - i).coerceIn(0f, 1f)
                                     if (fill > 0f) drawRoundRect(
                                         color = Color(0xFF81FFE0).copy(alpha = fill), topLeft = at, size = segment,
                                         cornerRadius = CornerRadius(pitch)

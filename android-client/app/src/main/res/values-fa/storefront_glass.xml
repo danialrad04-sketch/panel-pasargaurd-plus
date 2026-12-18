@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="storefront_show_details">جزئیات بسته</string>
+    <string name="storefront_hide_details">بستن جزئیات</string>
+</resources>

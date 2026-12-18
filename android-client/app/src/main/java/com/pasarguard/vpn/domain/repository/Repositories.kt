@@ -22,6 +22,7 @@ import com.pasarguard.vpn.domain.model.SubscriptionCredentials
 import com.pasarguard.vpn.domain.model.SubscriptionFormatStrategy
 import com.pasarguard.vpn.domain.model.SubscriptionInfo
 import com.pasarguard.vpn.domain.model.SubscriptionProfile
+import com.pasarguard.vpn.domain.model.GraphicsQuality
 import com.pasarguard.vpn.domain.model.ThemePalette
 import com.pasarguard.vpn.domain.model.ThemeMode
 import com.pasarguard.vpn.domain.model.UsagePoint
@@ -131,6 +132,7 @@ interface SettingsRepository {
     suspend fun setLanguage(language: AppLanguage)
     suspend fun setPersianDigitsEnabled(enabled: Boolean)
     suspend fun setCalendarSystem(system: CalendarSystem)
+    suspend fun setGraphicsQuality(quality: GraphicsQuality)
     suspend fun setThemeMode(mode: ThemeMode)
     suspend fun setThemePalette(palette: ThemePalette)
     suspend fun setDynamicColorEnabled(enabled: Boolean)

@@ -116,6 +116,15 @@
     <string name="settings_lang_fa">فارسی (راست‌به‌چپ)</string>
     <string name="settings_lang_en">English</string>
     <string name="settings_theme">پوسته (تم)</string>
+    <string name="graphics_quality">کیفیت جلوه‌های بصری</string>
+    <string name="graphics_auto">خودکار</string>
+    <string name="graphics_ultra">فوق‌العاده</string>
+    <string name="graphics_balanced">متعادل</string>
+    <string name="graphics_lite">سبک</string>
+    <string name="graphics_auto_summary">سطح جزئیات متناسب با توان دستگاه انتخاب می‌شود.</string>
+    <string name="graphics_ultra_summary">بازتاب‌های دقیق و نورپردازی سه‌بعدی روی دستگاه‌های سازگار.</string>
+    <string name="graphics_balanced_summary">نور و بافت شیشه‌ای با پردازش سبک‌تر.</string>
+    <string name="graphics_lite_summary">جلوه‌های ساده‌تر برای کاهش مصرف باتری.</string>
     <string name="settings_palette">پالت رنگ</string>
     <string name="settings_palette_ocean">اقیانوس</string>
     <string name="settings_palette_jade">یشمی</string>

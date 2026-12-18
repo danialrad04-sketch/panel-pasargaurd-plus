@@ -1,6 +1,7 @@
 package com.pasarguard.vpn.ui.screens.onboarding
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -52,7 +53,7 @@ import kotlin.math.absoluteValue
 private data class OnboardingSlide(val art: EntryScene, val titleRes: Int, val descRes: Int)
 
 private val slides = listOf(
-    OnboardingSlide(EntryScene.SHIELD, R.string.entry_intro_title, R.string.entry_intro_body),
+    OnboardingSlide(EntryScene.CORE, R.string.entry_intro_title, R.string.entry_intro_body),
     OnboardingSlide(EntryScene.ROUTE, R.string.entry_server_title, R.string.entry_server_body),
     OnboardingSlide(EntryScene.QUOTA, R.string.entry_usage_title, R.string.entry_usage_body)
 )
@@ -100,7 +101,9 @@ fun OnboardingScreen(onFinished: () -> Unit) {
                         Modifier.fillMaxWidth().height(artHeight).graphicsLayer {
                                 val offset = (pager.currentPage - page) + pager.currentPageOffsetFraction
                                 val shift = if (reduced) 0f else offset.coerceIn(-1f, 1f)
-                                rotationZ = shift * 14f
+                                rotationY = shift * 28f
+                                rotationZ = shift * 8f
+                                cameraDistance = 16f * density
                                 scaleX = 1f - .16f * shift.absoluteValue
                                 scaleY = scaleX
                             }
@@ -132,10 +135,10 @@ fun OnboardingScreen(onFinished: () -> Unit) {
             ) {
                 repeat(slides.size) { i ->
                     val active = pager.currentPage == i
-                    val length by animateDpAsState(if (active) 30.dp else 8.dp, label = "step length")
+                    val length by animateDpAsState(if (active) 30.dp else 8.dp, tween(if (reduced) 0 else 240), label = "step length")
                     val color by animateColorAsState(
                         if (active) scheme.primary else scheme.onSurface.copy(alpha = .22f),
-                        label = "step tint"
+                        animationSpec = tween(if (reduced) 0 else 200), label = "step tint"
                     )
                     Box(Modifier.width(length).height(7.dp).clip(CircleShape).background(color))
                 }

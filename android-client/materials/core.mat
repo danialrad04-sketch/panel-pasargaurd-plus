@@ -1,0 +1,25 @@
+// matc 1.56.0 -p mobile -a opengl -o app/src/main/assets/core.filamat materials/core.mat
+material {
+    name : CrystalCore,
+    shadingModel : unlit,
+    parameters : [ { type : float3, name : tint } ],
+    culling : none
+}
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        float3 n = normalize(getUserWorldPosition());
+        float3 v = normalize(float3(0.0,0.0,3.0)-getUserWorldPosition());
+        float3 ray = refract(-v,n,0.69);
+        float3 back = n-2.0*dot(n,ray)*ray;
+        float3 refl = reflect(-v,n);
+        float fresnel = pow(1.0-clamp(dot(n,v),0.0,1.0),2.1);
+        float ribbon = exp(-14.0*abs(back.y+0.52+0.22*sin(4.0*back.x)));
+        float softBox = pow(max(dot(refl,normalize(float3(-0.45,0.78,0.35))),0.0),16.0);
+        float rim = pow(max(dot(refl,normalize(float3(0.64,-0.5,-0.53))),0.0),22.0);
+        float3 ink = float3(0.032,0.05,0.13) + materialParams.tint*(0.15+fresnel*0.94+ribbon*0.23);
+        ink += float3(0.28,0.17,0.63)*max(n.y,0.0)*max(-n.x,0.0);
+        ink += (softBox*0.84+rim*0.94+fresnel*0.26);
+        material.baseColor = float4(ink,1.0);
+    }
+}

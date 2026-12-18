@@ -323,16 +323,15 @@ fun ShimmerPlaceholder(
 ) {
     val colors = PasarGuardTheme.colors
     val reducedMotion = rememberReduceMotion()
-    val transition = rememberInfiniteTransition(label = "shimmer")
-    val shimmerX by transition.animateFloat(
+    val shimmerX = if (reducedMotion) 0f else rememberInfiniteTransition(label = "shimmer").animateFloat(
         initialValue = -300f,
         targetValue = 900f,
         animationSpec = infiniteRepeatable(
-            animation = tween(if (reducedMotion) 1 else 1200, easing = LinearEasing),
+            animation = tween(1200, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "shimmerOffset"
-    )
+    ).value
 
     val baseColor = colors.glassSurface
     val highlightColor = colors.textPrimary.copy(alpha = if (colors.isDark) 0.10f else 0.06f)

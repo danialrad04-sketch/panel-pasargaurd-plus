@@ -33,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,6 +56,7 @@ import com.pasarguard.vpn.data.diagnostics.UpdateChecker
 import com.pasarguard.vpn.domain.model.AppLanguage
 import com.pasarguard.vpn.domain.model.CalendarSystem
 import com.pasarguard.vpn.domain.model.ThemeMode
+import com.pasarguard.vpn.domain.model.GraphicsQuality
 import com.pasarguard.vpn.domain.model.ThemePalette
 import com.pasarguard.vpn.domain.repository.SettingsRepository
 import com.pasarguard.vpn.domain.repository.SubscriptionRepository
@@ -63,6 +65,7 @@ import com.pasarguard.vpn.ui.components.GlassCard
 import com.pasarguard.vpn.ui.components.GradientButton
 import com.pasarguard.vpn.ui.navigation.AppNavHost
 import com.pasarguard.vpn.ui.navigation.Routes
+import com.pasarguard.vpn.ui.theme.LocalGraphicsQuality
 import com.pasarguard.vpn.ui.theme.PasarGuardTheme
 import com.pasarguard.vpn.ui.theme.PasarGuardVpnTheme
 import com.pasarguard.vpn.ui.theme.Spacing
@@ -83,6 +86,7 @@ data class RootUiState(
     val startDestination: String = Routes.ONBOARDING,
     val themeMode: ThemeMode = ThemeMode.DARK,
     val themePalette: ThemePalette = ThemePalette.OBSIDIAN,
+    val graphicsQuality: GraphicsQuality = GraphicsQuality.AUTO,
     val dynamicColorEnabled: Boolean = false,
     val language: AppLanguage = AppLanguage.PERSIAN,
     val persianDigitsEnabled: Boolean = true,
@@ -126,6 +130,7 @@ class MainViewModel @Inject constructor(
                 it.copy(
                     isReady = true,
                     startDestination = start,
+                    graphicsQuality = initialSettings.graphicsQuality,
                     themeMode = initialSettings.themeMode,
                     themePalette = initialSettings.themePalette,
                     dynamicColorEnabled = initialSettings.dynamicColorEnabled,
@@ -142,6 +147,7 @@ class MainViewModel @Inject constructor(
             settingsRepository.settings.collect { updated ->
                 _state.update {
                     it.copy(
+                        graphicsQuality = updated.graphicsQuality,
                         themeMode = updated.themeMode,
                         themePalette = updated.themePalette,
                         dynamicColorEnabled = updated.dynamicColorEnabled,
@@ -252,41 +258,43 @@ class MainActivity : AppCompatActivity() {
             }
             if (rootState.isReady) {
                 ReportDrawn()
-                PasarGuardVpnTheme(
-                    themeMode = rootState.themeMode,
-                    themePalette = rootState.themePalette,
-                    language = rootState.language,
-                    dynamicColorEnabled = rootState.dynamicColorEnabled,
-                    persianDigitsEnabled = rootState.persianDigitsEnabled,
-                    calendarSystem = rootState.calendarSystem
-                ) {
-                    val dark = PasarGuardTheme.colors.isDark
-                    LaunchedEffect(dark) {
-                        WindowCompat.getInsetsController(window, window.decorView).apply {
-                            isAppearanceLightStatusBars = !dark
-                            isAppearanceLightNavigationBars = !dark
+                CompositionLocalProvider(LocalGraphicsQuality provides rootState.graphicsQuality) {
+                    PasarGuardVpnTheme(
+                        themeMode = rootState.themeMode,
+                        themePalette = rootState.themePalette,
+                        language = rootState.language,
+                        dynamicColorEnabled = rootState.dynamicColorEnabled,
+                        persianDigitsEnabled = rootState.persianDigitsEnabled,
+                        calendarSystem = rootState.calendarSystem
+                    ) {
+                        val dark = PasarGuardTheme.colors.isDark
+                        LaunchedEffect(dark) {
+                            WindowCompat.getInsetsController(window, window.decorView).apply {
+                                isAppearanceLightStatusBars = !dark
+                                isAppearanceLightNavigationBars = !dark
+                            }
                         }
-                    }
-                    if (rootState.isLocked && rootState.appLockEnabled && rootState.appLockPin.length >= 4) {
-                        AppLockScreen(
-                            expectedPin = rootState.appLockPin,
-                            onUnlocked = viewModel::unlock
-                        )
-                    } else {
-                        AppUpdateHost(appUpdateChecker) {
-                            AppNavHost(
-                                startDestination = rootState.startDestination,
-                                prefilledSubscriptionUrl = rootState.prefilledSubUrl,
-                                paymentCallbackTimestamp = rootState.paymentCallbackTimestamp,
-                                paymentCallbackOrderId = rootState.paymentCallbackOrderId,
-                                onConsumePaymentCallback = viewModel::consumePaymentCallback,
-                                toggleVpnTrigger = rootState.toggleVpnTrigger,
-                                openRouteTarget = rootState.openRouteTarget,
-                                onConsumePrefilledUrl = viewModel::consumePrefilledSubUrl,
-                                onConsumeToggleVpn = viewModel::consumeToggleVpnTrigger,
-                                onConsumeOpenRoute = viewModel::consumeOpenRouteTarget,
-                                onCompleteOnboarding = viewModel::completeOnboarding
+                        if (rootState.isLocked && rootState.appLockEnabled && rootState.appLockPin.length >= 4) {
+                            AppLockScreen(
+                                expectedPin = rootState.appLockPin,
+                                onUnlocked = viewModel::unlock
                             )
+                        } else {
+                            AppUpdateHost(appUpdateChecker) {
+                                AppNavHost(
+                                    startDestination = rootState.startDestination,
+                                    prefilledSubscriptionUrl = rootState.prefilledSubUrl,
+                                    paymentCallbackTimestamp = rootState.paymentCallbackTimestamp,
+                                    paymentCallbackOrderId = rootState.paymentCallbackOrderId,
+                                    onConsumePaymentCallback = viewModel::consumePaymentCallback,
+                                    toggleVpnTrigger = rootState.toggleVpnTrigger,
+                                    openRouteTarget = rootState.openRouteTarget,
+                                    onConsumePrefilledUrl = viewModel::consumePrefilledSubUrl,
+                                    onConsumeToggleVpn = viewModel::consumeToggleVpnTrigger,
+                                    onConsumeOpenRoute = viewModel::consumeOpenRouteTarget,
+                                    onCompleteOnboarding = viewModel::completeOnboarding
+                                )
+                            }
                         }
                     }
                 }

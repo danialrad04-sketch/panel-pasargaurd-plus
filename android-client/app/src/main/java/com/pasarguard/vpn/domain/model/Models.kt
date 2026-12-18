@@ -449,6 +449,8 @@ enum class AppLanguage(val code: String) {
     }
 }
 
+enum class GraphicsQuality { AUTO, ULTRA, BALANCED, LITE }
+
 enum class ThemePalette { OCEAN, JADE, DUSK, OBSIDIAN, AURORA, PLUM }
 
 enum class ThemeMode {
@@ -471,6 +473,7 @@ data class AppSettings(
     val calendarSystem: CalendarSystem = CalendarSystem.JALALI,
     val themeMode: ThemeMode = ThemeMode.DARK,
     val themePalette: ThemePalette = ThemePalette.OBSIDIAN,
+    val graphicsQuality: GraphicsQuality = GraphicsQuality.AUTO,
     val dynamicColorEnabled: Boolean = false,
 
     // Core & Subscription

@@ -23,3 +23,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "PasarGuardVPN"
 include(":app")
+
+// Keep profiling dependencies and synthetic screens out of normal builds.
+if (providers.gradleProperty("crystalBenchmark").isPresent) include(":benchmark")

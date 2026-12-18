@@ -1,5 +1,6 @@
 package com.pasarguard.vpn.ui.screens.account
 
+import com.pasarguard.vpn.ui.screens.billing.crystalReveal
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -247,7 +248,7 @@ fun AccountScreen(
                             viewModel.wallet?.balance?.let {
                                 stringResource(R.string.account_wallet_amount, Formatters.formatNumber(it, persian))
                             } ?: "—",
-                            modifier = Modifier.padding(vertical = 12.dp),
+                            modifier = Modifier.padding(vertical = 12.dp).crystalReveal(viewModel.wallet?.balance, Color(0xFF81FFE0)),
                             style = MaterialTheme.typography.headlineMedium
                         )
                         Text(

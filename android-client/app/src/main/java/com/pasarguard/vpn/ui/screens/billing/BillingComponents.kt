@@ -188,6 +188,7 @@ internal fun BillingSectionTitle(title: String) {
 @Composable
 internal fun BillingStatusMark(icon: ImageVector, tint: Color) {
     Surface(
+        modifier = Modifier.crystalReveal(icon, tint),
         shape = RoundedCornerShape(22.dp),
         color = tint.copy(alpha = 0.14f),
         contentColor = tint

@@ -10,7 +10,11 @@ import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
 
 /**
@@ -49,8 +53,26 @@ object MotionSpec {
     }.getOrDefault(false)
 }
 
+internal val LocalReduceMotion = compositionLocalOf { false }
+
 @Composable
-fun rememberReduceMotion(): Boolean {
+internal fun observeReducedMotion(): Boolean {
     val context = LocalContext.current
-    return remember(context) { MotionSpec.isReduceMotionEnabled(context) }
+    return produceState(MotionSpec.isReduceMotionEnabled(context), context) {
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                value = MotionSpec.isReduceMotionEnabled(context)
+            }
+        }
+        val resolver = context.contentResolver
+        resolver.registerContentObserver(Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE), false, observer)
+        awaitDispose { resolver.unregisterContentObserver(observer) }
+    }.value
+}
+
+@Composable
+fun rememberReduceMotion(): Boolean = LocalReduceMotion.current
+
+val LocalGraphicsQuality = androidx.compose.runtime.staticCompositionLocalOf {
+    com.pasarguard.vpn.domain.model.GraphicsQuality.AUTO
 }

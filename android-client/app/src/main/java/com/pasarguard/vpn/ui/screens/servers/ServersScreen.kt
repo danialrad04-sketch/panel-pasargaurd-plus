@@ -7,6 +7,13 @@ import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import com.pasarguard.vpn.ui.theme.rememberReduceMotion
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.imePadding
@@ -371,6 +378,7 @@ fun ServersScreen(
     viewModel: ServersViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val reducedMotion = rememberReduceMotion()
     val detailHistory by viewModel.selectedDetailHistory.collectAsStateWithLifecycle()
     val colors = PasarGuardTheme.colors
     val persianDigits = LocalPersianDigits.current
@@ -474,6 +482,9 @@ fun ServersScreen(
                         val done = state.pingProgress.completed
                         val total = state.pingProgress.total
                         val fraction = (done.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                        val progress = animateFloatAsState(
+                            fraction, tween(if (reducedMotion) 0 else 160), label = "batch ping"
+                        )
                         GlassCard(
                             modifier = Modifier.fillMaxWidth(),
                             cornerRadius = 16.dp,
@@ -500,7 +511,7 @@ fun ServersScreen(
                             }
                             Spacer(Modifier.height(6.dp))
                             LinearProgressIndicator(
-                                progress = { fraction },
+                                progress = { progress.value },
                                 modifier = Modifier.fillMaxWidth(),
                                 color = colors.heroEnd
                             )
@@ -586,6 +597,7 @@ fun ServersScreen(
                 } else {
                     items(items = state.servers, key = { it.id }) { server ->
                         ServerListCard(
+                            modifier = if (reducedMotion) Modifier else Modifier.animateItem(),
                             server = server,
                             isSelected = state.selectedServerId == server.id,
                             persianDigits = persianDigits,
@@ -762,6 +774,7 @@ fun ServersScreen(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ServerListCard(
+    modifier: Modifier,
     server: VpnServer,
     isSelected: Boolean,
     persianDigits: Boolean,
@@ -770,7 +783,8 @@ private fun ServerListCard(
     onToggleFavorite: () -> Unit
 ) {
     val colors = PasarGuardTheme.colors
-    val tierColor = when (server.stabilityTier) {
+    val timing = if (rememberReduceMotion()) 0 else 270
+    val targetColor = when (server.stabilityTier) {
         StabilityTier.EXCELLENT -> colors.statusConnected
         StabilityTier.GOOD -> colors.heroEnd
         StabilityTier.POOR -> colors.statusWarning
@@ -785,10 +799,20 @@ private fun ServerListCard(
         StabilityTier.POOR -> 1
         StabilityTier.DEAD, StabilityTier.UNTESTED -> 0
     }
+    val tierColor by animateColorAsState(targetColor, tween(timing), label = "ping tier")
+    val signal = animateFloatAsState(level.toFloat(), tween(timing), label = "signal")
+    val stability = animateFloatAsState(
+        server.stabilityScore.coerceIn(0, 100) / 100f, tween(timing), label = "stability"
+    )
+    val selection = animateFloatAsState(if (isSelected) 1f else 0f, tween(timing), label = "route focus")
+    val favorite = animateFloatAsState(if (server.isFavorite) 1f else 0f, tween(timing), label = "star")
     val shape = RoundedCornerShape(21.dp)
+    val outline by animateColorAsState(
+        if (isSelected) scheme.primary else scheme.primary.copy(0f), tween(timing), label = "selected edge"
+    )
     GlassCard(
-        modifier = Modifier.fillMaxWidth().semantics { selected = isSelected }
-            .then(if (isSelected) Modifier.border(1.dp, scheme.primary, shape) else Modifier),
+        modifier = modifier.fillMaxWidth().semantics { selected = isSelected }
+            .border(1.dp, Brush.linearGradient(listOf(outline, outline.copy(alpha = outline.alpha * .25f), outline)), shape),
         cornerRadius = 21.dp,
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
         onClick = onSelect
@@ -798,8 +822,22 @@ private fun ServerListCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.size(44.dp).background(scheme.secondary.copy(.10f), CircleShape),
-                contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.size(46.dp).graphicsLayer {
+                    scaleX = 1f + .06f * selection.value
+                    scaleY = scaleX
+                }.background(Brush.radialGradient(listOf(scheme.secondary.copy(.17f), tierColor.copy(.04f))), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(Modifier.matchParentSize().padding(1.dp)) {
+                    drawCircle(tierColor.copy(.18f), style = Stroke(1.5.dp.toPx()))
+                    if (stability.value > 0f) {
+                        drawArc(
+                            Brush.sweepGradient(listOf(tierColor, tierColor.copy(.55f), tierColor)),
+                            -90f, 360f * stability.value, false, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                    }
+                }
                 Text(server.flagEmoji, style = MaterialTheme.typography.titleLarge)
                 if (isSelected) Icon(
                     Icons.Rounded.CheckCircle, stringResource(R.string.net_selected),
@@ -821,7 +859,13 @@ private fun ServerListCard(
                     Icon(
                         if (server.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                         stringResource(R.string.servers_filter_favorites),
-                        tint = if (server.isFavorite) colors.statusWarning else colors.textMuted
+                        tint = if (server.isFavorite) colors.statusWarning else colors.textMuted,
+                        modifier = Modifier.graphicsLayer {
+                            val pulse = 4f * favorite.value * (1f - favorite.value)
+                            scaleX = 1f + .23f * pulse
+                            scaleY = scaleX
+                            rotationZ = 16f * pulse
+                        }
                     )
                 }
                 IconButton(onClick = onInspect) {
@@ -831,7 +875,10 @@ private fun ServerListCard(
         }
         Spacer(Modifier.height(6.dp))
         FlowRow(
-            modifier = Modifier.fillMaxWidth().background(tierColor.copy(.075f), RoundedCornerShape(12.dp))
+            modifier = Modifier.fillMaxWidth().background(
+                Brush.horizontalGradient(listOf(tierColor.copy(.13f), tierColor.copy(.04f), tierColor.copy(.13f))),
+                RoundedCornerShape(12.dp)
+            )
                 .padding(horizontal = 10.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -841,7 +888,7 @@ private fun ServerListCard(
                     repeat(4) { i ->
                         val h = (i + 1) * size.height / 4
                         drawRoundRect(
-                            if (i < level) tierColor else tierColor.copy(.28f),
+                            tierColor.copy(alpha = .22f + .78f * (signal.value - i).coerceIn(0f, 1f)),
                             topLeft = Offset(step * i, size.height - h), size = Size(step * .68f, h),
                             cornerRadius = CornerRadius(step * .25f)
                         )

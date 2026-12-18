@@ -55,6 +55,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.mutableStateListOf
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.Lifecycle
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -695,6 +704,7 @@ private fun HomeDashboardBody(
                     Formatters.formatSpeed(state.session.uploadBytesPerSec, persianDigits),
                     MaterialTheme.colorScheme.primary, Modifier.weight(1f))
             }
+            SpeedTrace(state.session, colors.statusConnected, MaterialTheme.colorScheme.primary)
         }
         Spacer(Modifier.height(12.dp))
     }
@@ -804,5 +814,46 @@ private fun TelemetryCell(icon: ImageVector, label: String, value: String, tint:
         Text(value, style = MaterialTheme.typography.titleMedium.copy(
             fontFeatureSettings = "tnum", textDirection = TextDirection.Ltr),
             color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun SpeedTrace(session: VpnSessionState, down: Color, up: Color) {
+    val latest by rememberUpdatedState(session)
+    val owner = LocalLifecycleOwner.current
+    val samples = remember(session.connectedSinceEpochMs, session.activeServer?.id) {
+        mutableStateListOf<Pair<Long, Long>>()
+    }
+    LaunchedEffect(owner, session.connectedSinceEpochMs, session.activeServer?.id) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            samples.clear()
+            while (true) {
+                if (samples.size >= 32) samples.removeAt(0)
+                samples.add(latest.downloadBytesPerSec.coerceAtLeast(0) to latest.uploadBytesPerSec.coerceAtLeast(0))
+                kotlinx.coroutines.delay(1000)
+            }
+        }
+    }
+    Canvas(Modifier.fillMaxWidth().padding(top=8.dp).height(28.dp)) {
+        val peak = samples.maxOfOrNull { maxOf(it.first, it.second) }?.coerceAtLeast(1L) ?: return@Canvas
+        val step = size.width / 31f
+        val guide = down.copy(.17f)
+        for (i in 0..31) drawCircle(guide, 1.dp.toPx(), androidx.compose.ui.geometry.Offset(step*i,size.height*.9f))
+        fun trace(color: Color, value: (Pair<Long, Long>) -> Long) {
+            val line = Path()
+            var y = 0f
+            samples.forEachIndexed { index, sample ->
+                val x = size.width - step * (samples.lastIndex - index)
+                val next = size.height * (.90f - .8f * (value(sample).toFloat() / peak))
+                if (index == 0) line.moveTo(x, next)
+                else line.cubicTo(x-step*.5f, y, x-step*.5f, next, x, next)
+                y = next
+            }
+            if (samples.isNotEmpty()) drawCircle(color, 2.dp.toPx(), androidx.compose.ui.geometry.Offset(size.width-2.dp.toPx(),y))
+            drawPath(line, color.copy(.13f), style=Stroke(5.dp.toPx()))
+            drawPath(line, color, style=Stroke(1.7.dp.toPx(),cap=StrokeCap.Round))
+        }
+        trace(down) { it.first }
+        trace(up) { it.second }
     }
 }

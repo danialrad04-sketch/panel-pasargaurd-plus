@@ -519,7 +519,7 @@ internal fun OrderProgressTimeline(order: PaymentOrder, isPersian: Boolean) {
             ) {
                 val tone = if (ev.completed) colors.statusConnected else colors.statusWarning
                 Box(
-                    Modifier.size(36.dp).background(tone.copy(.13f), RoundedCornerShape(14.dp)),
+                    Modifier.size(36.dp).crystalReveal(ev.completed, tone).background(tone.copy(.13f), RoundedCornerShape(14.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(

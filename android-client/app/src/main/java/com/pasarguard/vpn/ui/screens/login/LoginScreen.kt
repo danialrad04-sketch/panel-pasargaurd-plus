@@ -213,7 +213,7 @@ fun LoginScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            EntryArtwork(EntryScene.SHIELD, Modifier.fillMaxWidth().height(markHeight))
+            EntryArtwork(EntryScene.CORE, Modifier.fillMaxWidth().height(markHeight))
             Text(
                 text = BrandConfig.appName,
                 style = MaterialTheme.typography.headlineMedium,

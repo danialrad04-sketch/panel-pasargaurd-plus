@@ -5,6 +5,9 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,7 +48,11 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Dns
@@ -109,6 +116,7 @@ import com.pasarguard.vpn.domain.model.CorePreference
 import com.pasarguard.vpn.domain.model.DnsPreset
 import com.pasarguard.vpn.domain.model.NetworkAutoConnectRule
 import com.pasarguard.vpn.domain.model.SubscriptionFormatStrategy
+import com.pasarguard.vpn.domain.model.GraphicsQuality
 import com.pasarguard.vpn.domain.model.ThemePalette
 import com.pasarguard.vpn.domain.model.ThemeMode
 import com.pasarguard.vpn.domain.repository.SettingsRepository
@@ -120,6 +128,7 @@ import com.pasarguard.vpn.ui.theme.LocalPersianDigits
 import com.pasarguard.vpn.ui.theme.PasarGuardTheme
 import com.pasarguard.vpn.ui.theme.Spacing
 import com.pasarguard.vpn.ui.theme.tokens
+import com.pasarguard.vpn.ui.theme.rememberReduceMotion
 import com.pasarguard.vpn.ui.updates.LocalCheckForUpdates
 import com.pasarguard.vpn.util.Formatters
 import com.pasarguard.vpn.vpn.core.XrayCore
@@ -158,6 +167,10 @@ class SettingsViewModel @Inject constructor(
 
     fun setCalendarSystem(system: CalendarSystem) {
         viewModelScope.launch { settingsRepository.setCalendarSystem(system) }
+    }
+
+    fun setGraphicsQuality(quality: GraphicsQuality) {
+        viewModelScope.launch { settingsRepository.setGraphicsQuality(quality) }
     }
 
     fun setThemePalette(palette: ThemePalette) {
@@ -482,64 +495,26 @@ fun SettingsScreen(
                 }
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = Spacing.sm), color = colors.glassBorderTop)
+                GraphicsQualityPicker(settings.graphicsQuality, viewModel::setGraphicsQuality)
+                HorizontalDivider(modifier = Modifier.padding(vertical = Spacing.sm), color = colors.glassBorderTop)
                 Text(stringResource(R.string.settings_palette), style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(Spacing.xs))
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     listOf(
                         ThemePalette.OBSIDIAN to R.string.settings_palette_obsidian,
                         ThemePalette.AURORA to R.string.settings_palette_aurora,
-                        ThemePalette.PLUM to R.string.settings_palette_plum
-                    ).forEach { (palette, label) ->
-                        val sample = palette.tokens(colors.isDark)
-                        val selected = !settings.dynamicColorEnabled && settings.themePalette == palette
-                        androidx.compose.material3.Surface(
-                            onClick = { viewModel.setThemePalette(palette) },
-                            modifier = Modifier.fillMaxWidth()
-                                .semantics { this.selected = selected },
-                            shape = RoundedCornerShape(18.dp),
-                            color = sample.canvas,
-                            contentColor = sample.accent,
-                            border = androidx.compose.foundation.BorderStroke(
-                                if (selected) 2.dp else 1.dp, if (selected) sample.accent else colors.glassBorder
-                            )
-                        ) {
-                            Row(
-                                Modifier.fillMaxWidth().background(
-                                    Brush.linearGradient(listOf(sample.accent.copy(.08f), sample.companion.copy(.16f)))
-                                ).padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Box(
-                                    Modifier.size(36.dp).background(
-                                        Brush.linearGradient(listOf(sample.gradientStart, sample.gradientEnd)),
-                                        RoundedCornerShape(12.dp)
-                                    ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (selected) Icon(Icons.Rounded.Check, null, tint = Color.White)
-                                    else Box(Modifier.size(12.dp).background(sample.companion, CircleShape))
-                                }
-                                Text(stringResource(label), modifier = Modifier.weight(1f),
-                                    style = MaterialTheme.typography.titleSmall)
-                            }
-                        }
-                    }
-                }
-                Text(stringResource(R.string.settings_palette_classic), style = MaterialTheme.typography.labelMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    listOf(
+                        ThemePalette.PLUM to R.string.settings_palette_plum,
                         ThemePalette.OCEAN to R.string.settings_palette_ocean,
                         ThemePalette.JADE to R.string.settings_palette_jade,
                         ThemePalette.DUSK to R.string.settings_palette_dusk
                     ).forEach { (palette, label) ->
-                        val swatch = palette.tokens(colors.isDark).accent
-                        FilterChip(
-                            selected = !settings.dynamicColorEnabled && settings.themePalette == palette,
-                            onClick = { viewModel.setThemePalette(palette) },
-                            label = { Text(stringResource(label)) },
-                            leadingIcon = {
-                                Box(Modifier.size(12.dp).background(swatch, CircleShape))
-                            }
+                        if (palette == ThemePalette.OCEAN) {
+                            Text(stringResource(R.string.settings_palette_classic), style = MaterialTheme.typography.labelMedium)
+                        }
+                        CrystalPaletteOption(
+                            palette, stringResource(label),
+                            active = !settings.dynamicColorEnabled && settings.themePalette == palette,
+                            onClick = { viewModel.setThemePalette(palette) }
                         )
                     }
                 }
@@ -1102,5 +1077,97 @@ private fun SettingsToggleRow(
         }
         Spacer(Modifier.width(8.dp))
         Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GraphicsQualityPicker(quality: GraphicsQuality, onSelect: (GraphicsQuality) -> Unit) {
+    val colors = PasarGuardTheme.colors
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Rounded.Tune, null, tint = colors.heroEnd)
+        Spacer(Modifier.width(Spacing.sm))
+        Text(stringResource(R.string.graphics_quality), style = MaterialTheme.typography.titleMedium)
+    }
+    Spacer(Modifier.height(Spacing.xs))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        listOf(
+            GraphicsQuality.AUTO to R.string.graphics_auto,
+            GraphicsQuality.ULTRA to R.string.graphics_ultra,
+            GraphicsQuality.BALANCED to R.string.graphics_balanced,
+            GraphicsQuality.LITE to R.string.graphics_lite
+        ).forEach { (option, label) ->
+            FilterChip(
+                selected = quality == option,
+                onClick = { onSelect(option) },
+                label = { Text(stringResource(label)) },
+                leadingIcon = if (quality == option) {
+                    { Icon(Icons.Rounded.Check, null, modifier = Modifier.size(16.dp)) }
+                } else null
+            )
+        }
+    }
+    val description = when (quality) {
+        GraphicsQuality.AUTO -> R.string.graphics_auto_summary
+        GraphicsQuality.ULTRA -> R.string.graphics_ultra_summary
+        GraphicsQuality.BALANCED -> R.string.graphics_balanced_summary
+        GraphicsQuality.LITE -> R.string.graphics_lite_summary
+    }
+    Text(stringResource(description), style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+}
+
+@Composable
+private fun CrystalPaletteOption(palette: ThemePalette, label: String, active: Boolean, onClick: () -> Unit) {
+    val colors = PasarGuardTheme.colors
+    val swatch = palette.tokens(colors.isDark)
+    val focus = animateFloatAsState(
+        targetValue = if (active) 1f else 0f,
+        animationSpec = tween(if (rememberReduceMotion()) 0 else 300),
+        label = "palette orbit"
+    )
+    androidx.compose.material3.Surface(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().semantics { selected = active },
+        shape = RoundedCornerShape(18.dp),
+        color = swatch.canvas,
+        contentColor = swatch.accent,
+        border = androidx.compose.foundation.BorderStroke(
+            if (active) 2.dp else 1.dp, if (active) swatch.accent else colors.glassBorder
+        )
+    ) {
+        Row(
+            Modifier.fillMaxWidth().background(
+                Brush.linearGradient(listOf(swatch.accent.copy(.08f), swatch.companion.copy(.14f)))
+            ).padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Canvas(Modifier.size(46.dp)) {
+                val r = size.minDimension / 2f
+                val inner = r * (.48f + .08f * focus.value)
+                drawCircle(Brush.radialGradient(listOf(swatch.companion.copy(.55f), swatch.accent.copy(0f))))
+                rotate(-30f + 50f * focus.value) {
+                    drawOval(swatch.companion, Offset(r * .06f, r * .42f), Size(r * 1.88f, r * 1.16f),
+                        style = Stroke(1.dp.toPx()))
+                }
+                drawCircle(Brush.radialGradient(
+                    0f to Color.White, .3f to swatch.companion, .7f to swatch.gradientStart,
+                    1f to swatch.gradientEnd, center = center - Offset(inner * .4f, inner * .5f),
+                    radius = inner * 1.55f
+                ), inner)
+                drawCircle(swatch.accent, inner, style = Stroke(1.dp.toPx()))
+                rotate(28f - 54f * focus.value) {
+                    drawOval(swatch.accent, Offset(r * .02f, r * .64f), Size(r * 1.96f, r * .72f),
+                        style = Stroke(1.dp.toPx()))
+                    drawCircle(swatch.companion, r * .09f, Offset(r * 1.92f, r * .88f))
+                }
+            }
+            Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            if (active) {
+                Box(Modifier.size(24.dp).background(swatch.accent, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Check, null, tint = swatch.onAccent, modifier = Modifier.size(16.dp))
+                }
+            }
+        }
     }
 }
