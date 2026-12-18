@@ -19,6 +19,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -74,6 +75,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -349,75 +351,7 @@ private fun SummaryAndMethodStep(
     val colors = PasarGuardTheme.colors
     val plan = state.plan ?: return
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(vertical = Spacing.sm),
-        verticalArrangement = Arrangement.spacedBy(Spacing.md)
-    ) {
-        // Order summary card
-        BillingCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
-            Text(
-                text = if (isPersian) plan.titleFa else plan.titleEn,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = colors.textPrimary
-            )
-            Spacer(Modifier.height(Spacing.sm))
-            PriceLineRow(
-                label = stringResource(R.string.checkout_base_price),
-                value = "${Formatters.formatNumber(plan.priceToman, persianDigits)} $currency"
-            )
-            planDuration(plan)?.let { PriceLineRow(stringResource(R.string.compare_duration), it) }
-            planData(plan)?.let { PriceLineRow(stringResource(R.string.compare_data), it) }
-            planDevices(plan)?.let { PriceLineRow(stringResource(R.string.compare_devices), it) }
-            state.walletBalance?.let { balance ->
-                PriceLineRow(
-                    label = stringResource(R.string.account_wallet),
-                    value = "${Formatters.formatNumber(balance, persianDigits)} $currency"
-                )
-            }
-            if (state.paymentMethod == PaymentMethodType.CARD_TO_CARD) {
-                Spacer(Modifier.height(Spacing.sm))
-                Text(
-                    stringResource(R.string.checkout_card_amount_reservation),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textSecondary
-                )
-            }
-        }
-
-        BillingCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
-            BillingSectionTitle(stringResource(R.string.checkout_method_title))
-            Spacer(Modifier.height(Spacing.sm))
-            Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                if (PaymentMethodType.ONLINE_GATEWAY in state.paymentMethods) {
-                    PaymentMethodRow(
-                        icon = Icons.Rounded.Language,
-                        title = stringResource(R.string.gateway_method_title),
-                        subtitle = stringResource(R.string.gateway_method_description),
-                        selected = state.paymentMethod == PaymentMethodType.ONLINE_GATEWAY,
-                        enabled = !state.isCreatingOrder,
-                        onClick = { onSelectMethod(PaymentMethodType.ONLINE_GATEWAY) }
-                    )
-                }
-                if (PaymentMethodType.CARD_TO_CARD in state.paymentMethods) {
-                    PaymentMethodRow(
-                        icon = Icons.Rounded.CreditCard,
-                        title = stringResource(R.string.checkout_method_card),
-                        subtitle = stringResource(R.string.checkout_method_card_desc),
-                        selected = state.paymentMethod == PaymentMethodType.CARD_TO_CARD,
-                        enabled = !state.isCreatingOrder,
-                        onClick = { onSelectMethod(PaymentMethodType.CARD_TO_CARD) }
-                    )
-                }
-            }
-        }
-
-        if (state.errorMessage != null) {
-            BillingError(state.errorMessage)
-        }
-
+    val paymentAction: @Composable () -> Unit = {
         val selected = state.paymentMethod
         if (selected in state.paymentMethods) {
             val online = selected == PaymentMethodType.ONLINE_GATEWAY
@@ -431,12 +365,94 @@ private fun SummaryAndMethodStep(
         } else {
             BillingError(stringResource(R.string.gateway_no_payment_method))
         }
-        if ((state.walletBalance ?: 0L) >= plan.priceToman) {
-            OutlinedButton(onClick = onWallet, enabled = !state.isCreatingOrder, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.account_wallet_pay))
+    }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Keep the main action in reach on a regular phone; allow everything to
+        // scroll on short windows or when large text needs more room.
+        val pinPayment = maxHeight >= 480.dp && LocalDensity.current.fontScale <= 1.3f
+        Column(Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier.weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = Spacing.sm),
+                verticalArrangement = Arrangement.spacedBy(Spacing.md)
+            ) {
+                // Order summary card
+                BillingCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
+                    Text(
+                        text = storefrontText(plan.titleFa, plan.titleEn, isPersian),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = colors.textPrimary
+                    )
+                    Spacer(Modifier.height(Spacing.sm))
+                    PriceLineRow(
+                        label = stringResource(R.string.checkout_base_price),
+                        value = "${Formatters.formatNumber(plan.priceToman, persianDigits)} $currency"
+                    )
+                    planDuration(plan)?.let { PriceLineRow(stringResource(R.string.compare_duration), it) }
+                    planData(plan)?.let { PriceLineRow(stringResource(R.string.compare_data), it) }
+                    planDevices(plan)?.let { PriceLineRow(stringResource(R.string.compare_devices), it) }
+                    state.walletBalance?.let { balance ->
+                        PriceLineRow(
+                            label = stringResource(R.string.account_wallet),
+                            value = "${Formatters.formatNumber(balance, persianDigits)} $currency"
+                        )
+                    }
+                    if (state.paymentMethod == PaymentMethodType.CARD_TO_CARD) {
+                        Spacer(Modifier.height(Spacing.sm))
+                        Text(
+                            stringResource(R.string.checkout_card_amount_reservation),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textSecondary
+                        )
+                    }
+                }
+
+                BillingCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
+                    BillingSectionTitle(stringResource(R.string.checkout_method_title))
+                    Spacer(Modifier.height(Spacing.sm))
+                    Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        if (PaymentMethodType.ONLINE_GATEWAY in state.paymentMethods) {
+                            PaymentMethodRow(
+                                icon = Icons.Rounded.Language,
+                                title = stringResource(R.string.gateway_method_title),
+                                subtitle = stringResource(R.string.gateway_method_description),
+                                selected = state.paymentMethod == PaymentMethodType.ONLINE_GATEWAY,
+                                enabled = !state.isCreatingOrder,
+                                onClick = { onSelectMethod(PaymentMethodType.ONLINE_GATEWAY) }
+                            )
+                        }
+                        if (PaymentMethodType.CARD_TO_CARD in state.paymentMethods) {
+                            PaymentMethodRow(
+                                icon = Icons.Rounded.CreditCard,
+                                title = stringResource(R.string.checkout_method_card),
+                                subtitle = stringResource(R.string.checkout_method_card_desc),
+                                selected = state.paymentMethod == PaymentMethodType.CARD_TO_CARD,
+                                enabled = !state.isCreatingOrder,
+                                onClick = { onSelectMethod(PaymentMethodType.CARD_TO_CARD) }
+                            )
+                        }
+                    }
+                }
+
+                if (state.errorMessage != null) {
+                    BillingError(state.errorMessage)
+                }
+
+                if ((state.walletBalance ?: 0L) >= plan.priceToman) {
+                    OutlinedButton(onClick = onWallet, enabled = !state.isCreatingOrder, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.account_wallet_pay))
+                    }
+                }
+                if (!pinPayment) paymentAction()
+            }
+            if (pinPayment) {
+                Box(Modifier.fillMaxWidth().padding(top = Spacing.sm, bottom = Spacing.md)) {
+                    paymentAction()
+                }
             }
         }
-        Spacer(Modifier.height(Spacing.md))
     }
 }
 
@@ -506,7 +522,7 @@ private fun CardToCardStep(
                 )
                 IconButton(
                     onClick = onCopyCard,
-                    modifier = Modifier.background(Color.White.copy(.12f), RoundedCornerShape(17.dp))
+                    modifier = Modifier.background(MaterialTheme.colorScheme.primary.copy(.09f), RoundedCornerShape(17.dp))
                 ) {
                     Icon(Icons.Rounded.ContentCopy, stringResource(R.string.billing_copy_destination_card))
                 }
@@ -521,14 +537,14 @@ private fun CardToCardStep(
                     fontFamily = FontFamily.Monospace,
                     letterSpacing = .4.sp
                 ),
-                color = Color.White,
+                color = colors.textPrimary,
                 textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(16.dp))
             Text(
                 text = if (isPersian) order.destinationCardHolderFa else order.destinationCardHolderEn,
                 style = MaterialTheme.typography.bodyLarge,
-                color = Color.White.copy(.94f)
+                color = colors.textSecondary
             )
         }
 
@@ -1069,7 +1085,7 @@ private fun GatewayPaymentStep(
         verticalArrangement = Arrangement.spacedBy(Spacing.md)
     ) {
         BillingCard(Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
-            BillingSectionTitle(if (isPersian) order.planTitleFa else order.planTitleEn)
+            BillingSectionTitle(storefrontText(order.planTitleFa, order.planTitleEn, isPersian))
             Spacer(Modifier.height(Spacing.sm))
             PriceLineRow(
                 label = stringResource(R.string.checkout_base_price),
