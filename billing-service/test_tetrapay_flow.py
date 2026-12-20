@@ -225,8 +225,8 @@ def test_gateway_catalog_and_checkout_can_operate_without_destination_card(gatew
 def test_private_gateway_settings(gateway):
     client, _, _ = gateway
     path = "/admin/api/tetrapay/settings"
-    settings = dict(mode="live", enabled=True, api_key="tp_live_synthetic-not-real",
-                    webhook_secret="whsec_synthetic-testing-secret")
+    settings = {"mode": "live", "enabled": True, "api_key": "tp_live_synthetic-not-real",
+                "webhook_secret": "whsec_synthetic-testing-secret"}
     assert client.put(path, headers=ORIGIN, json=settings).status_code == 401
     client.post("/admin/login", headers=ORIGIN, follow_redirects=False,
                 data={"username": "admin", "password": os.environ["ADMIN_PASSWORD"]})
@@ -256,3 +256,117 @@ def test_sandbox_marker_cannot_settle_live_order(gateway, monkeypatch):
     monkeypatch.setattr(tetrapay, "verify", lambda *_: payment_result(held, sandbox=True))
     assert client.post(path + "/gateway/verify", headers=TOKEN).status_code == 409
     assert client.get(path, headers=TOKEN).json()["status"] == "AWAITING_RECEIPT"
+
+
+def test_scheduled_checks_survive_restart_and_settle_once(gateway, monkeypatch):
+    client, _, held = gateway
+    order_id = create_checkout(client).json()["id"]
+    path = f"{ORDERS}/{order_id}"
+    assert client.post(path + "/gateway", headers=TOKEN).status_code == 200
+    assert client.get(path, headers=TOKEN).json()["verification_state"] == "GATEWAY_WAIT"
+    endpoint = "/admin/api/verification"
+    assert client.get(endpoint).status_code == 401
+    assert client.post(f"{endpoint}/{order_id}/check", headers=ORIGIN).status_code == 401
+    assert client.post("/admin/login", headers=ORIGIN, follow_redirects=False, data={
+        "username": "admin", "password": os.environ["ADMIN_PASSWORD"],
+    }).status_code == 303
+    assert client.put(endpoint, json={"enabled": False}).status_code == 403
+    assert client.put(endpoint, headers=ORIGIN, json={"enabled": False}).status_code == 204
+    start = main.now()
+    monkeypatch.setattr(main, "now", lambda: start + 35_000)
+    main.initialize()
+    main.process_verification_job()
+    assert held["verifies"] == 0
+    assert client.get(path, headers=TOKEN).json()["verification_state"] == "ON_DEMAND"
+    assert client.put(endpoint, headers=ORIGIN, json={"enabled": True}).status_code == 204
+    held["status"] = "pending"
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        list(pool.map(lambda _: main.process_verification_job(), range(3)))
+    assert held["verifies"] == 1
+    assert client.get(path, headers=TOKEN).json()["status"] == "PENDING_REVIEW"
+    dashboard = client.get(endpoint).json()
+    assert dashboard["total"] == 1 and dashboard["queue"][0]["attempts"] == 1
+    assert PROVIDER_TOKEN not in json.dumps(dashboard)
+    assert client.post(f"{endpoint}/{order_id}/check", headers=ORIGIN).status_code == 429
+    held["status"] = "paid"
+    start += 31_000
+    main.process_verification_job()
+    approved = client.get(path, headers=TOKEN).json()
+    assert approved["status"] == "APPROVED" and approved["verification_state"] == "GATEWAY_CONFIRMED"
+    assert send_event(client, payment_result(held)).status_code == 204
+    assert client.get(endpoint).json()["online_approved"] == 1
+    assert client.get(endpoint).json()["total"] == 0
+    with main.transaction(write=False) as db:
+        assert db.execute("SELECT COUNT(*) FROM provisioning_jobs WHERE order_id=?", (order_id,)).fetchone()[0] == 1
+
+
+def test_scheduled_failure_retries_but_partial_payment_needs_review(gateway, monkeypatch):
+    client, _, held = gateway
+    order_id = create_checkout(client).json()["id"]
+    path = f"{ORDERS}/{order_id}"
+    client.post(path + "/gateway", headers=TOKEN).raise_for_status()
+    current = main.now() + 31_000
+    monkeypatch.setattr(main, "now", lambda: current)
+
+    def offline(*args):
+        raise tetrapay.TetraPayError("test outage")
+
+    monkeypatch.setattr(tetrapay, "verify", offline)
+    main.process_verification_job()
+    assert client.get(path, headers=TOKEN).json()["verification_state"] == "GATEWAY_RETRY"
+    current += 31_000
+    held["status"] = "paid"
+    monkeypatch.setattr(tetrapay, "verify", lambda *_: payment_result(held, partial=True))
+    main.process_verification_job()
+    order = client.get(path, headers=TOKEN).json()
+    assert order["verification_state"] == "REVIEW" and order["status"] != "APPROVED"
+    current += 120_000
+    with main.transaction(write=False) as db:
+        assert main.payment_checks.due(db, current) is None
+        assert not db.execute("SELECT 1 FROM provisioning_jobs").fetchone()
+
+
+def test_unresolved_outage_stays_visible_until_verified(gateway, monkeypatch):
+    client, _, held = gateway
+    order_id = create_checkout(client).json()["id"]
+    path = f"{ORDERS}/{order_id}"
+    client.post(path + "/gateway", headers=TOKEN).raise_for_status()
+    current = main.now() + 31_000
+    monkeypatch.setattr(main, "now", lambda: current)
+
+    def offline(*args):
+        raise tetrapay.TetraPayError("test outage")
+
+    monkeypatch.setattr(tetrapay, "verify", offline)
+    main.process_verification_job()
+    current += 30 * main.MINUTE_MS
+    assert client.post("/admin/login", headers=ORIGIN, follow_redirects=False, data={
+        "username": "admin", "password": os.environ["ADMIN_PASSWORD"],
+    }).status_code == 303
+    endpoint = "/admin/api/verification"
+    assert client.get(endpoint).json()["reviews"] == 1
+    monkeypatch.setattr(tetrapay, "verify", lambda *_: payment_result(held))
+    held["status"] = "paid"
+    assert client.post(f"{endpoint}/{order_id}/check", headers=ORIGIN).status_code == 204
+    assert client.get(endpoint).json()["total"] == 0
+    assert client.get(path, headers=TOKEN).json()["status"] == "APPROVED"
+
+
+def test_bank_notification_not_receipt_supplies_confirmation(service, monkeypatch):
+    client, _ = service
+    monkeypatch.setenv("SMS_FORMAT", "account")
+    monkeypatch.setenv("SMS_ACCOUNT", "1234")
+    plan = client.get("/v1/billing/plans", headers=TOKEN).json()["plans"][0]
+    order = client.post(ORDERS, headers={**TOKEN, "Idempotency-Key": str(uuid4())},
+                        json={"plan_id": plan["id"]}).json()
+    assert order["verification_state"] == "BANK_WAIT"
+    path = f"{ORDERS}/{order['id']}"
+    receipt = client.post(path + "/receipt", headers=TOKEN, data={"tracking_number": "123456"})
+    assert receipt.json()["status"] == "PENDING_REVIEW"
+    webhook = "/web/shop/payments/card-deposit/webhook"
+    headers = {"X-Webhook-Secret": os.environ["SMS_WEBHOOK_SECRET"]}
+    text = f"حساب: 1234\nواریز: {order['final_price_toman'] * 10} ریال"
+    assert client.post(webhook, json={"text": text}).status_code == 401
+    assert client.post(webhook, headers=headers, json={"text": text}).json()["result"] == "matched"
+    assert client.post(webhook, headers=headers, json={"text": text}).json()["result"] == "duplicate"
+    assert client.get(path, headers=TOKEN).json()["verification_state"] == "BANK_CONFIRMED"

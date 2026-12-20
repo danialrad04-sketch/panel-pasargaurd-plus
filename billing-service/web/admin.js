@@ -7,7 +7,7 @@ const fullDate = new Intl.DateTimeFormat("fa-IR", { timeZone: "Asia/Tehran", dat
 const dayLabel = new Intl.DateTimeFormat("fa-IR", { timeZone: "Asia/Tehran", month: "numeric", day: "numeric" });
 const localClock = new Intl.DateTimeFormat("fa-IR", { timeZone: "Asia/Tehran", timeStyle: "short" });
 const today = new Intl.DateTimeFormat("fa-IR", { timeZone: "Asia/Tehran", dateStyle: "full" });
-const titles = { promotions: "فروش و تخفیف", tetrapay: "درگاه تتراپی", operations: "عملیات و پشتیبانی", overview: "نمای کلی", orders: "سفارش‌ها", receipts: "صف فیش‌ها", deposits: "واریزی‌ها", activity: "فعالیت‌ها", catalog: "پلن‌ها", settings: "تنظیمات" };
+const titles = { verification: "تأیید هوشمند", promotions: "فروش و تخفیف", tetrapay: "درگاه تتراپی", operations: "عملیات و پشتیبانی", overview: "نمای کلی", orders: "سفارش‌ها", receipts: "صف فیش‌ها", deposits: "واریزی‌ها", activity: "فعالیت‌ها", catalog: "پلن‌ها", settings: "تنظیمات" };
 const statusLabels = {
   AWAITING_RECEIPT: "در انتظار واریز", PENDING_REVIEW: "در انتظار بررسی",
   APPROVED: "تأییدشده", REJECTED: "ردشده", EXPIRED: "منقضی",
@@ -15,6 +15,7 @@ const statusLabels = {
 };
 const decisionLabels = { TETRAPAY_PAID: "تأیید پرداخت از تتراپی", TETRAPAY_TEST_PAID: "تأیید آزمایشی از تتراپی", ADMIN_MATCHED: "تطبیق دستی واریز و تأیید پرداخت", ADMIN_EXPEDITED: "تسریع فعال‌سازی توسط مدیر", ADMIN_CANCEL: "لغو سفارش پرداخت‌نشده توسط مدیر", SMS_APPROVED: "تأیید خودکار با پیامک بانک", ADMIN_APPROVED: "تأیید دستی مدیر", ADMIN_REJECTED: "رد دستی مدیر" };
 const activityLabels = {
+  CHECKS_ENABLED: "فعال‌سازی استعلام خودکار", CHECKS_PAUSED: "توقف استعلام خودکار",
   PROMO_CREATED: "ثبت تخفیف زمان‌دار", PROMO_CANCELLED: "لغو تخفیف زمان‌دار",
   TETRAPAY_SETTINGS: "تنظیم درگاه تتراپی",
   ...decisionLabels, SUPPORT_REPLY: "پاسخ پشتیبان", SUPPORT_TRIAGE: "ارجاع و اولویت گفت‌وگو", SUPPORT_NOTE: "یادداشت داخلی", SUPPORT_STATUS: "تغییر وضعیت گفت‌وگو", SERVICE_INCIDENT: "انتشار اطلاعیه", LOGIN: "ورود به پنل", LOGOUT: "خروج از پنل",
@@ -87,6 +88,11 @@ async function request(path, options = {}) {
     }
     const detail = (await response.json().catch(() => null))?.detail;
     const messages = {
+      CHECK_CLOSED: "سفارش باز نیست یا لینک پرداختی ندارد.",
+      CHECK_WAIT: "برای استعلام مجدد ۱۰ ثانیه صبر کنید.",
+      GATEWAY_UNAVAILABLE: "ارتباط با درگاه برقرار نشد. وضعیت کلیدها و اتصال را بررسی کنید.",
+      GATEWAY_INVALID_RESULT: "پاسخ درگاه معتبر نیست. سفارش را بررسی کنید.",
+      GATEWAY_PAYMENT_MISMATCH: "اطلاعات تراکنش مغایرت دارد. پرداخت را از پنل پذیرنده پیگیری کنید.",
       PROMO_PLAN_CHANGED: "پلن تغییر کرده است. صفحه را تازه کنید.",
       PROMO_TERMS: "قیمت ویژه و بازهٔ زمانی حداکثر ۹۰ روز را بررسی کنید.",
       PROMO_OVERLAP: "در این بازه برای همین پلن پیشنهاد دیگری وجود دارد.",
@@ -1352,7 +1358,80 @@ get("promo-form").onsubmit = async event => {
   }
 };
 
-const loaders = { promotions: loadPromotions, tetrapay: loadTetrapayStatus, operations: operationsPage, overview, orders: orderList, receipts: receiptList, deposits: depositList, activity: activityList, catalog: catalogList, settings };
+const checksPath = "/api/verification";
+let checks;
+const checkLabels = {WAIT:"در انتظار پاسخ", RETRY:"تلاش دوباره", REVIEW:"نیازمند بررسی"};
+function drawChecks() {
+  const box = get("check-items");
+  box.replaceChildren();
+  for (const item of checks.queue) {
+    if (get("check-only").checked && item.state !== "REVIEW") continue;
+    const row = node("article", null, "check-item");
+    row.dataset.state = item.state;
+    const info = node("div");
+    const id = node("bdi", item.order_id, "check-id");
+    id.dir = "ltr";
+    info.append(node("strong", checkLabels[item.state] + " · " + money(item.amount) +
+      (item.mode === "sandbox" ? " · آزمایشی" : "")), id);
+    const times = node("div");
+    times.append(node("small", fa.format(item.attempts) + " استعلام · آخرین تلاش " + date(item.last_ms)));
+    if (item.state !== "REVIEW" && checks.enabled) {
+      times.append(node("small", "نوبت بعدی " + date(item.next_ms)));
+    }
+    const actions = node("div", null, "promo-actions");
+    const verify = button("استعلام", async () => {
+      verify.disabled = true;
+      try {
+        await request(checksPath + "/" + encodeURIComponent(item.order_id) + "/check", {method:"POST"});
+        if (active === "verification") await showOrder(item.order_id);
+      } catch (e) { setNotice(e.message, true, get("check-notice")); }
+      finally {
+        if (active === "verification") await load();
+        verify.disabled = false;
+      }
+    });
+    actions.append(verify, button("جزئیات", () => showOrder(item.order_id), "subtle"));
+    row.append(info, times, actions);
+    box.append(row);
+  }
+  if (!box.childElementCount) box.append(node("p", "سفارشی برای نمایش وجود ندارد.", "empty"));
+}
+get("check-only").onchange = () => { if (checks) drawChecks(); };
+get("check-toggle").onclick = async () => {
+  get("check-toggle").disabled = true;
+  try {
+    await request(checksPath, {method:"PUT", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({enabled:!checks.enabled})});
+    if (active === "verification") {
+      setNotice("", false, get("check-notice"));
+      await load();
+    }
+  } catch (e) {
+    setNotice(e.message, true, get("check-notice"));
+    get("check-toggle").disabled = false;
+  }
+};
+async function loadChecks(signal) {
+  get("check-toggle").disabled = true;
+  const data = await request(checksPath, {signal});
+  if (signal.aborted) return;
+  checks = data;
+  get("check-toggle").disabled = false;
+  get("check-toggle").textContent = data.enabled ? "توقف استعلام خودکار" : "فعال‌سازی استعلام خودکار";
+  get("check-status").textContent = data.enabled
+    ? "فعال · لینک‌های پرداخت صادرشده حتی پس از بستن برنامه پیگیری می‌شوند."
+    : "متوقف · استعلام از سمت سرور به درخواست کاربر یا مدیر انجام می‌شود.";
+  get("check-bank").textContent = fa.format(data.bank_approved);
+  get("check-online").textContent = fa.format(data.online_approved);
+  get("check-queue").textContent = fa.format(data.total - data.reviews);
+  get("check-review").textContent = fa.format(data.reviews);
+  get("check-sms").textContent = !data.bank_configured ? "دریافت پیام بانکی در سرور تنظیم نشده است." :
+    data.bank_last_ms ? "آخرین پیام واریز دریافتی " + date(data.bank_last_ms) :
+    "الگوی پیام تنظیم شده، ولی هنوز پیام واریز معتبری دریافت نشده است.";
+  drawChecks();
+}
+
+const loaders = { verification: loadChecks, promotions: loadPromotions, tetrapay: loadTetrapayStatus, operations: operationsPage, overview, orders: orderList, receipts: receiptList, deposits: depositList, activity: activityList, catalog: catalogList, settings };
 
 async function load() {
   activeLoad?.abort();

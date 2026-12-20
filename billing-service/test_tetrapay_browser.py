@@ -5,7 +5,6 @@ import shutil
 from datetime import UTC, datetime, timedelta
 
 import pytest
-
 from test_subscription import ORIGIN, PAY, main
 
 pytest_plugins = ["test_subscription"]
@@ -102,6 +101,13 @@ def test_tetrapay_orders_in_existing_web_surfaces(service, monkeypatch):
         page.keyboard.press("Escape")
         dialog.wait_for(state="hidden")
 
+        page.goto(PAY + "/admin#verification")
+        page.locator("#check-toggle:enabled").wait_for()
+        page.click("#check-toggle")
+        page.locator("#check-status", has_text="متوقف").wait_for()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.click("#check-toggle")
+        page.locator("#check-status", has_text="فعال").wait_for()
         page.goto(PAY + "/admin#settings")
         page.locator('.settings-menu a[href="#tetrapay"]').click()
         page.wait_for_url(PAY + "/admin#tetrapay")
@@ -133,8 +139,8 @@ def test_tetrapay_orders_in_existing_web_surfaces(service, monkeypatch):
         def create(cfg, order_id, amount_rial, callback_url, webhook_url):
             assert cfg.mode == "sandbox"
             token = "synthetic-" + order_id
-            payments[token] = dict(token=token, order_id=order_id, amount=str(amount_rial),
-                                   payable_amount=str(amount_rial), received_amount=str(amount_rial))
+            payments[token] = {"token": token, "order_id": order_id, "amount": str(amount_rial),
+                               "payable_amount": str(amount_rial), "received_amount": str(amount_rial)}
             return {**payments[token], "payment_url": "https://sandbox.tetra98.com/pay/" + token,
                     "expires_at": (datetime.now(UTC) + timedelta(minutes=10)).isoformat()}
 

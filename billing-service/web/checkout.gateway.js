@@ -42,10 +42,16 @@ const WebGateway = (() => {
       ? "پرداخت آزمایشی است و اشتراک واقعی فعال نمی‌شود."
       : "مبلغ نهایی با احتساب کارمزد احتمالی در درگاه نمایش داده می‌شود. پس از پرداخت برای پیگیری به همین صفحه برگردید.";
     box.append(note);
-    if (order.status === "PENDING_REVIEW") {
+    const hint = {
+      GATEWAY_WAIT: "پیگیری خودکار این سفارش فعال است.",
+      GATEWAY_RETRY: "پاسخ قطعی نرسیده است. استعلام خودکار تکرار می‌شود. دوباره پرداخت نکنید.",
+      REVIEW: "این پرداخت به بررسی نیاز دارد. مبلغ را دوباره واریز نکنید. شناسهٔ سفارش را به پشتیبانی بدهید.",
+    }[order.verification_state];
+    if (hint) box.append(document.createTextNode(hint));
+    if (order.status === "PENDING_REVIEW" && !["REVIEW","GATEWAY_RETRY"].includes(order.verification_state)) {
       box.append(document.createTextNode("اگر مبلغ کسر شده، دوباره پرداخت نکنید. برای استعلام بعدی ۱۰ ثانیه صبر کنید."));
     }
-    if (order.status === "AWAITING_RECEIPT" || order.expires_at_ms > Date.now()) {
+    if (order.verification_state !== "REVIEW" && order.expires_at_ms > Date.now()) {
       const url = links.get(order.id);
       if (url) {
         const link = document.createElement("a");

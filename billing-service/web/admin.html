@@ -36,6 +36,7 @@
           <a href="#catalog" data-tab="catalog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2Z M2 10h20 M6 15h4"/></svg>پلن‌ها</a>
           <a href="#operations" data-tab="operations"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v-4a8 8 0 0 1 16 0v6q0 4-5 4h-3 M4 11h3v6H4a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2 M20 11h-3v6h3a2 2 0 0 0 2-2v-2a2 2 0 0 0-2-2"/></svg>عملیات و پشتیبانی</a>
           <a href="#activity" data-tab="activity"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2-6L3 8m0-5v5h5 M12 7v5l3 2"/></svg>فعالیت‌ها</a>
+          <a href="#verification" data-tab="verification"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6Z M8 12l3 3 5-6"/></svg>تأیید هوشمند</a>
           <a href="#tetrapay" data-tab="tetrapay"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/></svg>درگاه تتراپی</a>
           <a href="#settings" data-tab="settings"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h9m6 0h3 M3 17h3m6 0h9 M12 7a3 3 0 1 0 6 0 3 3 0 0 0-6 0 M6 17a3 3 0 1 0 6 0 3 3 0 0 0-6 0"/></svg>تنظیمات</a>
         </nav>
@@ -278,6 +279,39 @@
             <div id="activity-table" class="table-area"></div>
             <div id="activity-pages" class="pagination"></div>
           </article>
+        </section>
+        <section id="verification" data-view hidden>
+          <div class="page-heading page-heading-row">
+            <div><h1>تأیید هوشمند</h1><p>وضعیت پرداخت‌ها و پیگیری سفارش‌هایی که پاسخ قطعی ندارند</p></div>
+            <a href="#tetrapay" class="button subtle">تنظیمات تتراپی</a>
+          </div>
+          <div class="surface tetra-head">
+            <div class="section-head">
+              <div><h2>استعلام خودکار تتراپی</h2><p id="check-status" role="status">در حال دریافت وضعیت…</p></div>
+              <button id="check-toggle" class="button primary" disabled>تغییر وضعیت</button>
+            </div>
+            <dl class="tetra-state">
+              <div><dt>تطبیق بانکی در ۲۴ ساعت</dt><dd id="check-bank">—</dd></div>
+              <div><dt>تأیید واقعی تتراپی در ۲۴ ساعت</dt><dd id="check-online">—</dd></div>
+              <div><dt>در صف استعلام</dt><dd id="check-queue">—</dd></div>
+              <div><dt>نیازمند بررسی</dt><dd id="check-review">—</dd></div>
+            </dl>
+            <p>استعلام از ۳۰ ثانیه پس از ساخت لینک شروع می‌شود. در صورت قطعی، فاصلهٔ تلاش‌ها تا ۵ دقیقه افزایش می‌یابد. توقف استعلام خودکار روی وب‌هوک، استعلام دستی و تطبیق بانکی اثری ندارد.</p>
+            <div class="notice" role="status" id="check-notice" hidden></div>
+          </div>
+          <article class="surface tetra-head">
+            <div class="section-head"><div><h2>کارت‌به‌کارت</h2><p id="check-sms"></p></div>
+              <a class="button subtle" href="#deposits">واریزی‌ها</a>
+            </div>
+            <p>فقط پیام بانکی معتبر با مبلغ دقیق در مهلت سفارش باعث تأیید خودکار می‌شود. عکس رسید یا کد پیگیری به‌تنهایی کافی نیست.</p>
+          </article>
+          <div class="surface">
+            <div class="section-head">
+              <div><h2>پیگیری درگاه</h2><p>حداکثر ۵۰ مورد، ابتدا مغایرت‌ها و خطاها. استعلام مجدد سفارش تازه نمی‌سازد.</p></div>
+              <label class="check"><input type="checkbox" id="check-only">فقط نیازمند بررسی</label>
+            </div>
+            <div id="check-items"></div>
+          </div>
         </section>
         <section id="tetrapay" data-view hidden>
           <article class="surface tetra-head">

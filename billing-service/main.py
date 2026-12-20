@@ -17,12 +17,12 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import lru_cache
+from html import escape
 from io import BytesIO, StringIO
 from itertools import pairwise
 from pathlib import Path
 from typing import Annotated, Literal
 from urllib.error import HTTPError as UpstreamHTTPError, URLError
-from html import escape
 from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import UUID, uuid4
@@ -32,6 +32,7 @@ import apk_metadata
 import customer_accounts
 import operations
 import panel_updates
+import payment_checks
 import promotions
 import provisioning
 import tetrapay
@@ -286,6 +287,7 @@ def initialize():
         db.execute("""CREATE TABLE IF NOT EXISTS tetrapay_settings (
             id INTEGER PRIMARY KEY CHECK(id=1), payload BLOB NOT NULL
         )""")
+        payment_checks.initialize(db, now())
         promotions.initialize(db)
         operations.initialize(db)
         repair_uploaded_release_version(db)
@@ -465,9 +467,23 @@ async def start_provisioning_worker():
 
     app.state.notification_worker = asyncio.create_task(deliver_notifications())
 
+    async def monitor_payments():
+        while True:
+            try:
+                await asyncio.to_thread(process_verification_job)
+            except Exception:
+                logging.getLogger(__name__).warning("Payment check delayed. Retrying.")
+            await asyncio.sleep(5)
+
+    app.state.verification_worker = asyncio.create_task(monitor_payments())
+
 
 @app.on_event("shutdown")
 async def stop_provisioning_worker():
+    checks = getattr(app.state, "verification_worker", None)
+    if checks:
+        checks.cancel()
+        await asyncio.gather(checks, return_exceptions=True)
     notification_worker = getattr(app.state, "notification_worker", None)
     if notification_worker:
         notification_worker.cancel()
@@ -758,6 +774,9 @@ def present(row, *, admin=False):
     status = row["status"]
     if status == "AWAITING_RECEIPT" and row["expires"] <= now():
         status = "EXPIRED"
+    if (status in ("AWAITING_RECEIPT", "PENDING_REVIEW") and data.get("payment_method") == "CARD_TO_CARD"
+            and payment_checks.bank_configured() and row["expires"] > now()):
+        data["verification_state"] = "BANK_WAIT"
     return dict(data, id=row["id"], status=status, final_price_toman=amount,
                 created_at_ms=row["created"], expires_at_ms=row["expires"])
 
@@ -1049,9 +1068,11 @@ def apply_gateway_result(db, row, result):
             # A provider-approved partial transfer cannot buy the full service.
             raise HTTPException(409, "GATEWAY_PAYMENT_MISMATCH")
         sandbox = row["gateway_mode"] == "sandbox"
+        payment_checks.finish(db, row["id"], now(), "DONE")
         decide(db, row["id"], "APPROVED", "TETRAPAY_TEST_PAID" if sandbox else "TETRAPAY_PAID",
                provision=not sandbox)
     elif status == "expired":
+        payment_checks.finish(db, row["id"], now(), "DONE")
         db.execute("UPDATE orders SET status='EXPIRED' WHERE id=?", (row["id"],))
     elif status == "pending" and row["status"] == "AWAITING_RECEIPT":
         db.execute("UPDATE orders SET status='PENDING_REVIEW' WHERE id=?", (row["id"],))
@@ -1070,6 +1091,9 @@ def start_gateway_checkout(order_id: str, actor=Depends(billing_actor)):
             "SELECT 1 FROM customer_refunds WHERE 'pg_' || substr(order_id,1,28)=?", (target,),
         ).fetchone():
             raise HTTPException(409, "SUBSCRIPTION_CANCELLED")
+        if db.execute("SELECT 1 FROM verification_queue WHERE order_id=? AND outcome='REVIEW'",
+                      (order_id,)).fetchone():
+            raise HTTPException(409, "GATEWAY_PAYMENT_MISMATCH")
         if row["payment_url"]:
             return JSONResponse({"payment_url": row["payment_url"]}, headers=CHECKOUT_HEADERS)
         if row["start_after"] > current:
@@ -1110,6 +1134,7 @@ def start_gateway_checkout(order_id: str, actor=Depends(billing_actor)):
             db.execute("""UPDATE tetrapay_payments SET token=?, payment_url=?, payable_rials=?
                           WHERE order_id=?""", (token, url, payable, order_id))
             db.execute("UPDATE orders SET expires=? WHERE id=?", (expires, order_id))
+            payment_checks.enqueue(db, order_id, now())
         # Persist an already-expired provider link too. A delayed signed payment can
         # still be matched to this order even when the link can no longer be opened.
         expired = expires <= now()
@@ -1118,25 +1143,47 @@ def start_gateway_checkout(order_id: str, actor=Depends(billing_actor)):
     return JSONResponse({"payment_url": url}, headers=CHECKOUT_HEADERS)
 
 
-def verify_gateway_order(order_id, owner=None):
+def process_verification_job():
+    with transaction(write=False) as db:
+        order_id = payment_checks.due(db, now())
+    if not order_id:
+        return
+    try:
+        verify_gateway_order(order_id, automatic=True)
+    except HTTPException:
+        # Retry provider outages with backoff. Invalid payment evidence needs review.
+        return
+
+
+def verify_gateway_order(order_id, owner=None, *, automatic=False):
     with transaction() as db:
-        row = tetrapay_order(db, order_id, owner)
-        if row["status"] in ("APPROVED", "REJECTED") or not row["gateway_token"]:
-            return present(row)
         current = now()
-        if row["verify_after"] > current:
-            return present(row)
-        config = gateway_config_for(db, row["gateway_mode"])
+        if automatic and payment_checks.due(db, current) != order_id:
+            return
+        row = tetrapay_order(db, order_id, owner)
+        if (row["status"] in ("APPROVED", "REJECTED") or not row["gateway_token"]
+                or row["verify_after"] > current):
+            return payment_checks.describe(db, [present(row)], current)[0]
         token = row["gateway_token"]
         db.execute("UPDATE tetrapay_payments SET verify_after=? WHERE order_id=?", (current + 10_000, order_id))
-
+        payment_checks.reserve(db, order_id, current)
     try:
-        result = tetrapay.verify(config, token)
-    except tetrapay.TetraPayError:
-        raise HTTPException(503, "GATEWAY_UNAVAILABLE") from None
-    with transaction() as db:
-        apply_gateway_result(db, tetrapay_order(db, order_id, owner), result)
-        return present(tetrapay_order(db, order_id, owner))
+        # Release the SQLite write lock before contacting the payment provider.
+        with transaction(write=False) as db:
+            config = gateway_config_for(db, row["gateway_mode"])
+        try:
+            result = tetrapay.verify(config, token)
+        except tetrapay.TetraPayError:
+            raise HTTPException(503, "GATEWAY_UNAVAILABLE") from None
+        with transaction() as db:
+            apply_gateway_result(db, tetrapay_order(db, order_id, owner), result)
+            payment_checks.finish(db, order_id, now(), "WAIT")
+            return payment_checks.describe(db, [present(tetrapay_order(db, order_id, owner))], now())[0]
+    except HTTPException as error:
+        with transaction() as db:
+            action = "RETRY" if error.status_code == 503 else "REVIEW"
+            payment_checks.finish(db, order_id, now(), action)
+        raise
 
 
 @app.post("/v1/billing/orders/{order_id}/gateway/verify")
@@ -1226,7 +1273,7 @@ def list_orders(limit: int = 50, status: str = "", actor=Depends(billing_actor))
                ORDER BY created DESC, id DESC LIMIT ?""",
             (actor.owner, status, now(), status, min(max(limit, 1), 100)),
         )
-        return {"orders": [present(row) for row in rows]}
+        return {"orders": payment_checks.describe(db, [present(row) for row in rows], now())}
 
 
 @app.get("/v1/billing/orders/{order_id}")
@@ -1236,7 +1283,7 @@ def get_order(order_id: str, actor=Depends(billing_actor)):
         row = db.execute("SELECT * FROM orders WHERE id=? AND owner=?", (order_id, owner)).fetchone()
         if not row:
             raise HTTPException(404)
-        return present(row)
+        return payment_checks.describe(db, [present(row)], now())[0]
 
 
 @app.get("/v1/billing/orders/{order_id}/subscription")
@@ -1343,6 +1390,10 @@ def decide(db, order_id, status, audit, reason=None, *, provision=True):
     row = db.execute("SELECT details FROM orders WHERE id=?", (order_id,)).fetchone()
     details = json.loads(row["details"])
     details["reviewed_at_ms"] = timestamp
+    if status == "APPROVED" and audit not in ("WALLET_PAID", "TETRAPAY_TEST_PAID"):
+        details["verification_state"] = {
+            "SMS_APPROVED": "BANK_CONFIRMED", "TETRAPAY_PAID": "GATEWAY_CONFIRMED"
+        }.get(audit, "ADMIN_CONFIRMED")
     if audit == "ADMIN_REJECTED" and reason:
         details["rejection_reason_fa"] = reason
     if provision and status == "APPROVED" and (details.get("new_subscription") or details.get("renewal_target")):
@@ -1943,6 +1994,34 @@ def gateway_config(db=None):
     except InvalidToken:
         # Never silently fall back to another merchant or mode after a key change.
         raise HTTPException(503, "GATEWAY_KEY_UNAVAILABLE") from None
+
+
+@admin.get("/api/verification")
+def verification_dashboard():
+    with transaction(write=False) as db:
+        return payment_checks.dashboard(db, now())
+
+
+@admin.put("/api/verification", status_code=204)
+def change_verification(body: payment_checks.Settings, request: IncomingRequest):
+    verify_admin_origin(request)
+    with transaction() as db:
+        db.execute("UPDATE verification_settings SET enabled=? WHERE id=1", (int(body.enabled),))
+        log_admin_activity(db, "CHECKS_ENABLED" if body.enabled else "CHECKS_PAUSED", now())
+    return Response(status_code=204)
+
+
+@admin.post("/api/verification/{order_id}/check", status_code=204)
+def request_verification(order_id: str, request: IncomingRequest):
+    verify_admin_origin(request)
+    with transaction(write=False) as db:
+        row = tetrapay_order(db, order_id)
+        if not row["gateway_token"] or row["status"] not in ("AWAITING_RECEIPT", "PENDING_REVIEW"):
+            raise HTTPException(409, "CHECK_CLOSED")
+        if row["verify_after"] > now():
+            raise HTTPException(429, "CHECK_WAIT")
+    verify_gateway_order(order_id)
+    return Response(status_code=204)
 
 
 @admin.get("/api/tetrapay/status")

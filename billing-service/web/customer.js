@@ -147,6 +147,7 @@ function renderOrder(order, refund) {
     EXPIRED: "پایان مهلت", REJECTED: "رد شد",
   };
   if (sandbox) labels.APPROVED = "پرداخت آزمایشی تأیید شد";
+  if (order.verification_state === "REVIEW") labels[order.status] = "نیازمند بررسی";
   const heading = add(row, "div", "");
   heading.className = "order-title";
   add(heading, "h3", order.plan_title_fa);
@@ -167,6 +168,13 @@ function renderOrder(order, refund) {
     add(row, "p", refund.finished ? "برگشت به کیف پول · " + money(refund.amount) : "در حال بررسی بازگشت وجه");
     return;
   }
+  const verification = {
+    BANK_WAIT: "با دریافت پیام بانکی منطبق، پرداخت خودکار تأیید می‌شود.",
+    BANK_CONFIRMED: "واریز بانکی به‌صورت خودکار تطبیق داده شد.",
+    GATEWAY_CONFIRMED: "تتراپی پرداخت را تأیید کرد.",
+    ADMIN_CONFIRMED: "پرداخت توسط پشتیبانی تأیید شد.",
+  }[order.verification_state];
+  if (verification) add(row, "p", verification);
   if (gateway) {
     const box = add(row, "div", "");
     box.className = "payment-gateway";

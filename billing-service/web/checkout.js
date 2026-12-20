@@ -28,6 +28,10 @@ const panelOrigin = location.pathname === "/subscription" && parent !== window
   ? document.querySelector('meta[name="panel-origin"]')?.content : null;
 
 function statusText(order) {
+  if (order.verification_state === "REVIEW") return ["نیازمند بررسی", "برای پیگیری، شناسهٔ سفارش را به پشتیبانی بدهید."];
+  if (order.verification_state === "BANK_WAIT" && order.status === "AWAITING_RECEIPT") {
+    return ["در انتظار واریز", "با دریافت پیام بانکی منطبق، پرداخت خودکار تأیید می‌شود."];
+  }
   if (order.payment_method === "ONLINE_GATEWAY") {
     switch (order.status) {
       case "AWAITING_RECEIPT":
@@ -39,7 +43,7 @@ function statusText(order) {
         if (order.activation_status === "READY") return ["تمدید شد", "پلن روی اشتراک شما اعمال شد."];
         return ["پرداخت تتراپی تأیید شد", "نتیجهٔ اعمال پلن را از تاریخچهٔ سفارش‌ها پیگیری کنید."];
       case "EXPIRED":
-        return ["مهلت پرداخت پایان یافت", "برای خرید، سفارش تازه‌ای ثبت کنید."];
+        return ["مهلت پرداخت پایان یافت", "اگر مبلغ کسر شده، دوباره واریز نکنید و سفارش را با پشتیبانی پیگیری کنید."];
       case "REJECTED":
         return ["پرداخت تتراپی رد شد", "برای پیگیری، شناسهٔ سفارش را به پشتیبانی بدهید."];
     }
