@@ -1,0 +1,11 @@
+<resources>
+    <string name="inbox_title">Inbox</string>
+    <string name="inbox_unread">Unread · %1$d</string>
+    <string name="inbox_mark">Mark all as read</string>
+    <string name="inbox_empty">No messages to show</string>
+    <string name="inbox_urgent">Urgent</string>
+    <string name="inbox_important">Important</string>
+    <string name="inbox_news">Announcement</string>
+    <string name="inbox_less">Show less</string>
+    <string name="inbox_open">Read details</string>
+</resources>

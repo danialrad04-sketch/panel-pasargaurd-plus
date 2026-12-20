@@ -1,9 +1,22 @@
 package com.pasarguard.vpn.ui.updates
 
+import android.text.format.Formatter
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -17,8 +30,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -32,6 +49,7 @@ import com.pasarguard.vpn.data.diagnostics.UPDATE_TOTAL
 import com.pasarguard.vpn.data.diagnostics.UpdateChecker
 import com.pasarguard.vpn.domain.model.AppUpdateInfo
 import com.pasarguard.vpn.ui.components.PasarDialog
+import com.pasarguard.vpn.ui.theme.PasarGuardTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -48,6 +66,7 @@ fun AppUpdateHost(checker: UpdateChecker, content: @Composable () -> Unit) {
     val observedWork by downloadState.collectAsStateWithLifecycle(initialValue = null)
     var showDialog by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
+    var dismissedDuringCheck by remember { mutableStateOf(false) }
     var requesting by remember { mutableStateOf(false) }
     var installing by remember { mutableStateOf(false) }
     var update by remember { mutableStateOf(checker.savedUpdate()) }
@@ -80,7 +99,10 @@ fun AppUpdateHost(checker: UpdateChecker, content: @Composable () -> Unit) {
     }
 
     fun check(manual: Boolean) {
-        if (manual) showDialog = true
+        if (manual) {
+            dismissedDuringCheck = false
+            showDialog = true
+        }
         if (checking || downloading || installing) {
             return
         }
@@ -88,6 +110,7 @@ fun AppUpdateHost(checker: UpdateChecker, content: @Composable () -> Unit) {
             if (update?.let(checker::canPrompt) == true) showDialog = true
             return
         }
+        dismissedDuringCheck = false
         checking = true
         message = null
         scope.launch {
@@ -100,7 +123,7 @@ fun AppUpdateHost(checker: UpdateChecker, content: @Composable () -> Unit) {
                     return@launch
                 }
                 update = available
-                if (manual || checker.canPrompt(available)) {
+                if (!dismissedDuringCheck && (manual || checker.canPrompt(available))) {
                     showDialog = true
                     if (!manual && autoDownload && !checker.hasDownloaded(available)) begin(available)
                 }
@@ -115,6 +138,8 @@ fun AppUpdateHost(checker: UpdateChecker, content: @Composable () -> Unit) {
     }
 
     fun close() {
+        // UpdateChecker persists a 24-hour snooze for this build only.
+        if (checking) dismissedDuringCheck = true
         if (!downloading) update?.let(checker::dismiss)
         showDialog = false
     }
@@ -145,16 +170,17 @@ fun AppUpdateHost(checker: UpdateChecker, content: @Composable () -> Unit) {
         }
         PasarDialog(
             onDismissRequest = ::close,
-            title = { Text(stringResource(if (update == null) R.string.settings_check_updates else R.string.update_card_title)) },
+            title = {
+                val title = when {
+                    update == null -> R.string.settings_check_updates
+                    ready && !checking && message == null -> R.string.update_atlas_ready
+                    else -> R.string.update_card_title
+                }
+                Text(stringResource(title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    update?.let {
-                        Text(
-                            stringResource(R.string.settings_update_available, it.latestVersion),
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        if (it.changelog.isNotBlank()) Text(it.changelog.take(500), style = MaterialTheme.typography.bodyMedium)
-                    }
+                    update?.let { ReleaseSummary(it, total, ready) }
                     if (checking || downloading || installing) {
                         val fraction = if (total > 0L) (received.toDouble() / total).toFloat().coerceIn(0f, 1f) else null
                         if (downloading && fraction != null)
@@ -171,7 +197,26 @@ fun AppUpdateHost(checker: UpdateChecker, content: @Composable () -> Unit) {
                     } else if (ready && message == null) {
                         Text(stringResource(R.string.update_verified), style = MaterialTheme.typography.bodyMedium)
                     }
-                    (message ?: backgroundMessage)?.let { Text(stringResource(it), style = MaterialTheme.typography.bodyMedium) }
+                    (message ?: backgroundMessage?.takeUnless { checking || downloading || installing })?.let {
+                        val error = it == R.string.update_invalid_apk || it == R.string.update_download_failed ||
+                            it == R.string.update_check_failed
+                        Text(
+                            stringResource(it),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    val changes = update?.changelog?.trim().orEmpty()
+                    if (changes.isNotBlank()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                stringResource(R.string.update_atlas_changes),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(changes, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
                 }
             },
             confirmButton = {
@@ -215,9 +260,55 @@ fun AppUpdateHost(checker: UpdateChecker, content: @Composable () -> Unit) {
             },
             dismissButton = {
                 TextButton(onClick = ::close) {
-                    Text(stringResource(if (downloading) R.string.update_continue_background else R.string.action_close))
+                    val label = when {
+                        downloading -> R.string.update_continue_background
+                        update != null && !checking && !installing -> R.string.update_atlas_remind
+                        else -> R.string.action_close
+                    }
+                    Text(stringResource(label))
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun ReleaseSummary(info: AppUpdateInfo, total: Long, ready: Boolean) {
+    val colors = PasarGuardTheme.colors
+    val accent = if (ready) colors.statusConnected else MaterialTheme.colorScheme.primary
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .background(Brush.linearGradient(listOf(accent.copy(alpha = .14f), colors.heroEnd.copy(alpha = .04f))), shape)
+            .border(1.dp, accent.copy(alpha = .20f), shape)
+            .padding(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier.size(44.dp).background(accent.copy(alpha = .14f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                if (ready) Icons.Rounded.Verified else Icons.Rounded.SystemUpdate,
+                contentDescription = null,
+                tint = accent
+            )
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                stringResource(R.string.update_atlas_version, info.latestVersion),
+                color = colors.textPrimary,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            if (total > 0) {
+                Text(
+                    Formatter.formatShortFileSize(LocalContext.current, total),
+                    color = colors.textSecondary,
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
+        }
     }
 }

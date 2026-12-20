@@ -1,5 +1,16 @@
 package com.pasarguard.vpn.ui.screens.support
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.animateContentSize
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextOverflow
+import com.pasarguard.vpn.data.repository.ServiceIncident
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -57,6 +68,10 @@ class ServiceStatusViewModel @Inject constructor(
 
 private val LocalServiceStatus = staticCompositionLocalOf { ServiceStatus() }
 private val LocalOpenStatus = staticCompositionLocalOf<() -> Unit> { {} }
+private val LocalRead = compositionLocalOf { emptySet<String>() }
+private val LocalMark = staticCompositionLocalOf<(List<ServiceIncident>) -> Unit> { {} }
+private val LocalReload = staticCompositionLocalOf<() -> Unit> { {} }
+private val ServiceIncident.key get() = "$id:$revision"
 
 @Composable
 fun ServiceStatusHost(
@@ -65,69 +80,177 @@ fun ServiceStatusHost(
     content: @Composable () -> Unit
 ) {
     val repository = viewModel.repository
-    var status by remember { mutableStateOf(ServiceStatus()) }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("inbox", 0) }
+    var read by remember { mutableStateOf(prefs.getStringSet("seen", null).orEmpty().toSet()) }
+    var status by remember { mutableStateOf(ServiceStatus()) }
+    var endpoint by remember { mutableStateOf<String?>(null) }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle, repository) {
         if (!repository.configured) return@LaunchedEffect
-        delay(1_200)
+        status = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { repository.cachedStatus() }
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             launch {
-                while (true) {
-                    status = repository.status()
-                    delay(60_000)
+                ServiceMessaging.refresh.collectLatest {
+                    while (true) {
+                        status = repository.status()
+                        now = System.currentTimeMillis()
+                        delay(60_000)
+                    }
                 }
             }
             launch {
-                viewModel.registration.collect { (server, _) -> ServiceMessaging.refreshRegistration(context, server) }
+                viewModel.registration.collect { (server, _) ->
+                    endpoint = server
+                    ServiceMessaging.refreshRegistration(context, server)
+                }
             }
         }
     }
-    CompositionLocalProvider(LocalServiceStatus provides status, LocalOpenStatus provides onOpenStatus, content = content)
+    val visible = remember(status, endpoint, now) {
+        status.copy(items = status.items.filter {
+            (it.server_ids.isEmpty() || endpoint?.let(it.server_ids::contains) == true) &&
+                it.start_ms <= now && (it.end_ms == 0L || now < it.end_ms)
+        }.distinctBy { it.id })
+    }
+    CompositionLocalProvider(
+        LocalServiceStatus provides visible, LocalOpenStatus provides onOpenStatus,
+        LocalRead provides read, LocalReload provides { ServiceMessaging.refresh.value++ },
+        LocalMark provides { list ->
+            read = (read + list.map { it.key }).intersect(visible.items.map { it.key }.toSet())
+            prefs.edit().putStringSet("seen", read).apply()
+        }, content = content
+    )
+}
+
+@Composable
+fun InboxBell() {
+    val seen = LocalRead.current
+    val count = LocalServiceStatus.current.items.count { it.key !in seen }
+    IconButton(onClick = LocalOpenStatus.current) {
+        BadgedBox(badge = { if (count > 0) Badge { Text(count.toString()) } }) {
+            Icon(Icons.Rounded.Notifications, stringResource(R.string.inbox_title))
+        }
+    }
+}
+
+@Composable
+private fun ServiceIncident.tint() = when {
+    status == "resolved" -> com.pasarguard.vpn.ui.theme.PasarGuardTheme.colors.statusConnected
+    priority == "urgent" -> MaterialTheme.colorScheme.error
+    priority == "important" -> MaterialTheme.colorScheme.secondary
+    else -> MaterialTheme.colorScheme.primary
 }
 
 @Composable
 fun ServiceIncidentBanner(scope: String, server: VpnServer? = null) {
     val status = LocalServiceStatus.current
-    val serverId = remember(server?.address, server?.port) { server?.incidentKey() }
+    val seen = LocalRead.current
     val incident = status.items.firstOrNull {
-        it.scope == scope && it.status == "investigating" && (it.server_ids.isEmpty() || serverId in it.server_ids)
+        it.status == "investigating" && (it.scope == scope ||
+            (scope == "connection" && it.scope == "news" && it.key !in seen))
     } ?: return
-    GlassCard(Modifier.fillMaxWidth(), onClick = LocalOpenStatus.current) {
-        Text(incident.title, style = MaterialTheme.typography.titleMedium, maxLines = 2)
-        if (incident.guidance.isNotBlank()) Text(incident.guidance, maxLines = 2)
-        if (status.stale) Text(statusAge(status), style = MaterialTheme.typography.labelSmall)
-        Text(stringResource(R.string.service_status), color = MaterialTheme.colorScheme.primary)
+    val tint = incident.tint()
+    Surface(modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp), shape = RoundedCornerShape(18.dp),
+        color = tint.copy(.11f), onClick = LocalOpenStatus.current) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(Icons.Rounded.Notifications, null, tint = tint)
+            Column(Modifier.weight(1f)) {
+                Text(incident.title, style = MaterialTheme.typography.titleMedium, maxLines = 2,
+                    color = MaterialTheme.colorScheme.onSurface)
+                Text(incident.guidance.ifBlank { incident.body }, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (status.stale) Text(statusAge(status), style = MaterialTheme.typography.labelSmall)
+            }
+        }
     }
 }
 
 @Composable
-fun ServiceStatusScreen(onBack: () -> Unit) {
+fun ServiceStatusScreen(onBack: () -> Unit, onAction: (String) -> Unit = {}) {
     val status = LocalServiceStatus.current
+    val read = LocalRead.current
+    val mark = LocalMark.current
+    val update = com.pasarguard.vpn.ui.updates.LocalCheckForUpdates.current
+    val reload = LocalReload.current
+    val unread = status.items.filter { it.key !in read }
+    var onlyUnread by rememberSaveable { mutableStateOf(false) }
+    var opened by rememberSaveable { mutableStateOf<String?>(null) }
+    val messages = if (onlyUnread) status.items.filter { it.key !in read || it.key == opened } else status.items
+    LaunchedEffect(Unit) { reload() }
     DeepSpaceBackground {
-        LazyColumn(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
-                TextButton(onClick = onBack) { Text(stringResource(R.string.action_back)) }
-                Text(stringResource(R.string.service_status), style = MaterialTheme.typography.headlineMedium)
-                if (status.stale || status.checkedAt == 0L) Text(statusAge(status))
-                if (!status.stale && status.checkedAt > 0 && status.items.none { it.status == "investigating" }) {
-                    Text(stringResource(R.string.service_no_active))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back)) }
+                    Text(stringResource(R.string.inbox_title), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                    IconButton(onClick = reload) { Icon(Icons.Rounded.Refresh, stringResource(R.string.servers_refresh)) }
+                }
+                if (status.checkedAt > 0L || status.stale) Text(statusAge(status),
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    FilterChip(selected = onlyUnread, onClick = { opened = null; onlyUnread = !onlyUnread },
+                        label = { Text(stringResource(R.string.inbox_unread, unread.size)) })
+                    TextButton(onClick = { mark(unread); onlyUnread = false }, enabled = unread.isNotEmpty()) {
+                        Text(stringResource(R.string.inbox_mark))
+                    }
                 }
             }
-            items(status.items, key = { it.id }) { incident ->
-                GlassCard(Modifier.fillMaxWidth()) {
-                    Text(incident.title, style = MaterialTheme.typography.titleMedium)
-                    val scopeLabel = when (incident.scope) {
-                        "payment" -> R.string.support_payment
-                        "update" -> R.string.settings_check_updates
+            if (messages.isEmpty() && status.checkedAt > 0) item {
+                Text(stringResource(R.string.inbox_empty), Modifier.padding(vertical = 24.dp))
+            }
+            items(messages, key = { it.key }) { item ->
+                val expanded = opened == item.key
+                val tint = item.tint()
+                GlassCard(Modifier.fillMaxWidth().animateContentSize(), onClick = {
+                    opened = if (expanded) null else item.key
+                    if (!expanded) mark(listOf(item))
+                }) {
+                    val label = when {
+                        item.status == "resolved" -> R.string.support_resolved
+                        item.priority == "urgent" -> R.string.inbox_urgent
+                        item.priority == "important" -> R.string.inbox_important
+                        item.scope == "payment" -> R.string.support_payment
+                        item.scope == "update" -> R.string.settings_check_updates
+                        item.scope == "news" -> R.string.inbox_news
                         else -> R.string.support_network
                     }
-                    Text(stringResource(scopeLabel) + " · " + stringResource(
-                        if (incident.status == "resolved") R.string.support_resolved else R.string.support_investigating
-                    ), style = MaterialTheme.typography.labelMedium)
-                    Text(incident.body)
-                    if (incident.guidance.isNotBlank()) Text(incident.guidance)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (item.key !in read) Badge(containerColor = tint)
+                        Text(stringResource(label), style = MaterialTheme.typography.labelLarge, color = tint)
+                        if (item.updated > 0) Text(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                            .format(Date(item.updated)), style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text(item.title, Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.titleMedium)
+                    Text(item.body, maxLines = if (expanded) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                    if (expanded) {
+                        if (item.guidance.isNotBlank()) Text(item.guidance, Modifier.padding(top = 12.dp), color = tint)
+                        val action = when (item.action) {
+                            "support" -> R.string.support_center
+                            "update" -> R.string.settings_check_updates
+                            "servers" -> R.string.nav_servers
+                            "renew" -> R.string.renew_title
+                            else -> null
+                        }
+                        if (action != null && item.status != "resolved") Button(
+                            modifier = Modifier.padding(top = 12.dp),
+                            enabled = item.action != "update" || update != null,
+                            onClick = { if (item.action == "update") update?.invoke() else onAction(item.action) }
+                        ) { Text(stringResource(action)) }
+                    }
+                    Text(stringResource(if (expanded) R.string.inbox_less else R.string.inbox_open),
+                        Modifier.padding(top = 10.dp), style = MaterialTheme.typography.labelLarge, color = tint)
+                }
+            }
+            item {
+                OutlinedButton(onClick = { onAction("support") }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.support_center))
                 }
             }
         }

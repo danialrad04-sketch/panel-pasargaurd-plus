@@ -288,7 +288,15 @@ fun AppNavHost(
                         suggestionOrder = entry.arguments?.getString("orderId")?.takeIf { it.matches(Regex("[a-f0-9]{32}")) })
                 }
                 composable(Routes.SERVICE_STATUS) {
-                    ServiceStatusScreen(onBack = { navController.popBackStack() })
+                    ServiceStatusScreen(onBack = { navController.popBackStack() }, onAction = { action ->
+                        val target = when (action) {
+                            "renew" -> Routes.RENEWAL
+                            "support" -> Routes.SUPPORT
+                            "servers" -> Routes.SERVERS
+                            else -> null
+                        }
+                        if (target != null) navController.navigate(target) { launchSingleTop = true }
+                    })
                 }
 
                 composable(Routes.ACCOUNT) {

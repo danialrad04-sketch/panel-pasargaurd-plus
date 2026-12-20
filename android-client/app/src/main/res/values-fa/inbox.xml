@@ -1,0 +1,11 @@
+<resources>
+    <string name="inbox_title">صندوق پیام</string>
+    <string name="inbox_unread">خوانده‌نشده · %1$d</string>
+    <string name="inbox_mark">خواندن همه</string>
+    <string name="inbox_empty">پیامی برای نمایش نیست</string>
+    <string name="inbox_urgent">فوری</string>
+    <string name="inbox_important">مهم</string>
+    <string name="inbox_news">اطلاعیه</string>
+    <string name="inbox_less">نمایش کمتر</string>
+    <string name="inbox_open">دیدن جزئیات</string>
+</resources>

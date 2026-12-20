@@ -381,6 +381,7 @@ internal fun HomeContent(
                     Text(BrandConfig.appName, style = MaterialTheme.typography.titleLarge,
                         color = scheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f).semantics { heading() })
+                    com.pasarguard.vpn.ui.screens.support.InboxBell()
                     IconButton(onClick = onOpenProfiles) {
                         Icon(Icons.Rounded.AccountCircle, stringResource(R.string.profiles_short),
                             tint = scheme.onSurfaceVariant)

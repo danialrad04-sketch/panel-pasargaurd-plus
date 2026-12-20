@@ -52,6 +52,7 @@ class ServiceMessaging : FirebaseMessagingService() {
             "incident" -> Routes.SERVICE_STATUS
             else -> return
         }
+        if (kind == "incident") refresh.value++
         if (!notificationsAllowed(this)) return
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val key = "pushed:$kind:$id"
@@ -69,16 +70,22 @@ class ServiceMessaging : FirebaseMessagingService() {
         val notificationId = key.hashCode()
         val pending = PendingIntent.getActivity(this, notificationId, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val title = message.data["title"]?.takeIf { kind == "incident" && it.isNotBlank() }
+            ?: getString(R.string.app_name)
+        val summary = message.data["body"]?.takeIf { kind == "incident" && it.isNotBlank() }
+            ?: getString(if (kind == "support") R.string.support_notification else R.string.service_notification)
         manager.notify(notificationId, NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_vpn_shield_notif)
-            .setContentTitle(getString(R.string.app_name))
-            .setContentText(getString(if (kind == "support") R.string.support_notification else R.string.service_notification))
+            .setContentTitle(title)
+            .setContentText(summary)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(summary))
             .setContentIntent(pending).setAutoCancel(true)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).build())
         prefs.edit().putLong(key, revision).apply()
     }
 
     companion object {
+        val refresh = kotlinx.coroutines.flow.MutableStateFlow(0L)
         private const val CHANNEL = "service_messages"
         internal const val PREFS = "service_messaging"
         internal const val SERVER = "server_id"

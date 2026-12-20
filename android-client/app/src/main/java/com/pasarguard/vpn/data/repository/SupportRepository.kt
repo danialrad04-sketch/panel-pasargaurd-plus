@@ -55,7 +55,12 @@ import javax.inject.Singleton
     val scope: String,
     val status: String,
     val server_ids: List<String>,
-    val revision: Int
+    val revision: Int,
+    val updated: Long = 0,
+    val priority: String = "normal",
+    val action: String = "none",
+    val start_ms: Long = 0,
+    val end_ms: Long = 0
 )
 @Serializable data class ServiceStatus(val items: List<ServiceIncident> = emptyList(), val checkedAt: Long = 0, val stale: Boolean = false)
 
