@@ -256,9 +256,9 @@ def test_customer_page_asset_versions(service, route):
     client, _ = service
     page = client.get(route)
     assert page.headers["cache-control"] == "no-store"
-    names = ["checkout.css", "customer.css", "customer.js"] if route == "/customer" else ["checkout.css", "checkout.js"]
+    names = ["checkout.css", "customer.css", "checkout.gateway.js", "customer.js"] if route == "/customer" else ["checkout.css", "checkout.gateway.js", "checkout.js"]
     if route == "/":
-        names = ["store.css"]
+        names = ["store.css", "store.js"]
     for name in names:
         revision = hashlib.sha256((HERE / "web" / name).read_bytes()).hexdigest()[:16]
         url = f"/{name}?v={revision}"

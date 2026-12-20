@@ -1,7 +1,8 @@
-"""Verify what existing billing pages show for an Android TetraPay order."""
+"""Exercise account and link renewals in a simulated browser with no external calls."""
 import json
 import os
 import shutil
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -128,14 +129,52 @@ def test_tetrapay_orders_in_existing_web_surfaces(service, monkeypatch):
         page.locator("#tetra-disable").wait_for()
         assert main.gateway_config().enabled and main.gateway_config().mode == "sandbox"
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        payments = {}
+        def create(cfg, order_id, amount_rial, callback_url, webhook_url):
+            assert cfg.mode == "sandbox"
+            token = "synthetic-" + order_id
+            payments[token] = dict(token=token, order_id=order_id, amount=str(amount_rial),
+                                   payable_amount=str(amount_rial), received_amount=str(amount_rial))
+            return {**payments[token], "payment_url": "https://sandbox.tetra98.com/pay/" + token,
+                    "expires_at": (datetime.now(UTC) + timedelta(minutes=10)).isoformat()}
+
+        monkeypatch.setattr(main.tetrapay, "create", create)
+        states = iter(["pending", "paid", "paid"])
+        monkeypatch.setattr(main.tetrapay, "verify",
+                            lambda cfg, token: dict(payments[token], status=next(states), sandbox=True))
+        monkeypatch.setattr(main.provisioning, "assert_available", lambda *args: None)
         monkeypatch.delenv("DESTINATION_CARD")
         page.goto(PAY + "/renew")
         page.fill("#subscription", "synthetic123")
         page.click("#signin-form button[type=submit]")
-        page.locator("#web-checkout-help").wait_for()
-        assert not page.locator("#plan-form").is_visible()
-        page.goto(PAY + "/customer")
-        page.locator("#web-checkout-help").wait_for()
-        assert not page.locator("#purchase").is_visible()
+        page.locator("#plan-form").wait_for()
+        assert page.input_value("#renew-method") == "ONLINE_GATEWAY"
+        page.click("#plan-form button")
+        link = page.locator("#renew-gateway a")
+        link.wait_for()
+        assert link.get_attribute("href").startswith("https://sandbox.tetra98.com/pay/synthetic-")
+        assert link.get_attribute("rel") == "noopener noreferrer" and link.get_attribute("target") == "_blank"
+        assert not page.locator("#payment-details").is_visible()
+        page.click("#renew-gateway .secondary")
+        page.locator("#renew-gateway", has_text="دوباره پرداخت نکنید").wait_for()
+        assert link.is_visible() and len(payments) == 1
+        # Advance past the server's 10-second verification cooldown.
+        clock = main.now
+        monkeypatch.setattr(main, "now", lambda: clock() + 10_001)
+        page.click("#renew-gateway .secondary")
+        page.locator("#order #status", has_text="پرداخت آزمایشی تأیید شد").wait_for()
+        page.goto(PAY + "/customer?plan=hidden-plan")
+        page.locator("#purchase").wait_for()
+        assert page.locator("#buy").is_disabled()
+        page.select_option("#plan", index=0)
+        assert page.input_value("#method") == "ONLINE_GATEWAY"
+        page.click("#buy")
+        page.locator(".payment-gateway a").wait_for()
+        page.reload()
+        page.get_by_text("ادامهٔ پرداخت همین سفارش", exact=True).click()
+        page.locator(".payment-gateway a").wait_for()
+        page.click(".payment-gateway .secondary")
+        page.locator(".payment-gateway a").wait_for(state="detached")
+        assert len(payments) == 2
         assert not errors
         browser.close()

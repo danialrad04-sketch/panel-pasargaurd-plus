@@ -596,3 +596,23 @@ dialog::backdrop { background: #031a2d85; backdrop-filter: blur(4px); }
 #tetrapay .section-head,.tetra-actions {display:flex;flex-wrap:wrap;gap:.65rem}
 #tetra-warning,#tetra-notice {border-inline-start:3px solid var(--accent);padding-inline-start:.85rem}
 #tetra-disable {color:var(--danger,#b91c1c)}
+
+/* Timed offers and sales */
+.promo-actions { display:flex; flex-wrap:wrap; gap:.45rem; align-items:center; }
+#promo-preview { padding:.85rem; background:var(--accent-tint); color:var(--accent); border-radius:12px; font-weight:700; }
+#promo-form input, #promo-form select { min-width:0; max-width:100%; }
+#promo-list { max-height:37rem; overflow:auto; }
+#promo-list article { display:grid; gap:.45rem; border-top:1px solid var(--line); padding-block:1rem; overflow-wrap:anywhere; }
+#promo-list article .promo-actions { justify-content:space-between; }
+#promo-list article[data-status="active"] strong, #promo-count { color:var(--green); }
+#promo-list article[data-status="suspended"] strong { color:var(--amber); }
+#promo-list article .button { justify-self:start; }
+#promo-stats .metric { display:block; overflow-wrap:anywhere; }
+#promo-stats strong { font-size:clamp(1rem,1.8vw,1.5rem); }
+#promo-report { overflow:auto; max-height:32rem; margin-block-end:1rem; }
+#promo-report table { min-width:100%; width:max-content; text-align:start; font-variant-numeric:tabular-nums; }
+#promo-report :is(th,td) { text-align:start; padding:.7rem; border-bottom:1px solid var(--line); }
+#promo-report th { position:sticky; top:0; background:var(--surface-alt); }
+#promo-report td:nth-child(-n+2) { white-space:normal; overflow-wrap:anywhere; max-width:17rem; }
+#promo-report td:nth-child(7) { color:var(--green); font-weight:bold; }
+#promotions .section-head { flex-wrap:wrap; }

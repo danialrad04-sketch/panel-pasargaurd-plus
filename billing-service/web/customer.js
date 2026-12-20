@@ -6,6 +6,9 @@ const digits = s => s.trim().replace(/[۰-۹٠-٩]/g, c => String(c.charCodeAt(0
 const attempts = new Map();
 const errors = {
   INSUFFICIENT_WALLET: "موجودی کیف پول کافی نیست.",
+  OFFER_CHANGED: "شرایط پلن تغییر کرده است. قیمت و مشخصات تازه را دوباره بررسی کنید.",
+  GATEWAY_UNAVAILABLE: "ارتباط با درگاه برقرار نشد. همان سفارش را دوباره باز کنید.",
+  GATEWAY_LINK_CLOSED: "مهلت این سفارش تمام شده یا پرداخت بسته شده است. وضعیت را به‌روز کنید.",
   PRICE_CHANGED: "قیمت تغییر کرده است. صفحه را دوباره بارگیری کنید.",
   REFUND_QUOTE_CHANGED: "مبلغ بازگشت تغییر کرده یا مهلت تأیید گذشته است. دوباره استعلام بگیرید.",
   INVALID_VERIFICATION_CODE: "کد درست نیست یا زمان اعتبارش گذشته است.",
@@ -75,6 +78,7 @@ async function api(path, body, headers = {}) {
     };
     const error = new Error(errors[detail] || status[response.status] || "انجام درخواست ممکن نشد. دوباره تلاش کنید.");
     error.status = response.status;
+    error.detail = detail;
     throw error;
   }
   if (response.status !== 204 && response.status !== 202) return response.json();
@@ -125,8 +129,11 @@ function add(parent, tag, text) {
   return node;
 }
 
+const postGateway = path => api("billing/" + path, {});
+
 function renderOrder(order, refund) {
   const row = add(el("orders"), "article", "");
+  row.id = "order-" + order.id;
   const id = encodeURIComponent(order.id);
   const path = "billing/orders/" + id;
   const cancel = "customer/orders/" + id + "/cancel";
@@ -160,11 +167,10 @@ function renderOrder(order, refund) {
     add(row, "p", refund.finished ? "برگشت به کیف پول · " + money(refund.amount) : "در حال بررسی بازگشت وجه");
     return;
   }
-  if (gateway && order.status === "AWAITING_RECEIPT") {
-    add(row, "p", "برای ادامهٔ پرداخت، این سفارش را از تاریخچهٔ سفارش‌ها در برنامهٔ اندروید باز کنید.");
-  }
-  if (gateway && order.status === "PENDING_REVIEW") {
-    add(row, "p", "نتیجهٔ پرداخت را در تاریخچهٔ سفارش‌ها در برنامهٔ اندروید پیگیری کنید.");
+  if (gateway) {
+    const box = add(row, "div", "");
+    box.className = "payment-gateway";
+    WebGateway.controls(box, order, run, postGateway, refresh);
   }
   if (sandbox && order.status === "APPROVED") {
     add(row, "p", "این تراکنش در محیط آزمایشی ثبت شده و اشتراک را فعال نمی‌کند.");
@@ -236,13 +242,15 @@ async function load() {
   el("signin").hidden = true;
   el("account").hidden = false;
   await refresh();
-  const { plans, payment_methods: methods } = await api("billing/plans");
-  const webCheckout = !Array.isArray(methods) || methods.includes("CARD_TO_CARD");
+  const catalog = await api("billing/plans");
+  const { plans } = catalog;
+  const webCheckout = WebGateway.methods(el("method"), catalog, true);
   el("purchase").hidden = !webCheckout;
   el("web-checkout-help").hidden = webCheckout;
   el("plan").replaceChildren(...plans.map(plan => {
     const option = new Option(plan.title_fa, plan.id);
     option.dataset.price = plan.price_toman;
+    option.dataset.revision = plan.offer_revision;
     return option;
   }));
   const requested = new URLSearchParams(location.search).get("plan");
@@ -256,7 +264,9 @@ async function load() {
 function updatePurchase() {
   const plan = el("plan").selectedOptions[0];
   el("price").textContent = plan ? money(Number(plan.dataset.price)) : "—";
-  el("buy").textContent = el("method").value === "WALLET" ? "بررسی و پرداخت" : "ثبت سفارش و دریافت شماره کارت";
+  el("buy").disabled = !plan || !el("method").value;
+  el("buy").textContent = el("method").value === "ONLINE_GATEWAY" ? "ثبت سفارش و دریافت لینک پرداخت" :
+    el("method").value === "WALLET" ? "بررسی و پرداخت" : "ثبت سفارش و دریافت شماره کارت";
 }
 el("plan").onchange = el("method").onchange = updatePurchase;
 el("refresh").onclick = () => run(refresh);
@@ -271,7 +281,8 @@ el("purchase").onsubmit = event => {
   run(async () => {
     const plan = el("plan").selectedOptions[0];
     if (!plan || el("purchase").hidden) return;
-    const body = { plan_id: plan.value, payment_method: el("method").value };
+    const body = { plan_id: plan.value, payment_method: el("method").value,
+      expected_price_toman: Number(plan.dataset.price), expected_offer_revision: plan.dataset.revision };
     const headers = {};
     if (el("kind").value === "renew") {
       const match = el("link").value.trim().match(/^(?:https:\/\/[^/\s]+\/sub\/)?([\w~.-]{4,1024})\/?$/);
@@ -279,17 +290,37 @@ el("purchase").onsubmit = event => {
       headers["X-Subscription-Token"] = match[1];
     }
     if (body.payment_method === "WALLET") {
-      body.expected_price_toman = Number(plan.dataset.price);
       if (!await confirmPayment("پرداخت از کیف پول", el("kind").selectedOptions[0].text + " · " + plan.text, body.expected_price_toman, "تأیید پرداخت")) return;
     }
     const key = JSON.stringify([body, headers]);
     if (!attempts.has(key)) attempts.set(key, crypto.randomUUID());
     headers["Idempotency-Key"] = attempts.get(key);
-    await api("billing/orders", body, headers);
+    let order;
+    try {
+      order = await api("billing/orders", body, headers);
+    } catch (error) {
+      if (["PRICE_CHANGED", "OFFER_CHANGED"].includes(error.detail) || error.status === 404) {
+        attempts.delete(key);
+        await load();
+        el("plan").value = plan.value;
+        updatePurchase();
+        return "پلن یا شرایط آن تغییر کرده است. پیش از ثبت مجدد، مشخصات و قیمت را بررسی کنید.";
+      }
+      throw error;
+    }
     attempts.delete(key);
     el("link").value = "";
+    if (order.payment_method === "ONLINE_GATEWAY" && order.status === "AWAITING_RECEIPT") {
+      try {
+        await WebGateway.prepare(order, postGateway);
+      } finally {
+        await refresh();
+        el("order-" + order.id)?.scrollIntoView({ block: "start" });
+      }
+      return "سفارش ثبت شد. از دکمهٔ ورود به درگاه در همین سفارش پرداخت کنید.";
+    }
     await refresh();
-    el("orders").firstElementChild?.scrollIntoView({ block: "start" });
+    el("order-" + order.id)?.scrollIntoView({ block: "start" });
     return "سفارش ثبت شد. وضعیت آن را در سفارش‌های حساب ببینید.";
   });
 };

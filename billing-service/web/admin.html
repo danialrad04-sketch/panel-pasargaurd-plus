@@ -32,6 +32,7 @@
         </nav>
         <p class="nav-label">مدیریت سرویس</p>
         <nav class="navigation" aria-label="مدیریت سرویس">
+          <a href="#promotions" data-tab="promotions"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19 21 5M3 6a3 3 0 1 0 6 0 3 3 0 1 0-6 0m12 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg>فروش و تخفیف</a>
           <a href="#catalog" data-tab="catalog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2Z M2 10h20 M6 15h4"/></svg>پلن‌ها</a>
           <a href="#operations" data-tab="operations"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v-4a8 8 0 0 1 16 0v6q0 4-5 4h-3 M4 11h3v6H4a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2 M20 11h-3v6h3a2 2 0 0 0 2-2v-2a2 2 0 0 0-2-2"/></svg>عملیات و پشتیبانی</a>
           <a href="#activity" data-tab="activity"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2-6L3 8m0-5v5h5 M12 7v5l3 2"/></svg>فعالیت‌ها</a>
@@ -217,6 +218,48 @@
             <div id="deposits-pages" class="pagination"></div>
           </article>
         </section>
+        <section id="promotions" data-view hidden>
+          <div class="page-heading page-heading-row"><div><h1>فروش و تخفیف</h1>
+            <p>قیمت‌های زمان‌دار برای خرید و تمدید در اپ و وب</p></div>
+            <a class="button subtle" href="#catalog">مدیریت پلن‌ها</a>
+          </div>
+          <div class="settings-grid">
+            <form class="surface settings-form" id="promo-form">
+              <h2>پیشنهاد جدید</h2>
+              <label class="field">پلن قابل فروش<select id="promo-plan" required></select></label>
+              <div class="field-pair">
+                <label class="field">برچسب فارسی<input id="promo-fa" maxlength="45" required value="فروش ویژه"></label>
+                <label class="field">برچسب انگلیسی<input id="promo-en" dir="ltr" maxlength="45" required value="Special offer"></label>
+              </div>
+              <label class="field">قیمت ویژه به تومان<input id="promo-price" type="number" dir="ltr" min="100" step="1" required></label>
+              <div id="promo-presets" class="promo-actions" aria-label="درصد تخفیف"></div>
+              <output id="promo-preview" aria-live="polite"></output>
+              <div class="field-pair">
+                <label class="field">شروع (خالی یعنی همین حالا)<input type="datetime-local" dir="ltr" id="promo-from"></label>
+                <label class="field">پایان<input type="datetime-local" dir="ltr" required id="promo-until"></label>
+              </div>
+              <small>تاریخ میلادی و ساعت تهران، حداکثر ۹۰ روز. تغییر مشخصات پلن می‌تواند تخفیف را معلق کند. مبلغ سفارش‌های قبلی ثابت می‌ماند.</small>
+              <button id="promo-submit" class="button primary" disabled>ثبت پیشنهاد</button>
+              <div id="promo-notice" class="notice" role="status" hidden></div>
+            </form>
+            <div class="surface"><div class="section-head"><h2>تقویم پیشنهادها</h2><small id="promo-count"></small></div>
+              <div id="promo-list"></div>
+            </div>
+          </div>
+          <div class="surface">
+            <div class="section-head"><h2>عملکرد فروش</h2>
+              <div class="promo-actions">
+                <select id="promo-window" aria-label="بازهٔ گزارش"><option value="7">۷ روز</option><option value="30" selected>۳۰ روز</option><option value="90">۹۰ روز</option></select>
+                <select id="promo-method" aria-label="روش پرداخت"><option value="">همهٔ روش‌ها</option><option value="ONLINE_GATEWAY">تتراپی</option><option value="CARD_TO_CARD">کارت‌به‌کارت</option><option value="WALLET">کیف پول</option></select>
+                <button id="promo-export" class="button subtle" disabled>دریافت CSV</button>
+              </div>
+            </div>
+            <div id="promo-stats" class="metrics"></div>
+            <div id="promo-report" tabindex="0" role="region" aria-label="فروش به تفکیک پلن و پیشنهاد"></div>
+            <p id="promo-period"></p>
+            <small>بر اساس تاریخ ثبت سفارش به وقت تهران. ارزش فروش از قیمت پایهٔ سفارش‌های تأییدشده پس از تخفیف محاسبه می‌شود. پرداخت آزمایشی، مبلغ شناسایی و سفارش برگشت‌خورده در ارزش فروش حساب نمی‌شوند.</small>
+          </div>
+        </section>
         <section id="catalog" data-view hidden>
           <div class="page-heading page-heading-row"><div><h1>پلن‌ها</h1><p>قیمت، حجم و نمایش پلن‌های خرید</p></div>
             <button type="button" id="new-plan" class="button primary">افزودن پلن</button>
@@ -239,7 +282,7 @@
         <section id="tetrapay" data-view hidden>
           <article class="surface tetra-head">
             <div class="section-head">
-              <div><h2>پرداخت آنلاین در اندروید</h2><p id="tetra-summary">در حال دریافت وضعیت…</p></div>
+              <div><h2>پرداخت آنلاین در اندروید و وب</h2><p id="tetra-summary">در حال دریافت وضعیت…</p></div>
               <button type="button" id="tetra-disable" class="button subtle" hidden>غیرفعال‌کردن درگاه</button>
             </div>
             <dl class="tetra-state">
@@ -269,7 +312,7 @@
               <p>در تنظیمات درگاه تتراپی، وب‌سایت را ثبت کنید، کلید وب‌هوک بسازید و آدرس وب‌هوک را وارد کنید. آدرس بازگشت همراه هر سفارش ارسال می‌شود.</p>
               <div id="tetra-addresses"></div>
               <p>کلید API و کلید وب‌هوک را از همان درگاه بگیرید. کلید وب‌هوک فقط یک‌بار در تتراپی نمایش داده می‌شود. کلید را در پیام یا تصویر ارسال نکنید.</p>
-              <p>پس از فعال‌سازی، صفحهٔ خرید را در اپ دوباره باز کنید. تأیید اعتبار کلیدها با پرداخت آزمایشی انجام می‌شود.</p>
+              <p>پس از فعال‌سازی، صفحهٔ خرید را در اپ یا سایت دوباره باز کنید. تأیید اعتبار کلیدها با پرداخت آزمایشی انجام می‌شود.</p>
             </article>
           </div>
         </section>
@@ -315,7 +358,7 @@
             </article>
             <article class="surface" id="setting-android-storefront" hidden>
               <div class="section-head">
-                <div><h2>فروشگاه اندروید</h2><p>ظاهر و متن صفحهٔ خرید و تمدید را از اینجا تنظیم کنید.</p></div>
+                <div><h2>فروشگاه اندروید و وب</h2><p>بنر، سؤالات، پلن پیشنهادی، مقایسه و قیمت واحد بین اپ و سایت مشترک‌اند. عنوان و چیدمان فقط در اپ تغییر می‌کنند.</p></div>
                 <a class="button subtle" href="#catalog">مدیریت قیمت و پلن‌ها</a>
               </div>
               <p id="storefront-notice" class="notice" role="status" hidden></p>

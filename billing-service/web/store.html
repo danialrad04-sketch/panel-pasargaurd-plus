@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>پاسارگارد پلاس | اشتراک گیمینگ و کاهش پینگ</title>
 <link rel="stylesheet" href="/store.css">
+<script src="/store.js" defer></script>
 </head>
 <body>
 <nav>
@@ -56,14 +57,43 @@
 <g fill="#e2ffac" font-family="monospace" font-size="13" letter-spacing="2"><text x="50" y="346" text-anchor="middle">YOU</text><text x="492" y="80" text-anchor="middle">SERVER</text></g>
 </svg>
 </section>
-<section id="plans"><h2>بسته‌های گیمینگ</h2><p class="note">حجم، مدت و تعداد دستگاه‌ها را مقایسه کن.</p><div class="grid"><!--plans--></div></section>
+<section id="plans" data-compare="<!--compare-->" data-unit="<!--unit-->">
+<h2>بسته‌های گیمینگ</h2><p class="note">حجم، مدت و تعداد دستگاه‌ها را مقایسه کن.</p>
+<!--banner-->
+<div id="finder" hidden>
+  <div class="finder-inputs">
+    <label>جست‌وجو<input id="search" type="search" placeholder="نام، حجم یا ویژگی بسته" maxlength="100"></label>
+    <label>سقف قیمت (تومان)<input id="budget" inputmode="numeric" placeholder="بدون محدودیت" maxlength="15"></label>
+    <label>تعداد دستگاه<select id="devices"><option value="0">همه</option></select></label>
+    <label>چیدمان<select id="sort"><option value="default">پیش‌فرض</option><option value="price">کمترین قیمت</option><option value="discount">بیشترین درصد تخفیف</option><option value="volume">بیشترین حجم</option><option value="duration">بیشترین مدت</option></select></label>
+  </div>
+  <div class="tools">
+    <button id="special" aria-pressed="false">تخفیف‌دار</button>
+    <button id="saved" aria-pressed="false">نشان‌شده‌ها</button>
+    <button id="reset">پاک کردن فیلترها</button>
+    <span id="results" role="status"></span>
+  </div>
+</div>
+<p id="no-plans" hidden>بسته‌ای با این شرایط پیدا نشد. سقف قیمت یا تعداد دستگاه را تغییر بده.</p>
+<div class="grid"><!--plans--></div>
+<div class="tools" id="compare-bar" hidden>
+  <span id="compare-count" role="status"></span>
+  <button id="compare-open">مقایسه بسته‌ها</button>
+  <button id="compare-clear">پاک کردن</button>
+</div>
+<dialog id="comparison" aria-labelledby="compare-title">
+  <div class="tools"><h2 id="compare-title">مقایسه بسته‌ها</h2><button id="compare-close" autofocus>بستن</button></div>
+  <div id="compare-body" role="region" aria-label="جدول مقایسه" tabindex="0"></div>
+</dialog>
+</section>
 <section id="guide"><h2>از خرید تا اتصال</h2>
 <div class="grid">
 <div><small>۰۱ / انتخاب</small><h3>بسته‌ات را انتخاب کن</h3>با جیمیل وارد حساب شو یا با کد ایمیل ثبت‌نام کن. برای تمدید با لینک فعلی به <a href="/renew">صفحه تمدید</a> برو.</div>
-<div><small>۰۲ / پرداخت</small><h3>سفارش را ثبت کن</h3>قیمت نهایی را بررسی کن. برای کارت‌به‌کارت، مبلغ دقیق سفارش را واریز و اطلاعات رسید را ثبت کن.</div>
+<div><small>۰۲ / پرداخت</small><h3>سفارش را ثبت کن</h3>روش پرداخت و مبلغ را بررسی کن. برای کارت‌به‌کارت، رسید را ثبت کن. برای پرداخت آنلاین، بعد از برگشت از درگاه وضعیت همان سفارش را ببین.</div>
 <div><small>۰۳ / اتصال</small><h3>مسیر بازی را تست کن</h3>پس از تأیید پرداخت و فعال‌سازی، لینک اشتراک را در برنامه وارد کن. پینگ را روی همان سرور بازی مقایسه کن.</div>
 </div></section>
 <section id="faq"><h2>سوالات متداول</h2>
+<!--questions-->
 <details><summary>مسیر اتصال بازی چطور تغییر می‌کند؟</summary>برنامه با اتصال VPN ترافیک را از یک سرور واسط عبور می‌دهد. برای مقایسه، پینگ یک سرور بازی را قبل و بعد از اتصال با همان اینترنت بررسی کن.</details>
 <details><summary>آیا برای همه بازی‌ها پینگ کمتر می‌شود؟</summary>خیر. تغییر مسیر ممکن است پینگ را کمتر یا بیشتر کند. شلوغی شبکه و فاصله تا سرور هم مؤثرند. قبل از استفاده قوانین بازی را بررسی کن.</details>
 <details><summary>حجم بسته چطور مصرف می‌شود؟</summary>ترافیک عبوری از برنامه از حجم بسته کم می‌شود. هنگام دانلود به‌روزرسانی‌های حجیم بازی به این موضوع دقت کن.</details>

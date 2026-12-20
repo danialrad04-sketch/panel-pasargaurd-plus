@@ -32,6 +32,7 @@ import apk_metadata
 import customer_accounts
 import operations
 import panel_updates
+import promotions
 import provisioning
 import tetrapay
 from cryptography.fernet import Fernet, InvalidToken
@@ -62,7 +63,7 @@ WEB = Path(__file__).with_name("web")
 # Keep each customer page paired with its own scripts and stylesheet on upgrades.
 WEB_REVISIONS = {
     name: hashlib.sha256((WEB / name).read_bytes()).hexdigest()[:16]
-    for name in ("store.css", "checkout.css", "checkout.js", "customer.css", "customer.js")
+    for name in ("store.css", "store.js", "checkout.gateway.js", "checkout.css", "checkout.js", "customer.css", "customer.js")
 }
 
 
@@ -285,6 +286,7 @@ def initialize():
         db.execute("""CREATE TABLE IF NOT EXISTS tetrapay_settings (
             id INTEGER PRIMARY KEY CHECK(id=1), payload BLOB NOT NULL
         )""")
+        promotions.initialize(db)
         operations.initialize(db)
         repair_uploaded_release_version(db)
 
@@ -499,14 +501,17 @@ def store_card(plan, featured):
     days = plan["duration_days"]
     price = plan["price_toman"]
     old = plan.get("old_price_toman")
-    badge = "پیشنهاد ویژه" if featured else plan.get("tag_fa")
+    end = plan.get("campaign_end_ms", 0)
+    badge = "پیشنهاد ویژه" if featured and not end else plan.get("tag_fa")
     specs = [fa_number(volume) + " گیگابایت" if volume else "حجم نامحدود",
              fa_number(days) + " روز" if days else "بدون محدودیت زمانی"]
     if devices:
         specs.append(f"{fa_number(devices)} دستگاه")
     details = "".join(f"<li>{escape(item)}</li>" for item in plan.get("features_fa", []))
     return f"""
-    <article class="{'featured' if featured else ''}">
+    <article class="{'featured' if featured else ''}" data-plan="{escape(plan['id'])}"
+             data-price="{price}" data-old="{old or price}" data-days="{days or 0}"
+             data-gb="{volume or 0}" data-devices="{devices or 0}" data-end="{end}">
       <header><h3>{escape(plan["title_fa"])}</h3>{f'<b>{escape(badge)}</b>' if badge else ''}</header>
       <div class="specs">{"".join(f"<span>{spec}</span>" for spec in specs)}</div>
       <ul>{details}</ul>
@@ -520,10 +525,31 @@ def store_card(plan, featured):
 def store():
     with transaction(write=False) as db:
         plans = sale_plans(db, {"plans": configured_plans(db)})
-        featured = storefront_config(db).featured_plan_id
+        config = storefront_config(db)
+        featured = config.featured_plan_id
     cards = "".join(store_card(p, p["id"] == featured) for p in plans)
-    page = customer_html("store.html").replace("<!--plans-->", cards or "<p>در حال حاضر بسته‌ای برای فروش موجود نیست.</p>")
+    banner = ""
+    if config.banner_title_fa or config.banner_body_fa:
+        banner = (f'<aside class="store-banner"><b>{escape(config.banner_title_fa)}</b>'
+                  f'<div>{escape(config.banner_body_fa)}</div></aside>')
+    questions = "".join(f"<details><summary>{escape(q.question_fa)}</summary>{escape(q.answer_fa)}</details>"
+                        for q in config.faq)
+    page = (customer_html("store.html")
+            .replace("<!--compare-->", str(int(config.show_compare)))
+            .replace("<!--unit-->", str(int(config.show_unit_prices)))
+            .replace("<!--banner-->", banner).replace("<!--questions-->", questions)
+            .replace("<!--plans-->", cards or "<p>در حال حاضر بسته‌ای برای فروش موجود نیست.</p>"))
     return HTMLResponse(page, headers=CHECKOUT_HEADERS)
+
+
+@app.get("/checkout.gateway.js")
+def gateway_script():
+    return FileResponse(WEB / "checkout.gateway.js", media_type="text/javascript", headers=CHECKOUT_HEADERS)
+
+
+@app.get("/store.js")
+def store_script():
+    return FileResponse(WEB / "store.js", media_type="text/javascript", headers=CHECKOUT_HEADERS)
 
 
 @app.get("/store.css")
@@ -748,6 +774,7 @@ def list_plans(actor=Depends(billing_actor)):
             storefront.featured_plan_id = None
         result["storefront"] = storefront.model_dump()
         result["payment_methods"] = ["CARD_TO_CARD"] if result["destination_card"]["card_number"] else []
+        result["gateway_sandbox"] = bool(gateway_enabled and gateway.mode == "sandbox")
         if gateway_enabled:
             result["payment_methods"].append("ONLINE_GATEWAY")
         return result
@@ -790,10 +817,13 @@ def display_limit(db):
     return row["maximum"] if row else 0
 
 
-def sale_plans(db, config):
+def eligible_plans(db, config):
     eligible = [plan for plan in config["plans"] if plan["category"] == "RENEW"]
     return eligible[:display_limit(db) or None]
 
+
+def sale_plans(db, config):
+    return promotions.prices(db, eligible_plans(db, config), now(), offer_revision)
 
 
 def reserved_amounts(db, price):
@@ -887,7 +917,7 @@ def create_order(body: OrderRequest, idempotency_key: Annotated[UUID, Header()],
             ).fetchone()
             if budget[0] >= 120 or budget[1] >= 5 or pending:
                 raise HTTPException(429)
-        config = catalog(db, require_card=not with_gateway)
+        config = catalog(db, require_card=not (with_gateway or with_wallet))
         plan = next((p for p in sale_plans(db, config) if p["id"] == body.plan_id), None)
         if plan is None:
             raise HTTPException(404)
@@ -927,6 +957,8 @@ def create_order(body: OrderRequest, idempotency_key: Annotated[UUID, Header()],
             "destination_card": config["destination_card"],
             "subscriber": actor.subscriber or "خرید اشتراک جدید",
         }
+        if plan.get("campaign_id"):
+            details.update(campaign_id=plan["campaign_id"], discount_toman=plan["old_price_toman"] - price)
         details["purchased_plan"] = {key: plan[key] for key in ("duration_days", "data_limit_gb", "max_devices")}
         if actor.is_guest:
             details["new_subscription"] = True
@@ -1137,7 +1169,8 @@ def tetrapay_return(token: str = Query(default="", max_length=128)):
         '<title>پیگیری پرداخت</title><main><h1>پیگیری سفارش</h1>'
         '<p>برای مشاهدهٔ نتیجهٔ تأیید پرداخت، به برنامه برگردید.</p>'
         f'<p><a href="{app_link}">بازگشت به برنامه</a></p>'
-        '<p>اگر برنامه باز نشد، آن را باز کنید و وضعیت سفارش را بررسی کنید.</p></main></html>',
+        '<p>برای خرید از سایت، سفارش را در <a href="/customer">حساب کاربری</a> یا '
+        '<a href="/renew">بخش تمدید با لینک</a> پیگیری کنید. پس از پرداخت دوباره واریز نکنید.</p></main></html>',
         headers=CHECKOUT_HEADERS,
     )
 
@@ -2394,17 +2427,51 @@ class BillingPlanUpdate(BaseModel):
     sort_order: int = Field(default=0, ge=0, le=100_000)
 
 
+@admin.get("/api/promotions")
+def promotions_dashboard(days: int = 30):
+    if days not in (7, 30, 90):
+        raise HTTPException(422)
+    with transaction(write=False) as db:
+        plans = eligible_plans(db, {"plans": configured_plans(db)})
+        return promotions.dashboard(db, plans, now(), days, offer_revision)
+
+
+@admin.post("/api/promotions", status_code=201)
+def schedule_promotion(body: promotions.Promotion, request: IncomingRequest):
+    verify_admin_origin(request)
+    with transaction() as db:
+        plans = eligible_plans(db, {"plans": configured_plans(db)})
+        promo_id = promotions.schedule(db, body, plans, now(), offer_revision)
+        log_admin_activity(db, "PROMO_CREATED", now())
+        return {"id": promo_id}
+
+
+@admin.post("/api/promotions/{promo_id}/cancel", status_code=204)
+def stop_promotion(promo_id: str, request: IncomingRequest):
+    verify_admin_origin(request)
+    with transaction() as db:
+        current = now()
+        result = db.execute("UPDATE promotions SET cancelled=? WHERE id=? AND cancelled IS NULL AND end_ms>?",
+                            (current, promo_id, current))
+        if not result.rowcount:
+            raise HTTPException(409, "PROMO_ENDED")
+        log_admin_activity(db, "PROMO_CANCELLED", current)
+    return Response(status_code=204)
+
+
 @admin.get("/api/catalog")
 def admin_catalog():
     with transaction(write=False) as db:
         plans = configured_plans(db, include_hidden=True)
-        offered = [plan["id"] for plan in sale_plans(db, {"plans": [p for p in plans if p["visible"]]})]
+        selling = sale_plans(db, {"plans": [p for p in plans if p["visible"]]})
+        current_prices = {p["id"]: p["price_toman"] for p in selling}
+        offered = list(current_prices)
         reasons = {p["id"]: ("hidden" if not p["visible"] else "category" if p["category"] != "RENEW" else "limit")
                    for p in plans if p["id"] not in offered}
-        prices = {plan["price_toman"] for plan in plans if plan["id"] in offered}
+        prices = set(current_prices.values())
         capacity = {price: 1000 - len(reserved_amounts(db, price)) for price in prices}
         return {"plans": plans, "maximum": display_limit(db), "offered": offered, "excluded": reasons,
-                "amount_capacity": capacity}
+                "amount_capacity": capacity, "current_prices": current_prices}
 
 
 @admin.get("/api/android-storefront")

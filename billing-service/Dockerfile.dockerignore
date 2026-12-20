@@ -4,6 +4,8 @@
 !billing-service/apk_metadata.py
 !billing-service/operations.py
 !billing-service/panel_updates.py
+!billing-service/tetrapay.py
+!billing-service/promotions.py
 !billing-service/customer_accounts.py
 !billing-service/provisioning.py
 !billing-service/requirements.txt

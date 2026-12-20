@@ -29,7 +29,7 @@ def test_deploy(tmp_path, fail):
         if "?v=" in url:
             return io.BytesIO(b"stale" if fail == "asset" else (service / "web" / name).read_bytes())
         page = "panel-origin"
-        for asset in ("store.css", "checkout.css", "checkout.js", "customer.css", "customer.js"):
+        for asset in ("store.css", "store.js", "checkout.gateway.js", "checkout.css", "checkout.js", "customer.css", "customer.js"):
             digest = hashlib.sha256((service / "web" / asset).read_bytes()).hexdigest()[:16]
             page += f" /{asset}?v={digest}"
         return io.BytesIO(b"missing" if fail == "html" else page.encode())

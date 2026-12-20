@@ -7,7 +7,7 @@ const fullDate = new Intl.DateTimeFormat("fa-IR", { timeZone: "Asia/Tehran", dat
 const dayLabel = new Intl.DateTimeFormat("fa-IR", { timeZone: "Asia/Tehran", month: "numeric", day: "numeric" });
 const localClock = new Intl.DateTimeFormat("fa-IR", { timeZone: "Asia/Tehran", timeStyle: "short" });
 const today = new Intl.DateTimeFormat("fa-IR", { timeZone: "Asia/Tehran", dateStyle: "full" });
-const titles = { tetrapay: "درگاه تتراپی", operations: "عملیات و پشتیبانی", overview: "نمای کلی", orders: "سفارش‌ها", receipts: "صف فیش‌ها", deposits: "واریزی‌ها", activity: "فعالیت‌ها", catalog: "پلن‌ها", settings: "تنظیمات" };
+const titles = { promotions: "فروش و تخفیف", tetrapay: "درگاه تتراپی", operations: "عملیات و پشتیبانی", overview: "نمای کلی", orders: "سفارش‌ها", receipts: "صف فیش‌ها", deposits: "واریزی‌ها", activity: "فعالیت‌ها", catalog: "پلن‌ها", settings: "تنظیمات" };
 const statusLabels = {
   AWAITING_RECEIPT: "در انتظار واریز", PENDING_REVIEW: "در انتظار بررسی",
   APPROVED: "تأییدشده", REJECTED: "ردشده", EXPIRED: "منقضی",
@@ -15,6 +15,7 @@ const statusLabels = {
 };
 const decisionLabels = { TETRAPAY_PAID: "تأیید پرداخت از تتراپی", TETRAPAY_TEST_PAID: "تأیید آزمایشی از تتراپی", ADMIN_MATCHED: "تطبیق دستی واریز و تأیید پرداخت", ADMIN_EXPEDITED: "تسریع فعال‌سازی توسط مدیر", ADMIN_CANCEL: "لغو سفارش پرداخت‌نشده توسط مدیر", SMS_APPROVED: "تأیید خودکار با پیامک بانک", ADMIN_APPROVED: "تأیید دستی مدیر", ADMIN_REJECTED: "رد دستی مدیر" };
 const activityLabels = {
+  PROMO_CREATED: "ثبت تخفیف زمان‌دار", PROMO_CANCELLED: "لغو تخفیف زمان‌دار",
   TETRAPAY_SETTINGS: "تنظیم درگاه تتراپی",
   ...decisionLabels, SUPPORT_REPLY: "پاسخ پشتیبان", SUPPORT_TRIAGE: "ارجاع و اولویت گفت‌وگو", SUPPORT_NOTE: "یادداشت داخلی", SUPPORT_STATUS: "تغییر وضعیت گفت‌وگو", SERVICE_INCIDENT: "انتشار اطلاعیه", LOGIN: "ورود به پنل", LOGOUT: "خروج از پنل",
   RELEASE_UPDATED: "تغییر نسخهٔ برنامه", WALLET_PAID: "پرداخت از کیف پول", CUSTOMER_CANCELLED: "لغو اشتراک و ثبت اعتبار کیف پول", CATALOG_UPDATED: "تغییر پلن فروش", ANDROID_STOREFRONT_UPDATED: "تغییر فروشگاه اندروید", CARD_UPDATED: "تغییر کارت مقصد", PROVISIONING_UPDATED: "تغییر تنظیمات ساخت اشتراک",
@@ -86,6 +87,10 @@ async function request(path, options = {}) {
     }
     const detail = (await response.json().catch(() => null))?.detail;
     const messages = {
+      PROMO_PLAN_CHANGED: "پلن تغییر کرده است. صفحه را تازه کنید.",
+      PROMO_TERMS: "قیمت ویژه و بازهٔ زمانی حداکثر ۹۰ روز را بررسی کنید.",
+      PROMO_OVERLAP: "در این بازه برای همین پلن پیشنهاد دیگری وجود دارد.",
+      PROMO_ENDED: "این پیشنهاد قبلاً تمام یا لغو شده است.",
       GATEWAY_OPEN_ORDERS: "ابتدا سفارش‌های واقعی باز را تعیین تکلیف کنید.",
       GATEWAY_INVALID_SETTINGS: "کلید API با tp_live_ و کلید وب‌هوک با whsec_ شروع می‌شود. هر دو را بررسی کنید.",
       GATEWAY_KEY_UNAVAILABLE: "کلید رمزگذاری سرور تغییر کرده است. مقدار قبلی BILLING_KEY را بازیابی کنید.",
@@ -344,13 +349,14 @@ async function catalogList(signal) {
   if (signal.aborted) return;
   get("display-limit").value = data.maximum;
   const offered = new Set(data.offered);
+  const prices = new Map(Object.entries(data.current_prices || {}));
   const reasons = { hidden: "مخفی", category: "نوع پلن قابل فروش نیست", limit: "خارج از سقف نمایش" };
   function renderPreview() {
     get("preview-title").textContent = get("preview-mode").value === "new" ? "خرید اشتراک" : "تمدید اشتراک";
     const cards = data.offered.map(id => {
       const plan = data.plans.find(item => item.id === id);
       const card = node("article", null, "preview-plan");
-      card.append(node("strong", plan.title_fa), node("span", money(plan.price_toman)),
+      card.append(node("strong", plan.title_fa), node("span", money(prices.get(id) ?? plan.price_toman)),
         node("span", fa.format(plan.duration_days) + " روز · " +
           (plan.data_limit_gb == null ? "نامحدود" : fa.format(plan.data_limit_gb) + " گیگابایت")),
         button("ویرایش پلن", () => editPlan(plan), "text-button"));
@@ -376,8 +382,10 @@ async function catalogList(signal) {
         facts.append(line);
       }
       card.append(heading, node("strong", money(plan.price_toman), "plan-price"), facts, button("ویرایش پلن", () => editPlan(plan), "subtle full"));
-      if (offered.has(plan.id) && data.amount_capacity?.[plan.price_toman] != null) {
-        card.append(node("p", fa.format(data.amount_capacity[plan.price_toman]) + " مبلغ قابل رزرو در بازهٔ این قیمت", "text-muted"));
+      const currentPrice = prices.get(plan.id) ?? plan.price_toman;
+      if (currentPrice !== plan.price_toman) card.append(node("b", "قیمت ویژهٔ فروش " + money(currentPrice)));
+      if (offered.has(plan.id) && data.amount_capacity?.[currentPrice] != null) {
+        card.append(node("p", fa.format(data.amount_capacity[currentPrice]) + " مبلغ قابل رزرو برای قیمت فروش", "text-muted"));
       }
       card.append(button("ساخت پلن مشابه", () => editPlan({...plan, id: "", title_fa: plan.title_fa + " (کپی)", visible: false}), "text-button"));
       return card;
@@ -708,7 +716,7 @@ function gatewayControls() {
   }
   get("tetra-warning").textContent = live
     ? "در حالت واقعی، پس از تأیید پرداخت کامل، سفارش برای فعال‌سازی اشتراک ارسال می‌شود."
-    : "سندباکس را در تتراپی هم روشن کنید. با فعال‌سازی آزمایشی، همهٔ کاربران اندروید گزینهٔ آزمایشی می‌بینند و اشتراک واقعی تحویل نمی‌گیرند.";
+    : "سندباکس را در تتراپی هم روشن کنید. با فعال‌سازی آزمایشی، همهٔ کاربران اندروید و وب گزینهٔ آزمایشی می‌بینند و اشتراک واقعی تحویل نمی‌گیرند.";
 }
 get("tetra-env").onchange = gatewayControls;
 
@@ -752,7 +760,7 @@ async function changeGateway(action) {
   const stop = action === "disable";
   const mode = stop ? gatewayState.mode : get("tetra-env").value;
   const enabled = action === "activate";
-  if (enabled && mode === "live" && !confirm("پرداخت واقعی برای کاربران اندروید فعال شود؟")) return;
+  if (enabled && mode === "live" && !confirm("پرداخت واقعی برای کاربران اندروید و وب فعال شود؟")) return;
   if (stop && !confirm("پذیرش سفارش جدید متوقف شود؟ کلیدها و پیگیری پرداخت‌های قبلی حفظ می‌شوند.")) return;
   const body = {mode, enabled, api_key: stop ? "" : get("tetra-api").value,
     webhook_secret: stop ? "" : get("tetra-secret").value};
@@ -1212,7 +1220,139 @@ get("incident-form").addEventListener("submit", async event => {
   finally { if (submit) submit.disabled = false; }
 });
 
-const loaders = { tetrapay: loadTetrapayStatus, operations: operationsPage, overview, orders: orderList, receipts: receiptList, deposits: depositList, activity: activityList, catalog: catalogList, settings };
+const promoStatus = { active: "فعال", scheduled: "زمان‌بندی شده", cancelled: "لغو شده", ended: "پایان یافته", suspended: "معلق · مشخصات پلن تغییر کرده" };
+const promoColumns = ["پلن", "پیشنهاد", "پرداخت", "سفارش", "موفق", "برگشتی", "ارزش فروش (تومان)", "تخفیف (تومان)"];
+let promoData, promoRows = [];
+const promoPlan = () => promoData?.plans.find(p => p.id === get("promo-plan").value);
+const promoTime = value => value ? Date.parse(value + "+03:30") : 0;
+
+function previewPromotion() {
+  const plan = promoPlan();
+  const price = get("promo-price");
+  price.max = plan ? plan.price - 1 : "";
+  const value = Number(price.value);
+  const fraction = plan ? (plan.price - value) / plan.price : 0;
+  get("promo-preview").textContent = !plan ? "ابتدا یک پلن قابل فروش بسازید." :
+    !price.validity.valid ? "قیمت پایه " + money(plan.price) + " · قیمت پایین‌تری وارد کنید." :
+    money(plan.price) + " ← " + money(value) + " · " + fa.format(Math.round(fraction * 1000) / 10) + "٪ تخفیف";
+}
+get("promo-price").oninput = previewPromotion;
+get("promo-plan").onchange = () => { get("promo-price").value = ""; previewPromotion(); };
+for (const pct of [10, 15, 20, 30]) {
+  get("promo-presets").append(button(fa.format(pct) + "٪", () => {
+    const plan = promoPlan();
+    if (plan) get("promo-price").value = Math.round(plan.price * (100 - pct) / 100);
+    previewPromotion();
+  }));
+}
+
+function promoReport() {
+  const method = get("promo-method").value;
+  const rows = promoData.sales.filter(row => !method || row.method === method);
+  const campaigns = new Map(promoData.campaigns.map(c => [c.id, c.title_fa]));
+  promoRows = rows.map(r => [r.title || r.plan, r.promo ? (campaigns.get(r.promo) || "ویژه") + " · " + r.promo.slice(0, 6) : "عادی",
+    methodLabel({payment_method:r.method}), r.orders, r.paid, r.refunded, r.value_toman, r.savings_toman]);
+  const stats = get("promo-stats");
+  stats.replaceChildren();
+  for (const [label, field] of [["کل سفارش‌ها","orders"], ["فروش موفق","paid"], ["ارزش فروش · تومان","value_toman"], ["تخفیف · تومان","savings_toman"]]) {
+    const metric = node("div", null, "metric");
+    metric.append(node("span", label), node("strong", fa.format(rows.reduce((sum, r) => sum + r[field], 0))));
+    stats.append(metric);
+  }
+  const table = node("table");
+  const heading = table.createTHead().insertRow();
+  for (const title of promoColumns) heading.append(node("th", title));
+  const body = table.createTBody();
+  for (const values of promoRows) {
+    const row = body.insertRow();
+    for (const v of values) row.append(node("td", typeof v === "number" ? fa.format(v) : v));
+  }
+  get("promo-report").replaceChildren(rows.length ? table : node("p", "در این بازه سفارشی با این روش ثبت نشده است.", "empty"));
+  get("promo-export").disabled = !rows.length;
+  get("promo-period").textContent = "از " + date(promoData.since_ms) + " تا " + date(promoData.now_ms);
+}
+
+get("promo-window").onchange = load;
+get("promo-method").onchange = () => { if (promoData) promoReport(); };
+get("promo-export").onclick = () => {
+  const cell = v => {
+    const s = String(v);
+    const safe = /^[\s\u0000-\u001f\ufeff]*[=+@-]/.test(s) ? "'" + s : s;
+    return '"' + safe.replaceAll('"', '""') + '"';
+  };
+  const csv = [promoColumns, ...promoRows].map(row => row.map(cell).join(",")).join("\r\n");
+  const a = node("a");
+  a.href = URL.createObjectURL(new Blob(["\ufeff", csv], {type:"text/csv;charset=utf-8"}));
+  a.download = "sales-" + promoData.now_ms + ".csv";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
+
+async function loadPromotions(signal) {
+  get("promo-submit").disabled = get("promo-export").disabled = true;
+  const data = await request("/api/promotions?days=" + get("promo-window").value, {signal});
+  if (signal.aborted) return;
+  const previous = promoPlan();
+  promoData = data;
+  const plans = get("promo-plan");
+  plans.replaceChildren(...data.plans.map(p => new Option(p.title + " · " + money(p.price), p.id)));
+  if (previous && data.plans.some(p => p.id === previous.id && p.revision === previous.revision)) {
+    plans.value = previous.id;
+  } else get("promo-price").value = "";
+  get("promo-submit").disabled = !data.plans.length;
+  if (!get("promo-until").value) {
+    get("promo-until").value = new Date(data.now_ms + (24 + 3.5) * 3600000).toISOString().slice(0,16);
+  }
+  previewPromotion();
+  const titles = new Map(data.plans.map(p => [p.id, p.title]));
+  get("promo-count").textContent = fa.format(data.campaigns.filter(c => c.status === "active").length) + " فعال";
+  const list = get("promo-list");
+  list.replaceChildren();
+  if (!data.campaigns.length) list.append(node("p", "هنوز پیشنهادی ثبت نکرده‌اید.", "empty"));
+  for (const c of data.campaigns) {
+    const row = node("article");
+    row.dataset.status = c.status;
+    const heading = node("div", null, "promo-actions");
+    heading.append(node("strong", c.title_fa + " · " + c.id.slice(0,6)), node("small", promoStatus[c.status]));
+    row.append(heading, node("span", titles.get(c.plan_id) || c.plan_id),
+      node("b", money(c.original) + " ← " + money(c.price_toman)), node("small", date(c.start_ms) + " تا " + date(c.end_ms)));
+    if (!["ended", "cancelled"].includes(c.status)) {
+      const cancel = button("لغو پیشنهاد", async () => {
+        if (!confirm("پیشنهاد «" + c.title_fa + "» برای " + (titles.get(c.plan_id) || c.plan_id) + " لغو شود؟")) return;
+        cancel.disabled = true;
+        try {
+          await request("/api/promotions/" + encodeURIComponent(c.id) + "/cancel", {method:"POST"});
+          if (active === "promotions") { await load(); setNotice("پیشنهاد لغو شد.", false, get("promo-notice")); }
+        } catch (e) { cancel.disabled = false; setNotice(e.message, true, get("promo-notice")); }
+      });
+      row.append(cancel);
+    }
+    list.append(row);
+  }
+  promoReport();
+}
+
+get("promo-form").onsubmit = async event => {
+  event.preventDefault();
+  const plan = promoPlan();
+  if (!plan) return;
+  const body = { plan_id:plan.id, revision:plan.revision, title_fa:get("promo-fa").value, title_en:get("promo-en").value,
+    price_toman:Number(get("promo-price").value), start_ms:promoTime(get("promo-from").value), end_ms:promoTime(get("promo-until").value) };
+  get("promo-submit").disabled = true;
+  try {
+    await request("/api/promotions", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
+    get("promo-price").value = "";
+    if (active === "promotions") {
+      await load();
+      setNotice("پیشنهاد ثبت شد.", false, get("promo-notice"));
+    }
+  } catch (e) {
+    get("promo-submit").disabled = false;
+    setNotice(e.message, true, get("promo-notice"));
+  }
+};
+
+const loaders = { promotions: loadPromotions, tetrapay: loadTetrapayStatus, operations: operationsPage, overview, orders: orderList, receipts: receiptList, deposits: depositList, activity: activityList, catalog: catalogList, settings };
 
 async function load() {
   activeLoad?.abort();

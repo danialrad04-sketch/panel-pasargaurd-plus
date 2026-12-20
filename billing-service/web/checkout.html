@@ -7,6 +7,7 @@
   <meta name="robots" content="noindex,nofollow">
   <title>پرداخت پاسارگارد پلاس</title>
   <link rel="stylesheet" href="/checkout.css">
+  <script src="/checkout.gateway.js" defer></script>
   <script src="/checkout.js" defer></script>
 </head>
 <body class="renewal">
@@ -65,9 +66,10 @@
           <h2>انتخاب پلن</h2>
           <form id="plan-form">
             <fieldset id="choices"><legend>پلن‌های تمدید</legend></fieldset>
-            <button type="submit" class="primary">دریافت مبلغ و شماره کارت <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
+            <label>روش پرداخت<select id="renew-method" required></select></label>
+            <button type="submit" class="primary"><span id="renew-submit">دریافت مبلغ و شماره کارت</span> <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
           </form>
-          <p id="web-checkout-help" hidden>برای خرید یا تمدید از درگاه تتراپی، برنامهٔ اندروید را باز کنید.</p>
+          <p id="web-checkout-help" hidden>در حال حاضر روش پرداختی در دسترس نیست.</p>
           <p id="card-checkout-help">این سفارش در تاریخچهٔ لینک ثبت می‌شود. برای حفظ امکان لغو خریدهای اپ، از <a href="/customer" target="_blank" rel="noopener noreferrer">حساب کاربری</a> تمدید کنید.</p>
         </section>
         <section class="surface history-panel">
@@ -82,8 +84,9 @@
           </div>
           <p id="plan-name"></p>
           <p id="status-description"></p>
+          <div class="payment-gateway" id="renew-gateway" hidden></div>
           <dl>
-            <div><dt>مبلغ دقیق</dt><dd id="amount"></dd></div>
+            <div><dt id="amount-label">مبلغ دقیق</dt><dd id="amount"></dd></div>
             <div><dt>شناسهٔ سفارش</dt><dd id="order-id" dir="ltr"></dd></div>
             <div id="gateway-method-row" hidden><dt>روش پرداخت</dt><dd id="gateway-method"></dd></div>
             <div id="deadline-row"><dt>مهلت پرداخت</dt><dd id="deadline"></dd></div>
@@ -121,9 +124,11 @@
     <h2 id="guide-title">راهنمای تمدید</h2>
     <h3>لینک اشتراک کجاست؟</h3>
     <p>لینک را از پیام خرید یا قسمت اشتراک در برنامهٔ اتصال کپی کنید. اگر با حساب اپ خرید کرده‌اید، از بخش سفارش‌های حساب، «دریافت لینک» را بزنید.</p>
-    <h3>چرا مبلغ واریز کمی متفاوت است؟</h3>
+    <h3>چطور پرداخت آنلاین را پیگیری کنم؟</h3>
+    <p>اگر درگاه فعال است، پس از ثبت سفارش روی ورود به تتراپی بزنید. بعد از پرداخت به همین صفحه برگردید و وضعیت همان سفارش را استعلام کنید. اگر پول کسر شده، دوباره پرداخت نکنید.</p>
+    <h3>چرا مبلغ کارت‌به‌کارت کمی متفاوت است؟</h3>
     <p>برای شناسایی واریز، مبلغ سفارش ممکن است تا ۹۹۹ تومان بیشتر از قیمت پلن باشد. همان مبلغ دقیق را فقط یک بار بفرستید.</p>
-    <h3>بعد از واریز چه کار کنم؟</h3>
+    <h3>بعد از کارت‌به‌کارت چه کار کنم؟</h3>
     <p>سفارش را با همان لینک پیگیری کنید. برای بررسی دستی، تصویر رسید یا شمارهٔ پیگیری را بفرستید. پس از تأیید پرداخت، تا نمایش «تمدید شد» صبر کنید.</p>
   </dialog>
 </body>

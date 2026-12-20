@@ -170,3 +170,10 @@ dd {margin:0; text-align:left; overflow-wrap:anywhere; font-weight:600}
   #choices label {grid-template-columns:19px minmax(0,1fr)}
   #choices strong {grid-column:2; display:flex; gap:6px; align-items:center}
 }
+
+.payment-gateway {display:flex;flex-wrap:wrap;gap:10px;padding-block:12px}
+.payment-gateway p {margin:0;width:100%;font-size:.9rem}
+.payment-gateway a {display:inline-flex;align-items:center;justify-content:center;text-decoration:none;background:var(--accent);color:white;padding:9px 18px;font-weight:650;border-radius:12px;min-height:48px}
+.payment-gateway a:hover {background:#006c61}
+.payment-gateway > :is(a,button) {flex:1 1 152px}
+#renew-method {margin:8px 0}

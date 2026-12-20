@@ -31,17 +31,17 @@ function statusText(order) {
   if (order.payment_method === "ONLINE_GATEWAY") {
     switch (order.status) {
       case "AWAITING_RECEIPT":
-        return ["در انتظار پرداخت تتراپی", "برای ادامهٔ پرداخت، این سفارش را از تاریخچهٔ سفارش‌ها در برنامهٔ اندروید باز کنید."];
+        return ["در انتظار پرداخت تتراپی", "برای پرداخت از همین سفارش استفاده کنید. اگر قبلاً پرداخت کرده‌اید، استعلام بگیرید."];
       case "PENDING_REVIEW":
-        return ["در انتظار تأیید تتراپی", "اگر پرداخت کرده‌اید، دوباره پرداخت نکنید. وضعیت را از تاریخچهٔ سفارش‌ها در برنامهٔ اندروید پیگیری کنید."];
+        return ["در انتظار تأیید تتراپی", "اگر پرداخت کرده‌اید، دوباره پرداخت نکنید. برای پیگیری، استعلام بگیرید."];
       case "APPROVED":
         if (order.gateway_sandbox) return ["پرداخت آزمایشی تأیید شد", "این تراکنش در محیط آزمایشی ثبت شده و اشتراک را تمدید نمی‌کند."];
         if (order.activation_status === "READY") return ["تمدید شد", "پلن روی اشتراک شما اعمال شد."];
         return ["پرداخت تتراپی تأیید شد", "نتیجهٔ اعمال پلن را از تاریخچهٔ سفارش‌ها پیگیری کنید."];
       case "EXPIRED":
-        return ["مهلت پرداخت پایان یافت", "برای خرید، از برنامهٔ اندروید سفارش تازه‌ای ثبت کنید."];
+        return ["مهلت پرداخت پایان یافت", "برای خرید، سفارش تازه‌ای ثبت کنید."];
       case "REJECTED":
-        return ["پرداخت تتراپی رد شد", "برای پیگیری، جزئیات سفارش را در برنامهٔ اندروید بررسی کنید."];
+        return ["پرداخت تتراپی رد شد", "برای پیگیری، شناسهٔ سفارش را به پشتیبانی بدهید."];
     }
   }
   if (order.status === "APPROVED") {
@@ -92,8 +92,15 @@ async function request(path, { headers = {}, ...options } = {}) {
       if (problem.detail === "DESTINATION_CARD_NOT_CONFIGURED") {
         throw new Error("پرداخت کارت‌به‌کارت فعلاً در دسترس نیست.");
       }
+      if (["PRICE_CHANGED", "OFFER_CHANGED"].includes(problem.detail)) {
+        throw Object.assign(new Error("شرایط پلن تغییر کرده است."), { changed: true });
+      }
+      if (problem.detail === "GATEWAY_UNAVAILABLE") {
+        throw new Error("درگاه در دسترس نیست. پیش از تلاش دوباره وضعیت سفارش را بررسی کنید.");
+      }
     }
-    throw new Error(errors[response.status] || "ارتباط با سرویس برقرار نشد. کمی بعد دوباره امتحان کنید.");
+    throw Object.assign(new Error(errors[response.status] || "ارتباط با سرویس برقرار نشد. کمی بعد دوباره امتحان کنید."),
+      { changed: response.status === 404 });
   }
   return response.json();
 }
@@ -129,6 +136,8 @@ function renderHistory() {
   }
 }
 
+const postGateway = path => request(path, { method: "POST" });
+
 function showOrder(order) {
   if (selected?.id !== order.id) {
     byId("receipt-form").reset();
@@ -152,6 +161,8 @@ function showOrder(order) {
   const awaiting = order.status === "AWAITING_RECEIPT";
   const cardPayment = (order.payment_method ?? "CARD_TO_CARD") === "CARD_TO_CARD";
   const awaitingCard = awaiting && cardPayment;
+  byId("amount-label").textContent = gateway ? "قیمت پلن" : "مبلغ دقیق";
+  WebGateway.controls(byId("renew-gateway"), order, run, postGateway, refreshOrder);
   byId("gateway-method-row").hidden = !gateway;
   byId("gateway-method").textContent = order.gateway_sandbox ? "تتراپی آزمایشی" : "درگاه تتراپی";
   byId("deadline-row").hidden = !awaiting;
@@ -213,6 +224,8 @@ async function signIn(value) {
       radio.type = "radio";
       radio.name = "plan";
       radio.value = plan.id;
+      radio.dataset.price = plan.price_toman;
+      radio.dataset.revision = plan.offer_revision;
       radio.checked = index === 0;
       const title = document.createElement("span");
       title.textContent = plan.title_fa;
@@ -228,12 +241,13 @@ async function signIn(value) {
       row.append(radio, title, price);
       return row;
     });
-    const canPayByCard = !Array.isArray(catalog.payment_methods) || catalog.payment_methods.includes("CARD_TO_CARD");
+    const webCheckout = WebGateway.methods(byId("renew-method"), catalog);
+    updateMethod();
     byId("choices").replaceChildren(...plans);
-    byId("plan-form").hidden = !canPayByCard;
-    byId("card-checkout-help").hidden = !canPayByCard;
-    byId("web-checkout-help").hidden = canPayByCard;
-    byId("plan-form").querySelector("button").disabled = !canPayByCard || !plans.length;
+    byId("plan-form").hidden = !webCheckout;
+    byId("card-checkout-help").hidden = !webCheckout;
+    byId("web-checkout-help").hidden = webCheckout;
+    byId("plan-form").querySelector("button").disabled = !webCheckout || !plans.length;
     for (const order of history.orders) orderList.set(order.id, order);
     byId("signin-form").reset();
     byId("signin").hidden = true;
@@ -242,7 +256,7 @@ async function signIn(value) {
     if (history.orders.length) showOrder(history.orders[0]);
     else renderHistory();
     if (!panelOrigin) {
-      if (canPayByCard) byId("choices").querySelector("input")?.focus();
+      if (webCheckout) byId("choices").querySelector("input")?.focus();
       else byId("signout").focus();
     }
   } catch (error) {
@@ -283,6 +297,8 @@ byId("signout").addEventListener("click", () => run(() => {
   selected = null;
   orderList.clear();
   pendingKeys.clear();
+  WebGateway.reset();
+  byId("renew-gateway").replaceChildren();
   byId("choices").replaceChildren();
   byId("history").replaceChildren();
   byId("receipt-form").reset();
@@ -295,22 +311,46 @@ byId("signout").addEventListener("click", () => run(() => {
   byId("subscription").focus();
 }));
 
+function updateMethod() {
+  byId("renew-submit").textContent = byId("renew-method").value === "ONLINE_GATEWAY"
+    ? "ثبت سفارش و دریافت لینک پرداخت" : "دریافت مبلغ و شماره کارت";
+}
+byId("renew-method").onchange = updateMethod;
+
 byId("plan-form").addEventListener("submit", (event) => {
   event.preventDefault();
   run(async () => {
-    const plan = byId("choices").querySelector(":checked")?.value;
+    const plan = byId("choices").querySelector(":checked");
     if (!plan || byId("plan-form").hidden) return;
     notice("در حال ثبت سفارش…");
-    if (!pendingKeys.has(plan)) pendingKeys.set(plan, crypto.randomUUID());
-    const order = await request("orders", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Idempotency-Key": pendingKeys.get(plan) },
-      body: JSON.stringify({ plan_id: plan, payment_method: "CARD_TO_CARD" }),
-    });
+    const body = JSON.stringify({ plan_id: plan.value, payment_method: byId("renew-method").value,
+      expected_price_toman: Number(plan.dataset.price), expected_offer_revision: plan.dataset.revision });
+    if (!pendingKeys.has(body)) pendingKeys.set(body, crypto.randomUUID());
+    let order;
+    try {
+      order = await request("orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Idempotency-Key": pendingKeys.get(body) },
+        body,
+      });
+    } catch (error) {
+      if (!error.changed) throw error;
+      pendingKeys.delete(body);
+      await signIn(token);
+      const updated = [...byId("choices").querySelectorAll("input")].find(input => input.value === plan.value);
+      if (updated) updated.checked = true;
+      else for (const input of byId("choices").querySelectorAll("input")) input.checked = false;
+      notice("پلن یا شرایط آن تغییر کرده است. قیمت و مشخصات تازه را دوباره بررسی کنید.");
+      return;
+    }
+    pendingKeys.delete(body);
     notice();
-    pendingKeys.delete(plan);
     showOrder(order);
     byId("order-title").focus();
+    if (order.payment_method === "ONLINE_GATEWAY" && order.status === "AWAITING_RECEIPT") {
+      await WebGateway.prepare(order, postGateway);
+      await refreshOrder();
+    }
   });
 });
 

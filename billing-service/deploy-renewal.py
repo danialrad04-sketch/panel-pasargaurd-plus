@@ -72,9 +72,9 @@ def deploy(updater):
                 page = response.read(100000)
             if route == "/subscription" and b"panel-origin" not in page:
                 raise RuntimeError("Missing renewal page: " + route)
-            names = ("checkout.css", "customer.css", "customer.js") if route == "/customer" else ("checkout.css", "checkout.js")
+            names = ("checkout.css", "customer.css", "checkout.gateway.js", "customer.js") if route == "/customer" else ("checkout.css", "checkout.gateway.js", "checkout.js")
             if route == "/":
-                names = ("store.css",)
+                names = ("store.css", "store.js")
             for name in names:
                 expected = (HERE / "web" / name).read_bytes()
                 revision = hashlib.sha256(expected).hexdigest()[:16]

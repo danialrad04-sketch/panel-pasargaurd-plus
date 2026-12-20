@@ -103,3 +103,47 @@ a:focus-visible,summary:focus-visible{outline:3px solid var(--lime);outline-offs
 }
 @media(max-width:850px){#plans .note{margin-inline:0}.hero:before{background:radial-gradient(ellipse 60% 30% at 50% 77%,#8553ff42,transparent)}}
 @media(max-width:540px){.actions a:last-child{padding:10px 8px}.actions{flex-wrap:wrap}.hero{padding-bottom:10px}article{padding:18px}}
+
+/* Plan finder */
+[hidden]{display:none!important}
+#finder,.store-banner,#compare-bar,#comparison{background:#171725;border:1px solid var(--edge);border-radius:20px;padding:20px;margin-block:16px}
+.store-banner{border-color:#b997ff65;background:linear-gradient(120deg,#1d1930,#332856)}
+.finder-inputs{display:grid;grid-template-columns:1.6fr repeat(3,1fr);gap:14px}
+#finder label,.offer-meta{display:grid;gap:4px;color:var(--dim);font-size:14px;min-width:0}
+#plans :is(input,select,button){background:#0e0e19;color:#f7f6ff;font:inherit;border:1px solid #49465a;border-radius:12px;padding:7px 12px;min-height:44px;min-width:0}
+#plans :is(input,select){width:100%;font-size:16px}
+#plans button{cursor:pointer;font-size:14px}
+#plans button:disabled{opacity:.55;cursor:default}
+#plans button:enabled:hover,#plans button[aria-pressed=true]{border-color:var(--lime);color:var(--lime);background:#253020}
+#plans :focus-visible{outline:3px solid #c4aaff;outline-offset:3px}
+#plans .tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#finder .tools{margin-top:16px}
+#results,#compare-open,#compare-close{margin-inline-start:auto}
+#results,#no-plans{color:var(--dim);font-size:14px}
+#plans #reset{border-color:transparent;background:transparent;color:#cebeff}
+.card-tools{margin-top:12px}
+#plans .card-tools button{flex:auto;background:transparent}
+.offer-meta{padding-top:12px;gap:2px}
+#compare-bar{position:sticky;bottom:12px;z-index:3;box-shadow:0 12px 40px #0009;border-color:#9382ef}
+#plans #compare-open{background:var(--lime);color:#152108;font-weight:bold}
+#comparison{margin:auto;color:white;width:min(900px,96%);max-height:88dvh}
+#comparison::backdrop{background:#04040bc7;backdrop-filter:blur(5px)}
+#comparison h2{margin:0;font-size:21px}
+#compare-body{overflow:auto;max-height:62dvh;margin-top:16px}
+#comparison table{width:100%;border-spacing:0;font-size:14px;text-align:right}
+#comparison :is(td,th){border-bottom:1px solid var(--edge);padding:10px 12px;min-width:150px;max-width:245px}
+#comparison th{min-width:90px;position:sticky;right:0;background:#201e33;color:#d4cbff;z-index:1}
+#comparison tr:first-child td{position:sticky;top:0;background:#201e33}
+#comparison tr:first-child th{top:0;z-index:2}
+@media(max-width:850px){.finder-inputs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:550px){
+ #finder,#comparison,#compare-bar{padding:12px}
+ .finder-inputs{gap:10px}
+ .finder-inputs label:nth-child(-n+2){grid-column:1/-1}
+ #plans .tools{gap:7px}
+ #results,#compare-count{width:100%}
+ #compare-open{flex:1}
+ #comparison :is(td,th){padding:8px;min-width:125px}
+ #comparison th{min-width:73px}
+ #comparison .btn{font-size:13px;padding:6px;gap:3px}
+}
