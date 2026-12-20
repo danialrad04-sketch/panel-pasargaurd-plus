@@ -1,0 +1,21 @@
+<resources>
+    <string name="finder_query">Plan name or feature</string>
+    <string name="finder_budget">Max. price (toman)</string>
+    <string name="finder_devices">Min. devices</string>
+    <string name="finder_default">Sort</string>
+    <string name="finder_price">Lowest price</string>
+    <string name="finder_duration">Longest duration</string>
+    <string name="finder_volume">Most data</string>
+    <string name="finder_discount">Biggest discount</string>
+    <string name="finder_count">%1$s of %2$s</string>
+    <string name="finder_search">Find a plan</string>
+    <string name="finder_collapse">Hide filters</string>
+    <string name="finder_reset">Reset filters</string>
+    <string name="finder_saved">Favorites</string>
+    <string name="finder_offers">Deals</string>
+    <string name="finder_empty">No matching plans. Try another filter or save a plan with the heart.</string>
+    <string name="finder_saving">Save %1$s</string>
+    <string name="finder_add">Save %1$s to favorites</string>
+    <string name="finder_remove">Remove %1$s from favorites</string>
+    <string name="finder_save_failed">Could not update favorites on this device.</string>
+</resources>

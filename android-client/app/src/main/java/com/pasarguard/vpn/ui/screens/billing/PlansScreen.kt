@@ -149,10 +149,15 @@ fun PlansScreen(
         }
     }
     val activeCategory = state.selectedCategory.takeIf { it in categories } ?: categories.firstOrNull()
-    val visiblePlans = remember(state.plans, activeCategory) { state.plans.filter { it.category == activeCategory } }
-    val featured = visiblePlans.firstOrNull { it.id == storefront.featuredPlanId }
-        ?: visiblePlans.firstOrNull { !state.guestCheckout && it.id == state.recommendedPlanId }
-        ?: visiblePlans.firstOrNull { it.isPopular }
+    val (favorites, toggleFavorite) = rememberBookmarks()
+    var filter by rememberSaveable(stateSaver = PlanCriteria.saver) { mutableStateOf(PlanCriteria()) }
+    val categoryPlans = remember(state.plans, activeCategory) { state.plans.filter { it.category == activeCategory } }
+    val visiblePlans = remember(categoryPlans, filter, favorites) { filter.applyTo(categoryPlans, favorites) }
+    val featured = if (filter.sort != PlanSort.DEFAULT) null else {
+        visiblePlans.firstOrNull { it.id == storefront.featuredPlanId }
+            ?: visiblePlans.firstOrNull { !state.guestCheckout && it.id == state.recommendedPlanId }
+            ?: visiblePlans.firstOrNull { it.isPopular }
+    }
     val otherPlans = visiblePlans.filter { it.id != featured?.id }
     val canCompare = storefront.showCompare && visiblePlans.size >= 2 && !state.isLoading && !state.loadFailed
 
@@ -200,7 +205,7 @@ fun PlansScreen(
                             onRetry = viewModel::reload
                         )
                     }
-                    visiblePlans.isEmpty() -> item(key = "storefront-empty", span = { GridItemSpan(maxLineSpan) }) {
+                    categoryPlans.isEmpty() -> item(key = "storefront-empty", span = { GridItemSpan(maxLineSpan) }) {
                         BillingCard(Modifier.fillMaxWidth()) {
                             Text(stringResource(R.string.storefront_no_plans), style = MaterialTheme.typography.titleMedium)
                             Text(stringResource(R.string.storefront_no_plans_description),
@@ -224,6 +229,9 @@ fun PlansScreen(
                                 }
                             }
                         }
+                        item(key = "plan-finder", span = { GridItemSpan(maxLineSpan) }) {
+                            PlanFinder(filter, visiblePlans.size, categoryPlans.size) { filter = it }
+                        }
                         if (canCompare) {
                             item(key = "storefront-compare", span = { GridItemSpan(maxLineSpan) }) {
                                 OutlinedButton(onClick = { showComparison = true }, modifier = Modifier.fillMaxWidth()) {
@@ -240,6 +248,8 @@ fun PlansScreen(
                                     recommended = !state.guestCheckout && featured.id == state.recommendedPlanId,
                                     compact = false,
                                     showUnitPrices = storefront.showUnitPrices,
+                                    favorite = featured.id in favorites,
+                                    onFavorite = { toggleFavorite(featured.id) },
                                     onChoose = { onSelectPlan(featured.id) }
                                 )
                             }
@@ -259,6 +269,8 @@ fun PlansScreen(
                                 recommended = !state.guestCheckout && plan.id == state.recommendedPlanId,
                                 compact = useGrid,
                                 showUnitPrices = storefront.showUnitPrices,
+                                favorite = plan.id in favorites,
+                                onFavorite = { toggleFavorite(plan.id) },
                                 onChoose = { onSelectPlan(plan.id) }
                             )
                         }

@@ -21,6 +21,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Devices
@@ -134,6 +137,8 @@ internal fun StorefrontPlanCard(
     recommended: Boolean,
     compact: Boolean,
     showUnitPrices: Boolean,
+    favorite: Boolean,
+    onFavorite: () -> Unit,
     onChoose: () -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -172,12 +177,20 @@ internal fun StorefrontPlanCard(
             }
             Spacer(Modifier.height(10.dp))
         }
-        Text(
-            storefrontText(plan.titleFa, plan.titleEn, isPersian),
-            Modifier.semantics { heading() },
-            style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
-            color = primaryInk
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val title = storefrontText(plan.titleFa, plan.titleEn, isPersian)
+            Text(
+                title,
+                Modifier.weight(1f).semantics { heading() },
+                style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
+                color = primaryInk
+            )
+            IconToggleButton(checked = favorite, onCheckedChange = { onFavorite() }) {
+                Icon(if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    stringResource(if (favorite) R.string.finder_remove else R.string.finder_add, title),
+                    tint = if (favorite) accent else secondaryInk)
+            }
+        }
         if (data != null || duration != null || devices != null) {
             Spacer(Modifier.height(12.dp))
             FlowRow(
@@ -227,6 +240,10 @@ internal fun StorefrontPlanCard(
                     modifier = Modifier.align(Alignment.CenterVertically)
                 )
             }
+        }
+        plan.oldPriceToman?.takeIf { it > plan.priceToman }?.let {
+            Text(stringResource(R.string.finder_saving, displayPrice(it - plan.priceToman)),
+                style = MaterialTheme.typography.labelMedium, color = accent)
         }
         if (showUnitPrices) {
             val perGb = plan.pricePerGbToman?.takeIf { it > 0 }

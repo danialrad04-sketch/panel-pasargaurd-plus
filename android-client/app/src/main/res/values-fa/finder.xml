@@ -1,0 +1,21 @@
+<resources>
+    <string name="finder_query">نام یا ویژگی بسته</string>
+    <string name="finder_budget">سقف قیمت (تومان)</string>
+    <string name="finder_devices">حداقل دستگاه</string>
+    <string name="finder_default">مرتب‌سازی</string>
+    <string name="finder_price">کمترین قیمت</string>
+    <string name="finder_duration">بیشترین مدت</string>
+    <string name="finder_volume">بیشترین حجم</string>
+    <string name="finder_discount">بیشترین تخفیف</string>
+    <string name="finder_count">%1$s از %2$s</string>
+    <string name="finder_search">جست‌وجوی بسته</string>
+    <string name="finder_collapse">بستن فیلترها</string>
+    <string name="finder_reset">پاک کردن فیلترها</string>
+    <string name="finder_saved">محبوب‌های من</string>
+    <string name="finder_offers">تخفیف‌دار</string>
+    <string name="finder_empty">بسته‌ای پیدا نشد. فیلتر را تغییر بده یا با علامت قلب، بسته‌ای را ذخیره کن.</string>
+    <string name="finder_saving">%1$s صرفه‌جویی</string>
+    <string name="finder_add">افزودن %1$s به علاقه‌مندی‌ها</string>
+    <string name="finder_remove">حذف %1$s از علاقه‌مندی‌ها</string>
+    <string name="finder_save_failed">ذخیرهٔ علاقه‌مندی‌ها روی دستگاه انجام نشد.</string>
+</resources>
