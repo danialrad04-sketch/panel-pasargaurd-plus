@@ -1,5 +1,7 @@
 package com.pasarguard.vpn.ui.screens.account
 
+import com.pasarguard.vpn.ui.components.AtlasPlate
+import com.pasarguard.vpn.ui.components.Plate
 import com.pasarguard.vpn.ui.screens.billing.crystalReveal
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -196,6 +198,7 @@ fun AccountScreen(
             viewModel.notice?.let { message -> item { Text(stringResource(message), color = MaterialTheme.colorScheme.onSurfaceVariant) } }
             if (viewModel.email == null) {
                 item {
+                    AtlasPlate(Plate.ID)
                     GlassCard(Modifier.fillMaxWidth(), cornerRadius = 24.dp) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text(
@@ -231,7 +234,7 @@ fun AccountScreen(
                 }
             } else {
                 item {
-                    AuroraPass {
+                    AuroraPass(art = com.pasarguard.vpn.ui.screens.billing.PassArt.WALLET) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),

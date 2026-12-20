@@ -273,14 +273,17 @@ private fun TrafficOverview(download: Long, upload: Long, duration: Long, count:
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Spacing.md)
             ) {
-                Box(Modifier.size(78.dp), contentAlignment = Alignment.Center) {
-                    Canvas(Modifier.size(64.dp)) {
-                        val stroke = Stroke(width = 8.dp.toPx())
+                Box(Modifier.size(86.dp), contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.size(72.dp)) {
+                        val stroke = Stroke(width = 10.dp.toPx())
                         drawCircle(colors.textMuted.copy(.14f), style = stroke)
                         if (total > 0) {
                             val sweep = 360f * download / total
                             drawArc(downTint, -90f, sweep, false, style = stroke)
                             drawArc(upTint, -90f + sweep, 360f - sweep, false, style = stroke)
+                            repeat(24) { tick ->
+                                drawArc(scheme.surface, tick * 15f, 1.8f, false, style = stroke)
+                            }
                         }
                     }
                     Icon(Icons.Rounded.BarChart, null, Modifier.size(28.dp), tint = colors.textPrimary)

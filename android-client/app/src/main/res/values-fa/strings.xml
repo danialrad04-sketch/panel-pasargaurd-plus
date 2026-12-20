@@ -122,8 +122,8 @@
     <string name="graphics_balanced">متعادل</string>
     <string name="graphics_lite">سبک</string>
     <string name="graphics_auto_summary">سطح جزئیات متناسب با توان دستگاه انتخاب می‌شود.</string>
-    <string name="graphics_ultra_summary">بازتاب‌های دقیق و نورپردازی سه‌بعدی روی دستگاه‌های سازگار.</string>
-    <string name="graphics_balanced_summary">نور و بافت شیشه‌ای با پردازش سبک‌تر.</string>
+    <string name="graphics_ultra_summary">جنگل، آسمان پرستاره و نورپردازی لایه‌های کوهستان.</string>
+    <string name="graphics_balanced_summary">منظرهٔ کوهستان با جزئیات کمتر در پیش‌زمینه.</string>
     <string name="graphics_lite_summary">جلوه‌های ساده‌تر برای کاهش مصرف باتری.</string>
     <string name="settings_palette">پالت رنگ</string>
     <string name="settings_palette_ocean">اقیانوس</string>

@@ -76,52 +76,13 @@ fun DeepSpaceBackground(
     content: @Composable BoxScope.() -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
-    val dark = PasarGuardTheme.colors.isDark
-    val violetTint = PasarGuardTheme.colors.accentViolet
-    // Static light fields avoid a live blur pass for every layer of a scrolling list.
-    Box(modifier.fillMaxSize().background(scheme.background).drawWithCache {
-        val w = size.width
-        val h = size.height
-        val extent = minOf(w, 640.dp.toPx())
-        fun pool(tint: Color, x: Float, y: Float, radius: Float, opacity: Float) = Brush.radialGradient(
-            listOf(tint.copy(opacity), tint.copy(0f)), Offset(x, y), radius.coerceAtLeast(1f)
-        )
-        val north = pool(scheme.primary, w * .87f, h * .03f, extent, if (dark) .26f else .17f)
-        val violet = pool(violetTint, w * .38f, -h * .06f, extent * .67f, if (dark) .21f else .11f)
-        val west = pool(scheme.secondary, -w * .08f, h * .32f, extent * .87f, if (dark) .16f else .13f)
-        val south = pool(scheme.primary, w * .78f, h * .95f, extent * .9f, .10f)
-        val ribbons = List(12) { i ->
-            val start = h * .18f + i * extent * .007f
-            Path().apply {
-                moveTo(-w * .08f, start)
-                cubicTo(w * .47f, start + extent * .46f, w * .68f, -extent * .2f, w * 1.1f, start - extent * .08f)
-            }
-        }
-        val stroke = Stroke(width = .8.dp.toPx())
-        onDrawBehind {
-            drawRect(north)
-            drawRect(violet)
-            drawRect(west)
-            drawRect(south)
-            ribbons.forEachIndexed { index, path ->
-                drawPath(path, scheme.primary.copy(.055f - index * .004f), style = stroke)
-            }
-        }
-    }, content = content)
+    Box(modifier.fillMaxSize().background(scheme.background), content = content)
 }
 
 @Composable
-private fun glassEdge(): BorderStroke {
-    val c = PasarGuardTheme.colors
-    return BorderStroke(1.dp, Brush.linearGradient(
-        0f to c.glassBorderTop,
-        .16f to c.heroStart.copy(.31f),
-        .42f to c.glassBorderBottom,
-        .72f to c.glassBorderBottom,
-        .90f to c.heroEnd.copy(.31f),
-        1f to c.glassBorderTop
-    ))
-}
+private fun glassEdge() = BorderStroke(
+    1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = .085f)
+)
 
 @Composable
 fun GlassCard(
@@ -133,26 +94,9 @@ fun GlassCard(
 ) {
     val scheme = MaterialTheme.colorScheme
     val colors = PasarGuardTheme.colors
-    val shape = RoundedCornerShape(cornerRadius)
-    // A diagonal refraction band and a narrow top glint share the clipped surface.
-    val wash = Brush.linearGradient(
-        0f to Color.White.copy(if (colors.isDark) .11f else .80f),
-        .27f to scheme.primary.copy(.05f),
-        .29f to scheme.primary.copy(.018f),
-        .69f to scheme.secondary.copy(.014f),
-        1f to scheme.secondary.copy(.085f)
-    )
-    val glint = Brush.horizontalGradient(
-        0f to Color.Transparent, .22f to Color.White.copy(.65f),
-        .48f to Color.Transparent, 1f to Color.Transparent
-    )
+    val shape = RoundedCornerShape(cornerRadius.coerceAtMost(20.dp))
     val panel: @Composable () -> Unit = {
-        Column(
-            Modifier.background(wash).drawWithCache {
-                val line = Size(size.width, 1.dp.toPx())
-                onDrawBehind { drawRect(glint, size = line) }
-            }.padding(contentPadding), content = content
-        )
+        Column(Modifier.padding(contentPadding), content = content)
     }
     if (onClick == null) {
         Surface(modifier = modifier, shape = shape, color = colors.glassSurface,
@@ -174,10 +118,10 @@ fun GradientButton(
     leadingIcon: ImageVector? = null
 ) {
     val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(15.dp)
     val ink = if (enabled || isLoading) scheme.onPrimary else scheme.onSurfaceVariant
     val tint = if (enabled || isLoading) Brush.linearGradient(
-        listOf(scheme.primary, lerp(scheme.primary, scheme.secondary, .73f))
+        listOf(scheme.primary, lerp(scheme.primary, scheme.onPrimary, .065f))
     ) else Brush.linearGradient(listOf(scheme.surfaceVariant, scheme.surfaceVariant))
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
@@ -238,7 +182,7 @@ fun FloatingPillBottomDock(
     modifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(30.dp)
+    val shape = RoundedCornerShape(22.dp)
     val reduced = rememberReduceMotion()
     val duration = if (reduced) 0 else MotionSpec.FAST_MS
     val selectedIndex = destinations.indexOfFirst { it.route == currentRoute }
@@ -247,12 +191,11 @@ fun FloatingPillBottomDock(
     val lead = animateFloatAsState(target, tween(if (reduced) 0 else 290), label = "dock lead")
     val trail = animateFloatAsState(target, tween(if (reduced) 0 else 395), label = "dock trail")
     val gap = 4.dp
-    val dark = PasarGuardTheme.colors.isDark
     Surface(
         modifier = modifier.widthIn(max = 530.dp).fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
         shape = shape,
         color = scheme.surface.copy(.97f),
-        shadowElevation = 12.dp,
+        shadowElevation = 5.dp,
         border = glassEdge()
     ) {
         Row(
@@ -260,30 +203,15 @@ fun FloatingPillBottomDock(
                 val count = destinations.size.coerceAtLeast(1)
                 val step = (size.width + gap.toPx()) / count
                 val width = (step - gap.toPx()).coerceAtLeast(0f)
-                val radius = CornerRadius(24.dp.toPx())
-                val lens = Brush.verticalGradient(
-                    0f to scheme.primary.copy(if (dark) .28f else .16f),
-                    .54f to scheme.primary.copy(.10f),
-                    1f to scheme.secondary.copy(.17f)
-                )
-                val rim = Brush.verticalGradient(
-                    0f to scheme.primary.copy(.68f), .55f to scheme.primary.copy(.12f),
-                    1f to scheme.secondary.copy(.38f)
-                )
-                val edge = Stroke(1.dp.toPx())
-                val cap = Size(24.dp.toPx().coerceAtMost(width * .45f), 2.dp.toPx())
                 val rtl = layoutDirection == LayoutDirection.Rtl
+                val radius = CornerRadius(14.dp.toPx())
                 onDrawBehind {
                     if (selectedIndex < 0 || width <= 0f) return@onDrawBehind
                     val a = lead.value * step
                     val b = trail.value * step
                     val left = if (rtl) size.width - maxOf(a, b) - width else minOf(a, b)
-                    val bounds = Size(width + kotlin.math.abs(a - b), size.height)
-                    val origin = Offset(left, 0f)
-                    drawRoundRect(lens, origin, bounds, radius)
-                    drawRoundRect(rim, origin, bounds, radius, style = edge)
-                    drawRoundRect(scheme.primary, Offset(left + (bounds.width - cap.width) / 2f, 0f),
-                        cap, CornerRadius(cap.height))
+                    drawRoundRect(scheme.primary, Offset(left, 0f),
+                        Size(width + kotlin.math.abs(a - b), size.height), radius)
                 }
             },
             horizontalArrangement = Arrangement.spacedBy(gap),
@@ -292,7 +220,7 @@ fun FloatingPillBottomDock(
             destinations.forEach { destination ->
                 val selected = currentRoute == destination.route
                 val tint by animateColorAsState(
-                    if (selected) scheme.primary else scheme.onSurfaceVariant,
+                    if (selected) scheme.onPrimary else scheme.onSurfaceVariant,
                     tween(duration), label = "tab tint"
                 )
                 val lift = animateFloatAsState(

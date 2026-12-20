@@ -504,7 +504,7 @@ private fun CardToCardStep(
             .padding(vertical = Spacing.sm),
         verticalArrangement = Arrangement.spacedBy(Spacing.md)
     ) {
-        AuroraPass {
+        AuroraPass(art = com.pasarguard.vpn.ui.screens.billing.PassArt.BANK) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,

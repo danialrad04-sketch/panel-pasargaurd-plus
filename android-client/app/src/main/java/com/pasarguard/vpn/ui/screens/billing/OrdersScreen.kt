@@ -335,7 +335,7 @@ private fun OrderRowCard(
             )
             OrderStatusChip(order)
         }
-        Spacer(Modifier.height(10.dp))
+        com.pasarguard.vpn.ui.components.TicketSeam(colors.textSecondary)
         Text(
             text = if (isPersian) order.planTitleFa else order.planTitleEn,
             style = MaterialTheme.typography.titleMedium, color = colors.textPrimary

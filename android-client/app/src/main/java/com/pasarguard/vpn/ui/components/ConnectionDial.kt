@@ -5,6 +5,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -21,24 +22,18 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
-import android.os.Build
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.animation.core.Animatable
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import com.pasarguard.vpn.domain.model.GraphicsQuality
 import com.pasarguard.vpn.ui.theme.crystalQuality
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlin.math.sin
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.pasarguard.vpn.domain.model.ConnectionStatus
-import com.pasarguard.vpn.ui.theme.MotionSpec
-import com.pasarguard.vpn.ui.theme.PasarGuardTheme
 import com.pasarguard.vpn.ui.theme.rememberReduceMotion
 
 @Composable
@@ -48,146 +43,126 @@ fun ConnectionDial(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val scheme = MaterialTheme.colorScheme
-    val colors = PasarGuardTheme.colors
     val reduceMotion = rememberReduceMotion()
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val busy = status == ConnectionStatus.CONNECTING || status == ConnectionStatus.DISCONNECTING
-    val accent by animateColorAsState(
-        when (status) {
-            ConnectionStatus.CONNECTED -> colors.statusConnected
-            ConnectionStatus.CONNECTING -> colors.statusWarning
-            ConnectionStatus.DISCONNECTING -> scheme.onSurfaceVariant
-            ConnectionStatus.ERROR -> colors.statusDanger
-            ConnectionStatus.DISCONNECTED -> scheme.primary
-        },
-        MotionSpec.standardTween(reduceMotion), label = "connection tint"
-    )
     val travel by animateFloatAsState(
         if (pressed && !reduceMotion) .94f else 1f,
-        tween(if (reduceMotion) 0 else 130), label = "glass press"
+        tween(if (reduceMotion) 0 else 130), label = "power press"
     )
-    // Only the transitional states run a clock. The connected dial is static.
-    val quality = crystalQuality()
-    val lite = quality == GraphicsQuality.LITE
-    val owner = LocalLifecycleOwner.current
-    val foreground = owner.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.RESUMED)
-    val motion = foreground && !reduceMotion
-    val height = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
-    val maxDiameter = (height * .265f).coerceIn(194f, 256f).dp
-    val context = LocalContext.current.applicationContext
-    val view = LocalView.current
-    val mesh by produceState<ImageBitmap?>(null, quality, foreground) {
-        if (foreground && quality == GraphicsQuality.ULTRA && view.isHardwareAccelerated) {
-            value = withContext(Dispatchers.Default) { CrystalMesh.load(context) }
-        } else value = null
-    }
-    val optics = remember(quality) { if (!lite && Build.VERSION.SDK_INT >= 33) lensShader() else null }
     val connected = status == ConnectionStatus.CONNECTED
-    val lock by animateFloatAsState(if (connected) 1f else 0f, tween(if (motion) 480 else 0), label="ring lock")
-    val phase = remember { Animatable(0f) }
-    val pulse = remember { Animatable(1f) }
-    val touchWave = remember { Animatable(1f) }
-    LaunchedEffect(pressed, motion) {
-        if (!motion) touchWave.snapTo(1f)
-        else if (pressed) touchWave.snapTo(0f)
-        else if (touchWave.value < 1f) touchWave.animateTo(1f, tween(410))
+    val sky by animateColorAsState(
+        if (connected) Color(0xFF05444E) else Color(0xFF213E63),
+        tween(if (reduceMotion) 0 else 700), label = "sky")
+    val horizon by animateColorAsState(
+        when (status) {
+            ConnectionStatus.CONNECTED -> Color(0xFF92F0CB)
+            ConnectionStatus.ERROR -> Color(0xFFFF887C)
+            else -> Color(0xFFFFC38D)
+        }, tween(if (reduceMotion) 0 else 700), label = "horizon")
+    val quality = crystalQuality()
+    val detailed = quality != GraphicsQuality.LITE
+    val ink = Color(0xFF0A1B2B)
+    val motion = !reduceMotion && LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+        .value.isAtLeast(Lifecycle.State.RESUMED)
+    val view = androidx.compose.ui.platform.LocalView.current
+    var lastConnected by remember { mutableStateOf(connected) }
+    LaunchedEffect(connected, motion) {
+        if (connected && !lastConnected && motion) {
+            view.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+        }
+        lastConnected = connected
     }
-    var prior by remember { mutableStateOf(status) }
-    LaunchedEffect(status, motion) {
-        val changed = prior != status
-        prior = status
-        if (!motion || !changed) {
-            pulse.snapTo(1f)
-        } else {
-            if (connected) view.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
-            pulse.snapTo(0f)
-            pulse.animateTo(1f, tween(560))
+    val angle = remember { Animatable(0f) }
+    LaunchedEffect(busy, motion) {
+        if (busy && motion) while (true) {
+            withFrameNanos { }
+            angle.snapTo(0f)
+            angle.animateTo(360f, tween(1700, easing = LinearEasing))
         }
     }
-    LaunchedEffect(status, motion) {
-        if (!motion) phase.snapTo(0f)
-        else if (busy) {
-            val turn = if (status == ConnectionStatus.DISCONNECTING) -6.2831855f else 6.2831855f
-            while (true) {
-                withFrameNanos { }
-                val start = phase.value
-                phase.animateTo(start+turn,tween(if(lite) 3100 else 2400,easing=LinearEasing))
-                phase.snapTo(start)
-            }
-        } else {
-            val rest = kotlin.math.round(phase.value / 6.2831855f)*6.2831855f
-            phase.animateTo(rest,tween(480))
-            phase.snapTo(0f)
-        }
-    }
-    // Keep the side contours still, even as the foreground arc turns during a handshake.
-    val signal = when (status) {
-        ConnectionStatus.CONNECTED -> colors.statusConnected
-        ConnectionStatus.ERROR -> colors.statusDanger
-        else -> scheme.primary
-    }
-    Column(
-        modifier.fillMaxWidth().drawWithCache {
+    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
+        .drawWithCache {
             val w = size.width
             val h = size.height
-            val lines = Path().apply {
-                repeat(15) { i ->
-                    val t = (i - 7) * .017f
-                    moveTo(0f, h * (.55f + t))
-                    cubicTo(w * .24f, h * (.16f - t), w * .30f, h * (.73f + t), w * .50f, h * .50f)
-                    cubicTo(w * .74f, h * (.27f - t), w * .80f, h * (.85f + t), w, h * (.45f - t))
-                }
+            val center = Offset(w * .5f,h * .44f)
+            val r = (minOf(w,h) * .32f).coerceAtLeast(1f)
+            val gradient = Brush.verticalGradient(0f to sky, .44f to lerp(sky,horizon,.48f),
+                .73f to horizon, 1f to ink)
+            fun ridge(vararg points: Int) = Path().apply {
+                moveTo(0f,h)
+                for (i in points.indices step 2) lineTo(w * points[i]/100f, h * points[i+1]/100f)
+                lineTo(w,h)
+                close()
             }
-            val ink = Brush.horizontalGradient(
-                0f to signal.copy(0f), .12f to signal.copy(.24f),
-                .32f to signal.copy(0f), .68f to signal.copy(0f),
-                .88f to signal.copy(.24f), 1f to signal.copy(0f)
-            )
-            val stroke = Stroke(.7.dp.toPx())
-            val glow = Brush.radialGradient(
-                listOf(signal.copy(.18f), signal.copy(0f)), radius = (minOf(w, h) * .5f).coerceAtLeast(1f)
-            )
+            val far = ridge(0,39, 8,46, 13,40, 26,61, 34,55, 55,73, 79,48, 84,52, 95,35, 100,40)
+            val back = ridge(0,60, 12,48, 17,55, 20,54, 29,67, 45,77, 62,69, 71,63, 85,41, 90,47, 93,46, 100,56)
+            val near = ridge(0,42, 4,48, 7,47, 19,64, 32,70, 38,77, 51,84, 70,72, 81,70, 96,53, 100,51)
+            val front = ridge(0,69, 13,76, 19,81, 31,84, 46,92, 63,81, 83,75, 100,61)
+            val facets = Path().apply {
+                fun facet(x:Int,y:Int,a:Int,b:Int,c:Int,d:Int) {
+                    moveTo(w*x/100,h*y/100)
+                    lineTo(w*a/100,h*b/100)
+                    lineTo(w*c/100,h*d/100)
+                    close()
+                }
+                facet(85,41, 71,63, 81,54)
+                facet(85,41, 81,54, 83,53)
+                facet(12,48, 20,63, 17,55)
+                facet(7,47, 9,56, 19,64)
+                facet(96,53, 81,70, 92,64)
+            }
+            val halo = Brush.radialGradient(listOf(horizon.copy(.74f),horizon.copy(0f)),center,r*1.65f)
+            val fine = Stroke(1.dp.toPx())
             onDrawBehind {
-                drawRect(glow)
-                drawPath(lines, ink, style = stroke)
+                drawRect(gradient)
+                drawCircle(halo,r*1.65f,center)
+                if (detailed) repeat(45) { i ->
+                    drawCircle(Color.White.copy(.58f), (.45f + (i%4)*.17f).dp.toPx(),
+                        Offset(w*((i*37+7)%101)/101f,h*((i*i*3+13)%39)/100f))
+                }
+                repeat(3) { drawCircle(Color.White.copy(.34f-it*.09f),r*(1f+it*.15f),center,style=fine) }
+                drawPath(far,lerp(sky,horizon,.48f))
+                drawPath(back,lerp(sky,horizon,.22f))
+                drawPath(near,sky)
+                drawPath(facets,Color.White.copy(.39f))
+                drawPath(front,ink)
+                if (quality == GraphicsQuality.ULTRA) repeat(39) { i ->
+                    val x = ((i*17)%41)/100f
+                    val base = h*(.71f + .55f*x)
+                    val length = h*(.035f + .007f*(i%7))
+                    for (side in listOf(x,1f-x)) {
+                        val pos = Offset(w*side,base)
+                        drawLine(ink,pos,pos-Offset(0f,length),2.dp.toPx())
+                        repeat(4) { j ->
+                            val tip = pos - Offset(0f,length*(1f-j*.2f))
+                            val dx = length*(.1f+.033f*j)
+                            drawLine(ink,tip,tip+Offset(dx,length*.28f),2.dp.toPx())
+                            drawLine(ink,tip,tip+Offset(-dx,length*.28f),2.dp.toPx())
+                        }
+                    }
+                }
             }
-        },
-        horizontalAlignment = Alignment.CenterHorizontally
+        }.heightIn(min = 224.dp).padding(horizontal = 12.dp, vertical = 42.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier.widthIn(max = maxDiameter).fillMaxWidth().aspectRatio(1f)
-                .graphicsLayer { scaleX = travel; scaleY = travel
-                    translationX = if (status == ConnectionStatus.ERROR && motion)
-                        sin(pulse.value * 25f) * (1f-pulse.value) * 7.dp.toPx() else 0f
+        Column(Modifier.offset(y = (-10).dp).graphicsLayer { scaleX = travel; scaleY = travel }
+            .widthIn(min = 128.dp).heightIn(min = 128.dp)
+            .clip(RoundedCornerShape(66.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xFFFFFAEA),horizon)))
+            .clickable(interactionSource = interaction, indication = null, enabled = actionLabel != null,
+                role = Role.Button, onClick = onClick)
+            .padding(horizontal = 22.dp, vertical = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Box(Modifier.size(54.dp), contentAlignment = Alignment.Center) {
+                if (busy) Canvas(Modifier.matchParentSize()) {
+                    drawArc(ink,angle.value,116f,false,style=Stroke(2.dp.toPx(),cap=StrokeCap.Round))
                 }
-                .clickable(interactionSource = interaction, indication = null,
-                    enabled = actionLabel != null, role = Role.Button, onClick = onClick),
-            contentAlignment = Alignment.Center
-        ) {
-            Canvas(Modifier.matchParentSize()) {
-                val r = size.minDimension / 2f
-                if (r <= 0f) return@Canvas
-                val t = phase.value
-                if (touchWave.value < 1f) drawCircle(accent.copy((1f-touchWave.value)*.7f),
-                    r*(.62f+.37f*touchWave.value),style=Stroke(r*.024f))
-                val glowTint = if (connected) accent else scheme.tertiary
-                drawCircle(Brush.radialGradient(0f to accent.copy(.07f),
-                    .64f to accent.copy(if (connected) .34f else .18f), 1f to accent.copy(0f)))
-                if (pulse.value < 1f) drawCircle(accent.copy((1f-pulse.value)*.85f),
-                    r*(.55f+.44f*pulse.value),style=Stroke(r*.026f))
-                orbits(r,accent,glowTint,t,lock,false,lite)
-                drawLens(r*.59f,accent,mesh,optics,t)
-                orbits(r,accent,glowTint,t,lock,true,lite)
+                Icon(Icons.Rounded.PowerSettingsNew, null, tint = ink, modifier = Modifier.size(40.dp))
             }
-            Column(Modifier.fillMaxWidth(.53f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Rounded.PowerSettingsNew, null, tint = Color.White, modifier = Modifier.size(44.dp))
-                if (actionLabel != null) {
-                    Text(actionLabel, style = MaterialTheme.typography.labelLarge,
-                        color = Color.White, textAlign = TextAlign.Center)
-                }
-            }
+            if (actionLabel != null) Text(actionLabel, style = MaterialTheme.typography.titleMedium,
+                color = ink, textAlign = TextAlign.Center)
         }
     }
 }

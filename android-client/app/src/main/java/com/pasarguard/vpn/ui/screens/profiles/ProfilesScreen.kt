@@ -1,5 +1,7 @@
 package com.pasarguard.vpn.ui.screens.profiles
 
+import com.pasarguard.vpn.ui.components.AtlasPlate
+import com.pasarguard.vpn.ui.components.Plate
 import com.pasarguard.vpn.ui.components.PasarSheetHandle
 import android.content.Context
 import androidx.compose.foundation.background
@@ -217,6 +219,7 @@ fun ProfilesScreen(
                 item {
                     NetworkHeader(stringResource(R.string.profiles_title), onBack)
                 }
+                item { AtlasPlate(Plate.ID) }
                 if (state.isBusy) {
                     item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 }

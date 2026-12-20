@@ -312,7 +312,7 @@ fun SubscriptionScreen(
                     Spacer(Modifier.height(Spacing.md))
                 }
 
-                AuroraPass {
+                AuroraPass(art = com.pasarguard.vpn.ui.screens.billing.PassArt.SUBSCRIPTION) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -356,27 +356,28 @@ fun SubscriptionScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Canvas(Modifier.weight(1f).height(22.dp)) {
+                            Canvas(Modifier.weight(1f).height(42.dp)) {
                                 val count = 36
                                 val pitch = size.width / count
-                                val segment = Size(pitch * .64f, size.height)
+
                                 repeat(count) { i ->
                                     val position = if (layoutDirection == LayoutDirection.Rtl) count - i - 1 else i
-                                    val at = Offset(position * pitch, 0f)
+                                    val segment = Size(pitch * .66f, size.height * (.32f + .68f * (i+1) / count))
+                                    val at = Offset(position * pitch, size.height - segment.height)
                                     drawRoundRect(
                                         color = Color.White.copy(.18f), topLeft = at, size = segment,
                                         cornerRadius = CornerRadius(pitch)
                                     )
                                     val fill = (meter.value * count - i).coerceIn(0f, 1f)
                                     if (fill > 0f) drawRoundRect(
-                                        color = Color(0xFF81FFE0).copy(alpha = fill), topLeft = at, size = segment,
+                                        color = Color(0xFFB4E6FF).copy(alpha = fill), topLeft = at, size = segment,
                                         cornerRadius = CornerRadius(pitch)
                                     )
                                 }
                             }
                             Text(
                                 Formatters.toPersianDigitsIfNeeded("${(fraction * 100).roundToInt()}%", persianDigits),
-                                style = MaterialTheme.typography.titleMedium, color = Color(0xFF81FFE0)
+                                style = MaterialTheme.typography.titleMedium, color = Color(0xFFB4E6FF)
                             )
                         }
                     } else Spacer(Modifier.height(12.dp))

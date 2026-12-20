@@ -1,5 +1,7 @@
 package com.pasarguard.vpn.ui.screens.settings
 
+import com.pasarguard.vpn.ui.components.AtlasPlate
+import com.pasarguard.vpn.ui.components.Plate
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -125,6 +127,7 @@ fun RoutingRulesScreen(
         ) {
             item {
                 ToolHeading(stringResource(R.string.routing_title), onBack)
+                AtlasPlate(Plate.ROUTES)
             }
 
             item {

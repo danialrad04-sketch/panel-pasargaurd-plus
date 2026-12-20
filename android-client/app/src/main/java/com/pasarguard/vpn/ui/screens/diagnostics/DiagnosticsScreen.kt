@@ -1,5 +1,7 @@
 package com.pasarguard.vpn.ui.screens.diagnostics
 
+import com.pasarguard.vpn.ui.components.AtlasPlate
+import com.pasarguard.vpn.ui.components.Plate
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -238,6 +240,7 @@ fun DiagnosticsScreen(
                 }
             }
 
+            AtlasPlate(Plate.RADAR)
             GlassCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
                 Column(
                     Modifier.fillMaxWidth()

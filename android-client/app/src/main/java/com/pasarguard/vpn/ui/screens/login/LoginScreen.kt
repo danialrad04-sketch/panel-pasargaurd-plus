@@ -189,7 +189,7 @@ fun LoginScreen(
 
     val focus = LocalFocusManager.current
     val linkLabel = stringResource(R.string.login_input_label)
-    val markHeight = (LocalConfiguration.current.screenHeightDp * .14f).dp.coerceIn(72.dp, 134.dp)
+    val markHeight = (LocalConfiguration.current.screenHeightDp * .22f).dp.coerceIn(108.dp, 202.dp)
     val scheme = MaterialTheme.colorScheme
     var reveal by remember { mutableStateOf(false) }
     var emptyClipboard by remember { mutableStateOf(false) }
@@ -213,14 +213,16 @@ fun LoginScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            EntryArtwork(EntryScene.CORE, Modifier.fillMaxWidth().height(markHeight))
             Text(
                 text = BrandConfig.appName,
+                modifier = Modifier.fillMaxWidth(),
                 style = MaterialTheme.typography.headlineMedium,
                 color = colors.textPrimary,
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Start
             )
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(12.dp))
+            EntryArtwork(EntryScene.ROUTE, Modifier.fillMaxWidth().height(markHeight))
+            Spacer(Modifier.height(12.dp))
             GlassCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 28.dp) {
                 Text(
                     text = stringResource(R.string.entry_heading),

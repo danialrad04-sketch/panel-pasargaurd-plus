@@ -1,5 +1,7 @@
 package com.pasarguard.vpn.ui.screens.support
 
+import com.pasarguard.vpn.ui.components.AtlasPlate
+import com.pasarguard.vpn.ui.components.Plate
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -209,6 +211,7 @@ fun SupportScreen(
                     onBack = ::leaveThread
                 )
             }
+            if (thread == null && !creating) item { AtlasPlate(Plate.MAIL) }
             if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             if (!repository.configured) {
                 item {

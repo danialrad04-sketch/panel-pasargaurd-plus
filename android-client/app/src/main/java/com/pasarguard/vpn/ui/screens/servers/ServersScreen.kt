@@ -27,7 +27,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
-import com.pasarguard.vpn.ui.screens.diagnostics.NetworkGlyph
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import com.pasarguard.vpn.ui.screens.diagnostics.NetworkHeader
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -428,6 +429,47 @@ fun ServersScreen(
                         }
                     }
                 }
+                item(key = "auto_best") {
+                    val auto = state.selectedServerId == null
+                    val shape = RoundedCornerShape(24.dp)
+                    GlassCard(
+                        modifier = Modifier.fillMaxWidth().semantics { selected = auto }
+                            .then(if (auto) Modifier.border(1.dp, colors.heroEnd.copy(.72f), shape) else Modifier),
+                        contentPadding = PaddingValues(0.dp),
+                        cornerRadius = 24.dp,
+                        onClick = { viewModel.selectAutoBest(onServerChosen) }
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth()
+                                .background(Brush.linearGradient(listOf(
+                                    colors.heroEnd.copy(.17f), colors.accentViolet.copy(.05f)
+                                )), shape)
+                                .padding(16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Icon(
+                                        if (auto) Icons.Rounded.CheckCircle else Icons.Rounded.AutoAwesome,
+                                        if (auto) stringResource(R.string.net_selected) else null,
+                                        Modifier.size(19.dp), tint = colors.heroEnd
+                                    )
+                                    Text(stringResource(R.string.net_auto),
+                                        style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                                }
+                                Text(stringResource(when (state.settings.autoSelectMode) {
+                                    AutoSelectMode.SMART -> R.string.auto_mode_smart
+                                    AutoSelectMode.LOWEST_PING -> R.string.auto_mode_lowest_ping
+                                    AutoSelectMode.MOST_STABLE -> R.string.auto_mode_most_stable
+                                    AutoSelectMode.ROUND_ROBIN_TOP_N -> R.string.auto_mode_round_robin
+                                }), style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+                            }
+                            AtlasRoutes(Modifier.size(92.dp, 72.dp))
+                        }
+                    }
+                }
                 item(key = "network_search") {
                     OutlinedTextField(
                         value = state.query,
@@ -463,7 +505,7 @@ fun ServersScreen(
                                 )
                             },
                             leadingIcon = { Icon(Icons.Rounded.Star, null, Modifier.size(16.dp)) },
-                            shape = CircleShape,
+                            shape = RoundedCornerShape(14.dp),
                             label = { Text(stringResource(R.string.servers_filter_favorites)) }
                         )
                         FilterChip(
@@ -471,7 +513,7 @@ fun ServersScreen(
                                 state.settings.hideDeadServers || state.settings.serverSortMode != ServerSortMode.PING,
                             onClick = { showFilters = true },
                             leadingIcon = { Icon(Icons.Rounded.FilterList, null, Modifier.size(16.dp)) },
-                            shape = CircleShape,
+                            shape = RoundedCornerShape(14.dp),
                             label = { Text(stringResource(R.string.servers_filters_sheet)) }
                         )
                     }
@@ -515,42 +557,6 @@ fun ServersScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 color = colors.heroEnd
                             )
-                        }
-                    }
-                }
-
-                item(key = "auto_best") {
-                    val auto = state.selectedServerId == null
-                    val shape = RoundedCornerShape(22.dp)
-                    GlassCard(
-                        modifier = Modifier.fillMaxWidth().semantics { selected = auto }
-                            .then(if (auto) Modifier.border(1.dp, scheme.primary, shape) else Modifier),
-                        contentPadding = PaddingValues(0.dp),
-                        cornerRadius = 22.dp,
-                        onClick = { viewModel.selectAutoBest(onServerChosen) }
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth()
-                                .background(Brush.linearGradient(listOf(
-                                    scheme.primary.copy(.16f), scheme.secondary.copy(.04f)
-                                )), shape)
-                                .padding(16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            NetworkGlyph(Icons.Rounded.AutoAwesome)
-                            Column(Modifier.weight(1f)) {
-                                Text(stringResource(R.string.net_auto), style = MaterialTheme.typography.titleMedium,
-                                    color = colors.textPrimary)
-                                Text(stringResource(when (state.settings.autoSelectMode) {
-                                    AutoSelectMode.SMART -> R.string.auto_mode_smart
-                                    AutoSelectMode.LOWEST_PING -> R.string.auto_mode_lowest_ping
-                                    AutoSelectMode.MOST_STABLE -> R.string.auto_mode_most_stable
-                                    AutoSelectMode.ROUND_ROBIN_TOP_N -> R.string.auto_mode_round_robin
-                                }), style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
-                            }
-                            if (auto) Icon(Icons.Rounded.CheckCircle, stringResource(R.string.net_selected),
-                                tint = scheme.primary)
                         }
                     }
                 }
@@ -771,6 +777,39 @@ fun ServersScreen(
     }
 }
 
+/** Decorative orbital grid. Actual signal quality is shown on each server row. */
+@Composable
+private fun AtlasRoutes(modifier: Modifier) {
+    val ink = PasarGuardTheme.colors.heroEnd
+    val accent = PasarGuardTheme.colors.accentViolet
+    Canvas(modifier) {
+        val r = size.minDimension * .44f
+        val edge = Stroke(1.dp.toPx())
+        val grid = ink.copy(.31f)
+        drawCircle(ink.copy(.07f), r)
+        drawCircle(grid, r, style = edge)
+        listOf(.34f, .72f).forEach { scale ->
+            drawOval(grid, center - Offset(r * scale, r), Size(r * scale * 2f, r * 2f), style = edge)
+            drawOval(grid, center - Offset(r, r * scale), Size(r * 2f, r * scale * 2f), style = edge)
+        }
+        val start = center + Offset(-r * 1.24f, r * .26f)
+        val end = center + Offset(r * 1.21f, -r * .33f)
+        val route = Path().apply {
+            moveTo(start.x, start.y)
+            cubicTo(center.x - r * .4f, center.y - 1.5f * r,
+                center.x + r * .24f, center.y + r * 1.25f, end.x, end.y)
+        }
+        drawPath(route, accent, style = Stroke(
+            1.8.dp.toPx(), cap = StrokeCap.Round,
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 4.dp.toPx()))
+        ))
+        for (point in listOf(start, end)) {
+            drawCircle(accent.copy(.23f), r * .23f, point)
+            drawCircle(accent, r * .11f, point)
+        }
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ServerListCard(
@@ -806,15 +845,15 @@ private fun ServerListCard(
     )
     val selection = animateFloatAsState(if (isSelected) 1f else 0f, tween(timing), label = "route focus")
     val favorite = animateFloatAsState(if (server.isFavorite) 1f else 0f, tween(timing), label = "star")
-    val shape = RoundedCornerShape(21.dp)
+    val shape = RoundedCornerShape(18.dp)
     val outline by animateColorAsState(
         if (isSelected) scheme.primary else scheme.primary.copy(0f), tween(timing), label = "selected edge"
     )
     GlassCard(
         modifier = modifier.fillMaxWidth().semantics { selected = isSelected }
             .border(1.dp, Brush.linearGradient(listOf(outline, outline.copy(alpha = outline.alpha * .25f), outline)), shape),
-        cornerRadius = 21.dp,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        cornerRadius = 18.dp,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
         onClick = onSelect
     ) {
         Row(
@@ -873,17 +912,17 @@ private fun ServerListCard(
                 }
             }
         }
-        Spacer(Modifier.height(6.dp))
         FlowRow(
-            modifier = Modifier.fillMaxWidth().background(
-                Brush.horizontalGradient(listOf(tierColor.copy(.13f), tierColor.copy(.04f), tierColor.copy(.13f))),
-                RoundedCornerShape(12.dp)
-            )
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
+            modifier = Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 2.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Canvas(Modifier.size(20.dp, 14.dp)) {
+            Row(
+                Modifier.background(tierColor.copy(.11f), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Canvas(Modifier.size(19.dp, 13.dp)) {
                     val step = size.width / 4
                     repeat(4) { i ->
                         val h = (i + 1) * size.height / 4
@@ -897,7 +936,7 @@ private fun ServerListCard(
                 Spacer(Modifier.width(6.dp))
                 Text(
                     when {
-                        server.pingMs == null -> "—"
+                        server.pingMs == null -> stringResource(R.string.server_latency_unknown)
                         server.pingMs <= 0 -> stringResource(R.string.servers_ping_timeout)
                         else -> Formatters.toPersianDigitsIfNeeded(
                             stringResource(R.string.servers_ping_ms, server.pingMs), persianDigits)
@@ -908,6 +947,7 @@ private fun ServerListCard(
             if (server.stabilityScore > 0) Text(
                 stringResource(R.string.ping_metric_stability) + "  " +
                     Formatters.toPersianDigitsIfNeeded("${server.stabilityScore}%", persianDigits),
+                modifier = Modifier.padding(vertical = 4.dp),
                 style = MaterialTheme.typography.labelMedium,
                 color = colors.textSecondary
             )

@@ -1,5 +1,7 @@
 package com.pasarguard.vpn.ui.screens.settings
 
+import com.pasarguard.vpn.ui.components.AtlasPlate
+import com.pasarguard.vpn.ui.components.Plate
 import com.pasarguard.vpn.ui.components.PasarSheetHandle
 import android.os.Build
 import android.widget.Toast
@@ -385,29 +387,33 @@ fun SettingsScreen(
                     ToolBadge("v${BuildConfig.VERSION_NAME}")
                 }
                 com.pasarguard.vpn.ui.screens.support.ServiceIncidentBanner("update")
-                SettingsGroup.entries.forEachIndexed { index, section ->
-                    val summary = when (section) {
-                        SettingsGroup.APPEARANCE -> {
-                            val mode = when (settings.themeMode) {
-                                ThemeMode.DARK -> R.string.settings_theme_dark
-                                ThemeMode.LIGHT -> R.string.settings_theme_light
-                                ThemeMode.SYSTEM -> R.string.settings_theme_system
+                AtlasPlate(Plate.MIXER)
+                GlassCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
+                    SettingsGroup.entries.forEachIndexed { index, section ->
+                        val summary = when (section) {
+                            SettingsGroup.APPEARANCE -> {
+                                val mode = when (settings.themeMode) {
+                                    ThemeMode.DARK -> R.string.settings_theme_dark
+                                    ThemeMode.LIGHT -> R.string.settings_theme_light
+                                    ThemeMode.SYSTEM -> R.string.settings_theme_system
+                                }
+                                val language = if (settings.language == AppLanguage.PERSIAN)
+                                    R.string.settings_lang_fa else R.string.settings_lang_en
+                                stringResource(mode) + "  ·  " + stringResource(language)
                             }
-                            val language = if (settings.language == AppLanguage.PERSIAN)
-                                R.string.settings_lang_fa else R.string.settings_lang_en
-                            stringResource(mode) + "  ·  " + stringResource(language)
+                            SettingsGroup.NETWORK -> stringResource(R.string.glass_network_hint)
+                            SettingsGroup.AUTOMATION -> stringResource(R.string.glass_automation_hint)
+                            SettingsGroup.PRIVACY -> stringResource(R.string.glass_privacy_hint)
+                            SettingsGroup.TOOLS -> stringResource(R.string.glass_utilities_hint)
+                            SettingsGroup.NOTIFICATIONS -> stringResource(R.string.glass_alerts_hint)
+                            SettingsGroup.ABOUT -> BrandConfig.appName + "  ·  " + BuildConfig.VERSION_NAME
                         }
-                        SettingsGroup.NETWORK -> stringResource(R.string.glass_network_hint)
-                        SettingsGroup.AUTOMATION -> stringResource(R.string.glass_automation_hint)
-                        SettingsGroup.PRIVACY -> stringResource(R.string.glass_privacy_hint)
-                        SettingsGroup.TOOLS -> stringResource(R.string.glass_utilities_hint)
-                        SettingsGroup.NOTIFICATIONS -> stringResource(R.string.glass_alerts_hint)
-                        SettingsGroup.ABOUT -> BrandConfig.appName + "  ·  " + BuildConfig.VERSION_NAME
-                    }
-                    val tint = if (index % 2 == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
-                    GlassCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp),
-                        onClick = { group = section }) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        val tint = if (index % 2 == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
+                        if (index > 0) HorizontalDivider(Modifier.padding(start = 70.dp),
+                            color = MaterialTheme.colorScheme.onSurface.copy(.09f))
+                        Row(Modifier.fillMaxWidth().clickable { group = section }.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             ToolGlyph(section.icon, tint)
                             Column(Modifier.weight(1f)) {
                                 Text(stringResource(section.title), color = colors.textPrimary, style = MaterialTheme.typography.titleMedium)

@@ -522,7 +522,6 @@ internal fun HomeContent(
                         onOpenDiagnostics = onOpenDiagnostics,
                         onConnectTap = handleConnectTap
                     )
-                    Spacer(Modifier.height(12.dp))
                     HomeDashboardBody(
                         state = state,
                         persianDigits = persianDigits,
@@ -583,22 +582,20 @@ private fun HeroConnectSection(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         ConnectionDial(status, actionLabel?.let { stringResource(it) }, onConnectTap)
-        Spacer(Modifier.height(8.dp))
-        Surface(shape = CircleShape, color = tint.copy(.10f)) {
-            Row(Modifier.padding(horizontal = 15.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.size(8.dp).background(tint, CircleShape))
-                Text(stringResource(statusLabel), color = tint, style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.size(10.dp).background(tint, CircleShape))
+            Text(stringResource(statusLabel), color = tint, style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
+            if (status == ConnectionStatus.CONNECTED) {
+                val time = Formatters.formatDuration(elapsedMs, LocalPersianDigits.current)
+                val session = stringResource(R.string.home_session)
+                Text(time, modifier = Modifier.semantics { contentDescription = "$session $time" },
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontFeatureSettings = "tnum", textDirection = TextDirection.Ltr),
+                    color = scheme.onSurface)
             }
-        }
-        if (status == ConnectionStatus.CONNECTED) {
-            val time = Formatters.formatDuration(elapsedMs, LocalPersianDigits.current)
-            val session = stringResource(R.string.home_session)
-            Text(time, modifier = Modifier.semantics { contentDescription = "$session $time" },
-                style = MaterialTheme.typography.headlineMedium.copy(
-                    fontFeatureSettings = "tnum", textDirection = TextDirection.Ltr),
-                color = scheme.onSurface)
         }
         if (status == ConnectionStatus.ERROR) {
             if (!errorMessage.isNullOrBlank()) {

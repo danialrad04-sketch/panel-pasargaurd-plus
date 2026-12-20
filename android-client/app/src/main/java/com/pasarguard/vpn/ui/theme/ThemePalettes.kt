@@ -18,11 +18,11 @@ internal data class PaletteTokens(
 internal fun ThemePalette.tokens(dark: Boolean): PaletteTokens {
     val shades = when (this) {
         ThemePalette.OBSIDIAN -> PaletteShades(
-            canvasDark = 0xFF070D1C, surfaceDark = 0xFF141F37, containerDark = 0xFF293451,
-            canvasLight = 0xFFF1F5FF, surfaceLight = 0xFFFFFFFF, containerLight = 0xFFE2EAFF,
-            accentDark = 0xFF9DBBFF, accentLight = 0xFF304FAD,
-            gradientStart = 0xFF3645AB, gradientEnd = 0xFF09596B,
-            companionDark = 0xFF5FE8D1, companionLight = 0xFF006D64
+            canvasDark = 0xFF101518, surfaceDark = 0xFF1B2329, containerDark = 0xFF283742,
+            canvasLight = 0xFFF4F2ED, surfaceLight = 0xFFFFFFFF, containerLight = 0xFFDFEAF1,
+            accentDark = 0xFFA2D9FF, accentLight = 0xFF135B83,
+            gradientStart = 0xFF193653, gradientEnd = 0xFF285978,
+            companionDark = 0xFFFFAC74, companionLight = 0xFF964318
         )
         ThemePalette.AURORA -> PaletteShades(
             canvasDark = 0xFF090E1B, surfaceDark = 0xFF152338, containerDark = 0xFF25344A,

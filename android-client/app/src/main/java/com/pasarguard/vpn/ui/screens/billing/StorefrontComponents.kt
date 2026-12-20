@@ -83,7 +83,7 @@ internal fun StorefrontHero(config: StorefrontConfig, isPersian: Boolean, guest:
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFD8E1F7))
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFF9E9DF))
             }
         }
         if (campaignTitle.isNotBlank() || campaignBody.isNotBlank()) {
@@ -143,9 +143,9 @@ internal fun StorefrontPlanCard(
 ) {
     val scheme = MaterialTheme.colorScheme
     val colors = PasarGuardTheme.colors
-    val accent = if (featured) Color(0xFFAAF2E3) else scheme.primary
+    val accent = if (featured) Color(0xFFFFC291) else scheme.primary
     val primaryInk = if (featured) Color.White else scheme.onSurface
-    val secondaryInk = if (featured) Color(0xFFD8E1F7) else scheme.onSurfaceVariant
+    val secondaryInk = if (featured) Color(0xFFF9E9DF) else scheme.onSurfaceVariant
     val data = planData(plan)
     val duration = planDuration(plan)
     val devices = planDevices(plan)
@@ -220,7 +220,7 @@ internal fun StorefrontPlanCard(
             }
         }
         Spacer(Modifier.height(14.dp))
-        HorizontalDivider(color = accent.copy(alpha = .23f))
+        com.pasarguard.vpn.ui.components.TicketSeam(accent)
         Spacer(Modifier.height(12.dp))
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -271,7 +271,7 @@ internal fun StorefrontPlanCard(
     val surface = Modifier.crystalShared("plan-" + plan.id)
         .crystalPress(if (featured) 28.dp else 24.dp, accent)
     if (featured) {
-        AuroraPass(surface, content)
+        AuroraPass(surface, PassArt.OFFER, content)
     } else {
         BillingCard(
             modifier = surface.fillMaxWidth(),
