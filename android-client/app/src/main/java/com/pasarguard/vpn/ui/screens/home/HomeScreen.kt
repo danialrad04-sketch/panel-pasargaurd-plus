@@ -640,8 +640,8 @@ private fun HomeDashboardBody(
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                     Box(Modifier.size(46.dp).background(MaterialTheme.colorScheme.primary.copy(.12f), CircleShape),
                         contentAlignment = Alignment.Center) {
-                        if (!activeServer?.flagEmoji.isNullOrBlank()) {
-                            Text(activeServer!!.flagEmoji, style = MaterialTheme.typography.headlineSmall)
+                        if (activeServer != null && activeServer.countryCode != "GL" && activeServer.flagEmoji.isNotBlank()) {
+                            Text(activeServer.flagEmoji, style = MaterialTheme.typography.headlineSmall)
                         } else Icon(Icons.Rounded.Public, contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                     }

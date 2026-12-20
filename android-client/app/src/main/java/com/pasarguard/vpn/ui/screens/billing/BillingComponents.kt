@@ -34,7 +34,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -183,16 +182,4 @@ internal fun BillingSectionTitle(title: String) {
         style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.onBackground
     )
-}
-
-@Composable
-internal fun BillingStatusMark(icon: ImageVector, tint: Color) {
-    Surface(
-        modifier = Modifier.crystalReveal(icon, tint),
-        shape = RoundedCornerShape(22.dp),
-        color = tint.copy(alpha = 0.14f),
-        contentColor = tint
-    ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.padding(19.dp).size(28.dp))
-    }
 }

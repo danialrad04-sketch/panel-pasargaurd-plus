@@ -1,5 +1,8 @@
 package com.pasarguard.vpn.ui.screens.renewal
 
+import com.pasarguard.vpn.ui.components.MotionCheck
+import com.pasarguard.vpn.ui.components.StatusDial
+
 import com.pasarguard.vpn.ui.screens.billing.crystalPress
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,8 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.RadioButtonUnchecked
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -280,12 +281,7 @@ fun RenewalScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
-                                        Icon(
-                                            if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                                            contentDescription = null,
-                                            tint = if (selected) colors.heroEnd else colors.textSecondary,
-                                            modifier = Modifier.padding(end = 12.dp)
-                                        )
+                                        MotionCheck(selected, colors.heroEnd, Modifier.padding(end = 12.dp).size(24.dp))
                                         Column(modifier = Modifier.weight(1f)) {
                                             if (plan.isPopular) {
                                                 Box(
@@ -357,11 +353,7 @@ fun RenewalScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(56.dp),
-                            color = colors.heroEnd,
-                            strokeWidth = 4.dp
-                        )
+                        StatusDial(colors.heroEnd, Modifier.size(76.dp))
                         Spacer(Modifier.height(Spacing.lg))
                         Text(
                             text = stringResource(R.string.renew_polling_title),
@@ -392,12 +384,7 @@ fun RenewalScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.CheckCircle,
-                            contentDescription = null,
-                            tint = colors.statusConnected,
-                            modifier = Modifier.size(76.dp)
-                        )
+                        MotionCheck(true, colors.statusConnected, Modifier.size(82.dp), showOutline = false)
                         Spacer(Modifier.height(Spacing.md))
                         Text(
                             text = stringResource(R.string.renew_success_title),

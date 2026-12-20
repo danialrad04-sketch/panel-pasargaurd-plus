@@ -1,5 +1,12 @@
 package com.pasarguard.vpn.ui.screens.billing
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
+import com.pasarguard.vpn.ui.theme.rememberReduceMotion
+
 import com.pasarguard.vpn.ui.navigation.crystalShared
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -146,6 +153,18 @@ internal fun StorefrontPlanCard(
     val accent = if (featured) Color(0xFFFFC291) else scheme.primary
     val primaryInk = if (featured) Color.White else scheme.onSurface
     val secondaryInk = if (featured) Color(0xFFF9E9DF) else scheme.onSurfaceVariant
+    val favoriteScale = remember(plan.id) { Animatable(1f) }
+    val reduceMotion = rememberReduceMotion()
+    var wasFavorite by remember(plan.id) { mutableStateOf(favorite) }
+    LaunchedEffect(favorite, reduceMotion) {
+        val justAdded = favorite && !wasFavorite
+        wasFavorite = favorite
+        favoriteScale.snapTo(1f)
+        if (justAdded && !reduceMotion) {
+            favoriteScale.animateTo(1.24f, tween(115))
+            favoriteScale.animateTo(1f, tween(145))
+        }
+    }
     val data = planData(plan)
     val duration = planDuration(plan)
     val devices = planDevices(plan)
@@ -188,6 +207,10 @@ internal fun StorefrontPlanCard(
             IconToggleButton(checked = favorite, onCheckedChange = { onFavorite() }) {
                 Icon(if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                     stringResource(if (favorite) R.string.finder_remove else R.string.finder_add, title),
+                    modifier = Modifier.graphicsLayer {
+                        scaleX = favoriteScale.value
+                        scaleY = scaleX
+                    },
                     tint = if (favorite) accent else secondaryInk)
             }
         }

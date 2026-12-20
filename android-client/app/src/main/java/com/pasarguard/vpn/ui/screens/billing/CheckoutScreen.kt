@@ -1,5 +1,9 @@
 package com.pasarguard.vpn.ui.screens.billing
 
+import com.pasarguard.vpn.ui.components.MotionCheck
+import com.pasarguard.vpn.ui.components.StatusDial
+import androidx.compose.runtime.rememberUpdatedState
+
 import com.pasarguard.vpn.ui.navigation.crystalShared
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.platform.LocalDensity
@@ -44,8 +48,8 @@ import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.CreditCard
-import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Refresh
@@ -62,7 +66,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
@@ -468,32 +471,7 @@ private fun CardToCardStep(
     onExpired: () -> Unit
 ) {
     val colors = PasarGuardTheme.colors
-    var remainingMs by remember(order.id, order.expiresAtMs) {
-        mutableLongStateOf(order.remainingPaymentWindowMs())
-    }
-    LaunchedEffect(order.id, order.expiresAtMs) {
-        while (true) {
-            val left = order.remainingPaymentWindowMs()
-            remainingMs = left
-            if (left <= 0L) {
-                onExpired()
-                break
-            }
-            delay(1_000L)
-        }
-    }
-
-    val timerColor = when {
-        remainingMs <= 120_000L -> colors.statusDanger
-        remainingMs <= 300_000L -> colors.statusWarning
-        else -> colors.heroEnd
-    }
-    val mins = (remainingMs / 60_000L).toInt()
-    val secs = ((remainingMs % 60_000L) / 1_000L).toInt()
-    val timerText = Formatters.toPersianDigitsIfNeeded(
-        String.format("%02d:%02d", mins, secs),
-        persianDigits
-    )
+    val remainingMs by rememberPaymentWindow(order, onExpired)
 
     val formattedCard = order.destinationCardNumber.filter(Char::isDigit).chunked(4).joinToString(" ")
 
@@ -572,30 +550,7 @@ private fun CardToCardStep(
                 color = colors.statusWarning
             )
             Spacer(Modifier.height(14.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth()
-                    .background(timerColor.copy(.10f), RoundedCornerShape(16.dp))
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(Icons.Rounded.Timer, contentDescription = null, tint = timerColor, modifier = Modifier.size(20.dp))
-                Text(
-                    text = stringResource(R.string.checkout_window_remaining),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textPrimary,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    text = timerText,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
-                        textDirection = TextDirection.Ltr
-                    ),
-                    color = timerColor
-                )
-            }
+            PaymentWindow(order, remainingMs, persianDigits)
         }
 
         VerificationNotice(order)
@@ -759,7 +714,7 @@ private fun WaitingConfirmationStep(
     ) {
         when (order.status) {
             OrderStatus.PENDING_REVIEW -> {
-                BillingStatusMark(Icons.Rounded.HourglassTop, colors.statusWarning)
+                StatusDial(colors.statusWarning, Modifier.size(82.dp))
                 Spacer(Modifier.height(Spacing.lg))
                 Text(
                     text = stringResource(R.string.checkout_pending_heading),
@@ -894,10 +849,11 @@ private fun SuccessCelebrationStep(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        BillingStatusMark(
-            if (awaitingApplication) Icons.Rounded.HourglassTop else Icons.Rounded.CheckCircle,
-            if (awaitingApplication) colors.statusWarning else colors.statusConnected
-        )
+        if (awaitingApplication) {
+            StatusDial(colors.statusWarning, Modifier.size(82.dp))
+        } else {
+            MotionCheck(true, colors.statusConnected, Modifier.size(82.dp), showOutline = false)
+        }
         Spacer(Modifier.height(Spacing.lg))
         Text(
             text = stringResource(when {
@@ -1040,14 +996,7 @@ private fun PaymentMethodRow(
                 color = colors.textSecondary.copy(alpha = alpha)
             )
         }
-        if (selected) {
-            Icon(
-                imageVector = Icons.Rounded.CheckCircle,
-                contentDescription = null,
-                tint = colors.heroEnd,
-                modifier = Modifier.size(20.dp)
-            )
-        }
+        MotionCheck(selected, colors.heroEnd.copy(alpha = alpha), Modifier.size(20.dp))
     }
 }
 
@@ -1064,18 +1013,8 @@ private fun GatewayPaymentStep(
     onCopyOrder: () -> Unit
 ) {
     val terminal = order.status.isTerminal
-    val linkExpired by produceState(
-        order.remainingPaymentWindowMs() == 0L,
-        order.id,
-        order.expiresAtMs
-    ) {
-        val remaining = order.remainingPaymentWindowMs()
-        value = remaining == 0L
-        if (remaining > 0L) {
-            delay(remaining)
-            value = true
-        }
-    }
+    val remainingMs by rememberPaymentWindow(order)
+    val linkExpired = remainingMs == 0L
     val isPending = order.status == OrderStatus.PENDING_REVIEW
     val colors = PasarGuardTheme.colors
     Column(
@@ -1106,6 +1045,13 @@ private fun GatewayPaymentStep(
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.textSecondary
             )
+            if (!terminal && !linkExpired) {
+                Spacer(Modifier.height(Spacing.md))
+                PaymentWindow(order, remainingMs, persianDigits)
+            } else if (isPending) {
+                Spacer(Modifier.height(Spacing.sm))
+                StatusDial(colors.statusWarning, Modifier.size(42.dp))
+            }
             if (order.gatewaySandbox) {
                 Spacer(Modifier.height(Spacing.xs))
                 Text(stringResource(R.string.gateway_test_notice), color = colors.statusWarning)
@@ -1137,6 +1083,49 @@ private fun GatewayPaymentStep(
 }
 
 @Composable
+private fun rememberPaymentWindow(order: PaymentOrder, onExpired: (() -> Unit)? = null): androidx.compose.runtime.State<Long> {
+    val latestExpiryAction by rememberUpdatedState(onExpired)
+    return produceState(order.remainingPaymentWindowMs(), order.id, order.expiresAtMs, order.status.isTerminal) {
+        while (!order.status.isTerminal) {
+            val left = order.remainingPaymentWindowMs()
+            value = left
+            if (left == 0L) {
+                latestExpiryAction?.invoke()
+                break
+            }
+            delay((left % 1_000L).takeIf { it > 0L } ?: 1_000L)
+        }
+    }
+}
+
+@Composable
+private fun PaymentWindow(order: PaymentOrder, remainingMs: Long, persianDigits: Boolean) {
+    val colors = PasarGuardTheme.colors
+    val color = when {
+        remainingMs <= 120_000L -> colors.statusDanger
+        remainingMs <= 300_000L -> colors.statusWarning
+        else -> colors.heroEnd
+    }
+    val totalMs = (order.expiresAtMs - order.createdAtMs).coerceAtLeast(1L)
+    val seconds = (remainingMs + 999L) / 1_000L
+    val timer = Formatters.toPersianDigitsIfNeeded(
+        "%02d:%02d".format(java.util.Locale.ROOT, seconds / 60L, seconds % 60L), persianDigits
+    )
+    Row(
+        Modifier.fillMaxWidth().background(color.copy(alpha = .10f), RoundedCornerShape(16.dp)).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        StatusDial(color, Modifier.size(34.dp), fraction = remainingMs.toFloat() / totalMs.toFloat())
+        Text(stringResource(R.string.checkout_window_remaining), Modifier.weight(1f),
+            style = MaterialTheme.typography.bodySmall, color = colors.textPrimary)
+        Text(timer, color = color, style = MaterialTheme.typography.titleMedium.copy(
+            fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace, textDirection = TextDirection.Ltr
+        ))
+    }
+}
+
+@Composable
 private fun SandboxPaymentSuccess(onOpenOrders: () -> Unit) {
     val colors = PasarGuardTheme.colors
     Column(
@@ -1144,7 +1133,7 @@ private fun SandboxPaymentSuccess(onOpenOrders: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Spacing.md, Alignment.CenterVertically)
     ) {
-        BillingStatusMark(Icons.Rounded.CheckCircle, colors.statusConnected)
+        MotionCheck(true, colors.statusConnected, Modifier.size(82.dp), showOutline = false)
         Text(stringResource(R.string.gateway_test_paid), style = MaterialTheme.typography.headlineSmall)
         Text(
             text = stringResource(R.string.gateway_test_notice),

@@ -1,5 +1,7 @@
 package com.pasarguard.vpn.ui.screens.profiles
 
+import com.pasarguard.vpn.ui.components.MotionCheck
+
 import com.pasarguard.vpn.ui.components.AtlasPlate
 import com.pasarguard.vpn.ui.components.Plate
 import com.pasarguard.vpn.ui.components.PasarSheetHandle
@@ -45,7 +47,6 @@ import com.pasarguard.vpn.ui.components.PasarDialog
 import com.pasarguard.vpn.ui.screens.diagnostics.NetworkGlyph
 import com.pasarguard.vpn.ui.screens.diagnostics.NetworkHeader
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -273,7 +274,7 @@ fun ProfilesScreen(
                                     )
                                 }
                                 if (active) {
-                                    Icon(Icons.Rounded.CheckCircle, null, tint = colors.statusConnected)
+                                    MotionCheck(true, colors.statusConnected, showOutline = false)
                                 } else {
                                     IconButton(onClick = { removing = profile.id }, enabled = !state.isBusy) {
                                         Icon(Icons.Rounded.Delete, stringResource(R.string.action_delete),
@@ -380,10 +381,7 @@ fun ProfilesScreen(
                                 .background(Color(hex), CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (selectedColor == hex) {
-                                Icon(Icons.Rounded.CheckCircle, null, tint = Color.White,
-                                    modifier = Modifier.background(Color.Black.copy(.35f), CircleShape))
-                            }
+                            MotionCheck(selectedColor == hex, Color.White, showOutline = false)
                         }
                     }
                 }

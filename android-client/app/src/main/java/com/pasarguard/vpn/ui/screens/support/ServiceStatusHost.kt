@@ -1,5 +1,12 @@
 package com.pasarguard.vpn.ui.screens.support
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import com.pasarguard.vpn.ui.theme.rememberReduceMotion
+
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Notifications
@@ -128,8 +135,15 @@ fun ServiceStatusHost(
 fun InboxBell() {
     val seen = LocalRead.current
     val count = LocalServiceStatus.current.items.count { it.key !in seen }
+    val reduceMotion = rememberReduceMotion()
     IconButton(onClick = LocalOpenStatus.current) {
-        BadgedBox(badge = { if (count > 0) Badge { Text(count.toString()) } }) {
+        BadgedBox(badge = {
+            if (count > 0) Badge {
+                if (reduceMotion) Text(count.toString())
+                else AnimatedContent(count, transitionSpec = { fadeIn(tween(160)) togetherWith fadeOut(tween(100)) },
+                    label = "Unread count") { unread -> Text(unread.toString()) }
+            }
+        }) {
             Icon(Icons.Rounded.Notifications, stringResource(R.string.inbox_title))
         }
     }

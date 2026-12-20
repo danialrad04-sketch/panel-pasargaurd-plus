@@ -1,5 +1,7 @@
 package com.pasarguard.vpn.ui.screens.billing
 
+import com.pasarguard.vpn.ui.components.MotionCheck
+
 import com.pasarguard.vpn.ui.components.PasarSheetHandle
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -26,9 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -523,11 +523,7 @@ internal fun OrderProgressTimeline(order: PaymentOrder, isPersian: Boolean) {
                     Modifier.size(36.dp).crystalReveal(ev.completed, tone).background(tone.copy(.13f), RoundedCornerShape(14.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = if (ev.completed) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-                        contentDescription = null,
-                        tint = tone, modifier = Modifier.size(20.dp)
-                    )
+                    MotionCheck(ev.completed, tone, Modifier.size(21.dp))
                 }
                 Column(Modifier.weight(1f)) {
                     Text(if (isPersian) ev.titleFa else ev.titleEn,

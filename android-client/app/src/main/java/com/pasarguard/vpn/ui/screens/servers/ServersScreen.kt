@@ -1,5 +1,7 @@
 package com.pasarguard.vpn.ui.screens.servers
 
+import com.pasarguard.vpn.ui.components.MotionCheck
+
 import com.pasarguard.vpn.ui.components.PasarSheetHandle
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -55,6 +57,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -877,12 +880,14 @@ private fun ServerListCard(
                         )
                     }
                 }
-                Text(server.flagEmoji, style = MaterialTheme.typography.titleLarge)
-                if (isSelected) Icon(
-                    Icons.Rounded.CheckCircle, stringResource(R.string.net_selected),
-                    Modifier.align(Alignment.BottomEnd).size(18.dp).background(scheme.surface, CircleShape),
-                    tint = scheme.primary
-                )
+                if (server.countryCode == "GL" || server.flagEmoji.isBlank()) {
+                    Icon(Icons.Rounded.Public, null, tint = tierColor, modifier = Modifier.size(22.dp))
+                } else {
+                    Text(server.flagEmoji, style = MaterialTheme.typography.titleLarge)
+                }
+                MotionCheck(isSelected, scheme.primary, Modifier.align(Alignment.BottomEnd).size(19.dp)
+                    .then(if (isSelected) Modifier.background(scheme.surface, CircleShape) else Modifier),
+                    showOutline = false, description = if (isSelected) stringResource(R.string.net_selected) else null)
             }
             Column(Modifier.weight(1f)) {
                 Text(server.name, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary,
@@ -989,7 +994,14 @@ private fun ServerDetailBottomSheet(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    Text(server.flagEmoji, style = MaterialTheme.typography.headlineMedium)
+                    Box(Modifier.size(46.dp).background(colors.heroEnd.copy(alpha = .12f), CircleShape),
+                        contentAlignment = Alignment.Center) {
+                        if (server.countryCode == "GL" || server.flagEmoji.isBlank()) {
+                            Icon(Icons.Rounded.Public, null, tint = colors.heroEnd, modifier = Modifier.size(23.dp))
+                        } else {
+                            Text(server.flagEmoji, style = MaterialTheme.typography.titleLarge)
+                        }
+                    }
                     Spacer(Modifier.width(Spacing.sm))
                     Column {
                         Text(
