@@ -88,6 +88,8 @@ async function request(path, options = {}) {
     }
     const detail = (await response.json().catch(() => null))?.detail;
     const messages = {
+      INCIDENT_CHANGED: "این پیام ویرایش شده است. فهرست را تازه کنید و آخرین نسخه را باز کنید.",
+      SERVER_SCOPE_REQUIRES_CONNECTION: "انتخاب سرور فقط در بخش اتصال مجاز است.",
       CHECK_CLOSED: "سفارش باز نیست یا لینک پرداختی ندارد.",
       CHECK_WAIT: "برای استعلام مجدد ۱۰ ثانیه صبر کنید.",
       GATEWAY_UNAVAILABLE: "ارتباط با درگاه برقرار نشد. وضعیت کلیدها و اتصال را بررسی کنید.",
@@ -1025,7 +1027,7 @@ const supportPriorities = {normal: "عادی", urgent: "فوری"};
 const supportCategories = {connection: "اتصال", payment: "پرداخت", subscription: "اشتراک", other: "سایر"};
 const supportDrafts = new Map();
 let supportPage = 1;
-const incidentScopes = {connection: "اتصال", payment: "پرداخت", update: "به‌روزرسانی"};
+const incidentScopes = {news: "اخبار و پیشنهادها", connection: "اتصال", payment: "پرداخت", update: "به‌روزرسانی"};
 let operationPage = 1;
 let incidentEditing;
 let supportVersion = 0;
@@ -1064,10 +1066,13 @@ async function operationsPage(signal) {
       button("باز کردن گفت‌وگو", () => showSupport(thread.id)),
     ]), "گفت‌وگویی با این فیلتر پیدا نشد.");
   pages(get("support-pages"), threads.total, 25, supportPage, page => { supportPage = page; load(); });
-  get("incidents-list").replaceChildren(...incidents.map(incident =>
-    button(incident.title + " · " + incidentScopes[incident.scope] + " · " +
-      (incident.status === "resolved" ? "رفع‌شده" : "در حال بررسی"), () => editIncident(incident))
-  ));
+  pushConfigured = queue.push_configured === true;
+  get("dispatch-fcm").textContent = pushConfigured
+    ? "پوش تنظیم شده است. پذیرش در FCM به معنی مشاهدهٔ پیام توسط کاربر نیست."
+    : "برای ارسال اعلان اندروید، مسیر فایل حساب سرویس Firebase را در FCM_SERVICE_ACCOUNT_FILE سرور تنظیم کنید. پیام‌ها داخل برنامه قابل دریافت‌اند.";
+  get("incidents-list").replaceChildren(...(incidents.length
+    ? incidents.map(incidentItem) : [node("p", "هنوز اطلاعیه‌ای ثبت نشده است.", "empty")]));
+  if (get("incident-dialog").open) previewIncident();
 }
 
 async function showSupport(id) {
@@ -1192,15 +1197,107 @@ function operationWrite(path, method, data) {
   return request(path, {method, headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)});
 }
 
+const incidentForm = get("incident-form");
+const incidentField = name => incidentForm.elements.namedItem(name);
+const incidentPriorities = { normal: "عادی", important: "مهم", urgent: "فوری" };
+const incidentPresets = {
+  outage: { scope: "connection", priority: "urgent", action: "servers", title: "اختلال در اتصال به برخی سرورها",
+    body: "تیم فنی در حال بررسی اختلال است. نتیجه را از همین بخش اعلام می‌کنیم.", guidance: "تا رفع مشکل، یک سرور دیگر انتخاب کنید." },
+  update: { scope: "news", priority: "important", action: "update", title: "نسخهٔ جدید برنامه منتشر شد",
+    body: "نسخهٔ تازه برای دریافت آماده است.", guidance: "برای دریافت نسخهٔ جدید، بخش به‌روزرسانی را باز کنید." },
+  promo: { scope: "news", priority: "normal", action: "renew", title: "پیشنهاد ویژهٔ تمدید",
+    body: "بسته‌های ویژهٔ تمدید را در فروشگاه ببینید و قیمت و حجم آن‌ها را مقایسه کنید.", guidance: "" },
+};
+let pushConfigured = false;
+// datetime-local has no offset. Use Tehran's fixed UTC+03:30 since 2023, independently of browser timezone.
+const incidentTime = ms => ms ? new Date(ms + 12600000).toISOString().slice(0, 16) : "";
+function incidentState(item) {
+  const news = item.scope === "news";
+  if (item.status === "resolved") return news ? "پایان‌یافته" : "رفع‌شده";
+  if (item.end_ms && item.end_ms <= Date.now()) return "منقضی";
+  if (item.start_ms > Date.now()) return "زمان‌بندی‌شده";
+  return news ? "منتشرشده" : "در حال بررسی";
+}
+function incidentPeriod(item) {
+  return (item.start_ms ? date(item.start_ms) : "شروع فوری") + " تا " + (item.end_ms ? date(item.end_ms) : "بدون محدودیت");
+}
+function incidentItem(item) {
+  const row = node("article", null, "dispatch-item");
+  const content = node("div");
+  const header = node("div", null, "dispatch-tools");
+  header.append(node("strong", item.title), node("span", incidentState(item), "dispatch-tag"));
+  content.append(header, node("p", [incidentScopes[item.scope], incidentPriorities[item.priority || "normal"], incidentPeriod(item)].join(" · "), "dispatch-hint"));
+  const counts = node("div", null, "dispatch-tools dispatch-counts");
+  for (const [key,label] of [["queued","در صف"],["sent","پذیرش در FCM"],["failed","ناموفق"]]) {
+    counts.append(node("span", label + " " + fa.format(item[key] || 0)));
+  }
+  if (item.push === false || item.push === 0) counts.append(node("span", "بدون پوش"));
+  content.append(counts);
+  row.append(content, button("ویرایش", () => editIncident(item)));
+  return row;
+}
+function readIncident() {
+  const data = Object.fromEntries(new FormData(incidentForm));
+  for (const name of ["title","body","guidance"]) data[name] = data[name].trim();
+  data.push = incidentField("push").checked;
+  data.server_ids = data.scope === "connection" ? data.server_ids.split(/[,،]/).map(value => value.trim()).filter(Boolean) : [];
+  for (const name of ["start_ms","end_ms"]) {
+    const original = incidentEditing?.[name] || 0;
+    data[name] = data[name] === incidentTime(original) ? original : promoTime(data[name]);
+  }
+  data.expected_revision = incidentEditing?.revision || 0;
+  return data;
+}
+function previewIncident() {
+  const data = readIncident();
+  const status = incidentField("status");
+  const news = data.scope === "news";
+  status.options[0].textContent = news ? "انتشار" : "در حال بررسی";
+  status.options[1].textContent = news ? "پایان انتشار" : "رفع‌شده";
+  get("dispatch-servers").hidden = data.scope !== "connection";
+  get("dispatch-state").textContent = incidentState(data);
+  get("dispatch-title").textContent = data.title || "عنوان اطلاعیه";
+  get("dispatch-body").textContent = data.body || "پیش‌نمایش متن پیام اینجا نمایش داده می‌شود.";
+  get("dispatch-guidance").textContent = data.guidance;
+  get("dispatch-guidance").hidden = !data.guidance;
+  get("dispatch-action").textContent = incidentField("action").selectedOptions[0].text;
+  get("dispatch-action").hidden = data.action === "none";
+  get("dispatch-scope").textContent = incidentScopes[data.scope];
+  get("dispatch-priority").textContent = incidentPriorities[data.priority];
+  get("dispatch-priority").dataset.level = data.priority;
+  get("dispatch-period").textContent = incidentPeriod(data);
+  get("dispatch-audience").textContent = data.server_ids.length
+    ? "محدود به " + fa.format(data.server_ids.length) + " سرور انتخابی" : "بدون محدودیت سرور";
+  get("dispatch-delivery").textContent = !data.push ? "فقط داخل برنامه نمایش داده می‌شود."
+    : pushConfigured ? "پوش برای دستگاه‌های ثبت‌شده و واجد شرایط درخواست می‌شود."
+      : "اتصال FCM تنظیم نشده است. ارسال پوش به تنظیم حساب سرویس Firebase روی سرور نیاز دارد.";
+  get("dispatch-save").textContent = data.status === "resolved" ? "ذخیرهٔ پایان اطلاعیه"
+    : data.start_ms > Date.now() ? "ذخیره و زمان‌بندی" : "ذخیره و انتشار";
+}
+incidentForm.addEventListener("input", previewIncident);
+incidentForm.addEventListener("change", previewIncident);
+for (const control of incidentForm.querySelectorAll("[data-preset]")) {
+  control.addEventListener("click", () => {
+    if (["title","body","guidance"].some(key => incidentField(key).value) &&
+        !confirm("متن، بخش، اولویت و دکمهٔ این پیام با الگوی انتخابی جایگزین شوند؟")) return;
+    for (const [key,value] of Object.entries(incidentPresets[control.dataset.preset])) incidentField(key).value = value;
+    previewIncident();
+    incidentField("title").focus();
+  });
+}
 function editIncident(incident = null) {
   incidentEditing = incident;
-  const fields = get("incident-form").elements;
-  get("incident-form").reset();
+  incidentForm.reset();
   if (incident) {
-    for (const name of ["title","body","guidance","scope","status"]) fields[name].value = incident[name];
-    fields.server_ids.value = incident.server_ids.join(", ");
+    for (const name of ["title","body","guidance","scope","status","priority","action"]) {
+      if (incident[name] != null) incidentField(name).value = incident[name];
+    }
+    incidentField("server_ids").value = incident.server_ids.join(", ");
+    incidentField("push").checked = incident.push ?? true;
+    for (const name of ["start_ms","end_ms"]) incidentField(name).value = incidentTime(incident[name]);
   }
   setNotice("", false, get("incident-notice"));
+  previewIncident();
   get("incident-dialog").showModal();
 }
 
@@ -1208,16 +1305,18 @@ get("support-filters").addEventListener("submit", event => { event.preventDefaul
 for (const id of ["support-status", "support-team"]) get(id).addEventListener("change", () => { supportPage = 1; load(); });
 get("operations-kind").addEventListener("change", () => { operationPage = 1; load(); });
 get("new-incident").addEventListener("click", () => editIncident());
-get("incident-form").addEventListener("submit", async event => {
+incidentForm.addEventListener("submit", async event => {
   event.preventDefault();
-  const fields = new FormData(event.currentTarget);
-  const submit = event.submitter;
-  if (submit?.disabled) return;
-  if (submit) submit.disabled = true;
+  const submit = get("dispatch-save");
+  if (submit.disabled) return;
+  const data = readIncident();
+  const invalid = message => setNotice(message, true, get("incident-notice"));
+  if (!data.title || !data.body) return invalid("عنوان و متن پیام را وارد کنید.");
+  if (data.server_ids.length > 40) return invalid("حداکثر ۴۰ نشانی سرور مجاز است.");
+  if (data.end_ms && data.end_ms <= data.start_ms) return invalid("زمان پایان باید بعد از شروع باشد.");
+  if (data.status !== "resolved" && data.end_ms && data.end_ms <= Date.now()) return invalid("زمان پایان انتشار گذشته است.");
+  submit.disabled = true;
   const id = incidentEditing?.id || crypto.randomUUID().replaceAll("-", "");
-  const data = Object.fromEntries(fields);
-  data.server_ids = data.server_ids.split(/[,،]/).map(value => value.trim()).filter(Boolean);
-  data.expected_revision = incidentEditing?.revision || 0;
   try {
     await operationWrite("/api/operations/incidents/" + id, "PUT", data);
     get("incident-dialog").close();

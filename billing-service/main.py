@@ -460,9 +460,11 @@ async def start_provisioning_worker():
     async def deliver_notifications():
         while True:
             try:
-                await asyncio.to_thread(operations_service.deliver_push)
+                for _ in range(12):
+                    if not await asyncio.to_thread(operations_service.deliver_push):
+                        break
             except Exception:
-                logging.getLogger(__name__).warning("Support notification delivery failed and will retry")
+                logging.getLogger(__name__).warning("Notification delivery failed and will retry")
             await asyncio.sleep(3)
 
     app.state.notification_worker = asyncio.create_task(deliver_notifications())

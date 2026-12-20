@@ -206,8 +206,11 @@
             <div id="support-pages" class="pagination"></div>
           </div>
           <div class="panel">
-            <h2>اطلاعیه‌های سرویس</h2>
-            <button id="new-incident" type="button" class="button primary">ثبت اطلاعیه</button>
+            <div class="dispatch-heading">
+              <h2>اطلاعیه‌های برنامه</h2>
+              <button id="new-incident" type="button" class="button primary">ثبت اطلاعیه</button>
+            </div>
+            <p class="dispatch-hint" id="dispatch-fcm"></p>
             <div id="incidents-list"></div>
           </div>
         </section>
@@ -497,14 +500,52 @@
   <dialog id="incident-dialog" aria-labelledby="incident-title">
     <header class="dialog-head"><h2 id="incident-title">اطلاعیهٔ سرویس</h2><form method="dialog"><button class="button subtle">بستن</button></form></header>
     <form id="incident-form" class="switcher">
-      <label class="field">عنوان<input name="title" required maxlength="140"></label>
-      <label class="field">شرح<textarea name="body" required maxlength="2000"></textarea></label>
-      <label class="field">اقدام پیشنهادی<input name="guidance" maxlength="500"></label>
-      <label class="field">بخش<select name="scope"><option value="connection">اتصال</option><option value="payment">پرداخت</option><option value="update">به‌روزرسانی</option></select></label>
-      <label class="field">نشانی سرورهای درگیر به شکل host:port (با کاما جدا کنید)<input name="server_ids"></label>
-      <label class="field">وضعیت<select name="status"><option value="investigating">در حال بررسی</option><option value="resolved">رفع‌شده</option></select></label>
-      <p class="notice" id="incident-notice" role="status" hidden></p>
-      <button class="button primary">ذخیره و انتشار</button>
+      <div class="dispatch-compose">
+        <div class="dispatch-tools">
+          <span>متن آماده</span>
+          <button type="button" class="button subtle" data-preset="outage">اختلال شبکه</button>
+          <button type="button" class="button subtle" data-preset="update">نسخهٔ جدید</button>
+          <button type="button" class="button subtle" data-preset="promo">پیشنهاد ویژه</button>
+        </div>
+        <label class="field">عنوان<input name="title" required maxlength="140" placeholder="عنوان کوتاه اطلاعیه" autofocus></label>
+        <label class="field">متن پیام<textarea name="body" required maxlength="2000" rows="4" placeholder="جزئیات پیام را بنویسید"></textarea></label>
+        <label class="field">راهنمای کاربر (اختیاری)<input name="guidance" maxlength="500"></label>
+        <div class="dispatch-fields">
+          <label class="field">بخش<select name="scope"><option value="connection">اتصال</option><option value="payment">پرداخت</option><option value="update">به‌روزرسانی</option><option value="news">اخبار و پیشنهادها</option></select></label>
+          <label class="field">وضعیت<select name="status"><option value="investigating">در حال بررسی</option><option value="resolved">رفع‌شده</option></select></label>
+          <label class="field">اولویت<select name="priority"><option value="normal">عادی</option><option value="important">مهم</option><option value="urgent">فوری</option></select></label>
+          <label class="field">دکمهٔ اقدام<select name="action"><option value="none">بدون دکمه</option><option value="update">به‌روزرسانی</option><option value="support">پشتیبانی</option><option value="renew">تمدید اشتراک</option><option value="servers">انتخاب سرور</option></select></label>
+        </div>
+        <label class="field" id="dispatch-servers">سرورهای درگیر (اختیاری)<input name="server_ids" dir="ltr" placeholder="host:port, host:port"><small>حداکثر ۴۰ نشانی را با کاما جدا کنید. خالی یعنی همهٔ سرورها.</small></label>
+        <div>
+          <h3>زمان نمایش</h3>
+          <p class="dispatch-hint">تاریخ میلادی، ساعت تهران. شروع خالی برای انتشار فوری و پایان خالی برای نمایش بدون محدودیت است.</p>
+        </div>
+        <div class="dispatch-fields">
+          <label class="field">شروع<input type="datetime-local" dir="ltr" name="start_ms" min="2023-01-01T00:00" max="9999-12-31T23:59"></label>
+          <label class="field">پایان<input type="datetime-local" dir="ltr" name="end_ms" min="2023-01-01T00:00" max="9999-12-31T23:59"></label>
+        </div>
+        <div>
+          <label class="check"><input name="push" type="checkbox" checked>ارسال اعلان اندروید همراه پیام</label>
+          <p id="dispatch-delivery" class="dispatch-hint"></p>
+        </div>
+      </div>
+      <aside class="dispatch-preview" aria-label="پیش‌نمایش اطلاعیه">
+        <div class="dispatch-heading"><h3>پیش‌نمایش برنامه</h3><span id="dispatch-state"></span></div>
+        <article class="dispatch-screen">
+          <div class="dispatch-heading"><span id="dispatch-scope"></span><strong id="dispatch-priority"></strong></div>
+          <h3 id="dispatch-title" dir="auto"></h3>
+          <p id="dispatch-body" dir="auto"></p>
+          <p id="dispatch-guidance" dir="auto"></p>
+          <span id="dispatch-action"></span>
+        </article>
+        <p id="dispatch-period" class="dispatch-hint"></p>
+        <p id="dispatch-audience" class="dispatch-hint"></p>
+      </aside>
+      <div class="dispatch-submit">
+        <p class="notice" id="incident-notice" role="status" hidden></p>
+        <button id="dispatch-save" type="submit" class="button primary">ذخیره و انتشار</button>
+      </div>
     </form>
   </dialog>
   <dialog id="deposit-dialog" aria-labelledby="deposit-title">
