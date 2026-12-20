@@ -126,7 +126,7 @@ fun CheckoutScreen(
     val currentOrder = state.order
     LaunchedEffect(verifyReturnedPayment, currentOrder?.id) {
         if (verifyReturnedPayment && currentOrder?.paymentMethod == PaymentMethodType.ONLINE_GATEWAY &&
-            currentOrder.status != OrderStatus.APPROVED) viewModel.checkOrderStatusNow()
+            currentOrder.status != OrderStatus.APPROVED) viewModel.onGatewayReturn()
     }
     LaunchedEffect(Unit) { viewModel.loadWallet() }
     var pickingPhoto by rememberSaveable { mutableStateOf(false) }
@@ -143,7 +143,7 @@ fun CheckoutScreen(
         val returningFrom = gatewayBrowserOrder
         if (returningFrom != null && returningFrom == viewModel.uiState.value.order?.id) {
             gatewayBrowserOrder = null
-            viewModel.checkOrderStatusNow()
+            viewModel.onGatewayReturn()
         }
     }
     LaunchedEffect(state.gatewayUrl) {
@@ -597,6 +597,8 @@ private fun CardToCardStep(
                 )
             }
         }
+
+        VerificationNotice(order)
 
         // Step-by-step instructions
         BillingCard(modifier = Modifier.fillMaxWidth(), cornerRadius = 22.dp) {
@@ -1174,5 +1176,30 @@ private fun openTetraPayPage(context: Context, url: String): Boolean {
         }
     } catch (_: SecurityException) {
         false
+    }
+}
+
+
+@Composable
+internal fun VerificationNotice(order: PaymentOrder) {
+    if (order.status.isTerminal || order.gatewaySandbox) return
+    val message = when (order.verificationState) {
+        "BANK_WAIT" -> R.string.verify_bank_wait
+        "GATEWAY_WAIT" -> R.string.verify_online_wait
+        "GATEWAY_RETRY" -> R.string.verify_online_retry
+        "REVIEW" -> R.string.verify_review
+        else -> return
+    }
+    val colors = PasarGuardTheme.colors
+    val warn = order.verificationState == "REVIEW" || order.verificationState == "GATEWAY_RETRY"
+    val tone = if (warn) colors.statusWarning else colors.heroEnd
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 12.dp)
+            .background(tone.copy(alpha = .10f), RoundedCornerShape(16.dp)).padding(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Rounded.HourglassTop, contentDescription = null, tint = tone, modifier = Modifier.size(20.dp))
+        Text(stringResource(message), style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
     }
 }

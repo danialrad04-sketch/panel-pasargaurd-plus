@@ -14,4 +14,8 @@
     <string name="gateway_verify_error">The gateway could not confirm the status. Wait and check again.</string>
     <string name="gateway_browser_unavailable">No browser could open the payment page.</string>
     <string name="gateway_no_payment_method">No payment method is available for this order.</string>
+    <string name="verify_bank_wait">Transfer the exact amount once. A matching bank notification confirms the order automatically.</string>
+    <string name="verify_online_wait">Automatic checks are active. You can close the app and check Orders later.</string>
+    <string name="verify_online_retry">No final response yet. Verification will retry automatically. Do not pay again.</string>
+    <string name="verify_review">This payment needs review. If you were charged, do not pay again. Send the order ID to support.</string>
 </resources>

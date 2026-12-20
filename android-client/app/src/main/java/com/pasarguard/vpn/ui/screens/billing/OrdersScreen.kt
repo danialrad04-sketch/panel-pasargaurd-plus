@@ -511,6 +511,7 @@ internal fun OrderProgressTimeline(order: PaymentOrder, isPersian: Boolean) {
     val digits = LocalPersianDigits.current
     val locale = if (isPersian) Locale("fa") else Locale.US
     BillingCard(Modifier.fillMaxWidth(), cornerRadius = 22.dp, contentPadding = PaddingValues(16.dp)) {
+        VerificationNotice(order)
         order.buildTimeline().forEachIndexed { index, ev ->
             if (index > 0) Spacer(Modifier.height(14.dp))
             Row(

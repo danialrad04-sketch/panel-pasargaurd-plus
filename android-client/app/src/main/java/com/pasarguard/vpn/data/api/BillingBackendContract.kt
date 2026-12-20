@@ -217,7 +217,8 @@ data class OrderDto(
     @SerialName("activation_ready_at_ms") val activationReadyAtMs: Long? = null,
     @SerialName("has_receipt_image") val hasReceiptImage: Boolean = false,
     @SerialName("receipt_upload_sha256") val receiptUploadSha256: String? = null,
-    @SerialName("gateway_sandbox") val gatewaySandbox: Boolean = false
+    @SerialName("gateway_sandbox") val gatewaySandbox: Boolean = false,
+    @SerialName("verification_state") val verificationState: String? = null
 )
 
 @Serializable

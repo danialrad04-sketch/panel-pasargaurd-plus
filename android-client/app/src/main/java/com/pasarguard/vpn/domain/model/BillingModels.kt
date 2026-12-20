@@ -177,7 +177,8 @@ data class PaymentOrder(
     val activationStatus: String? = null,
     val hasReceiptImage: Boolean = false,
     val activationReadyAtMs: Long? = null,
-    val gatewaySandbox: Boolean = false
+    val gatewaySandbox: Boolean = false,
+    val verificationState: String? = null
 ) {
     fun remainingPaymentWindowMs(nowMs: Long = System.currentTimeMillis()): Long =
         max(0L, expiresAtMs - nowMs)
@@ -202,10 +203,17 @@ data class PaymentOrder(
                 completed = true
             )
         }
+        val confirmation = when {
+            gatewaySandbox -> "تأیید پرداخت آزمایشی" to "Test payment approved"
+            verificationState == "BANK_CONFIRMED" -> "تطبیق خودکار با واریز بانکی" to "Bank deposit matched automatically"
+            verificationState == "GATEWAY_CONFIRMED" -> "تأیید پرداخت توسط تتراپی" to "Payment verified by TetraPay"
+            verificationState == "ADMIN_CONFIRMED" -> "تأیید پرداخت توسط پشتیبانی" to "Payment confirmed by support"
+            else -> "تأیید پرداخت" to "Payment approved"
+        }
         when (status) {
             OrderStatus.APPROVED -> events += OrderTimelineEvent(
-                titleFa = if (gatewaySandbox) "تأیید پرداخت آزمایشی" else "تأیید پرداخت",
-                titleEn = if (gatewaySandbox) "Test payment approved" else "Payment approved",
+                titleFa = confirmation.first,
+                titleEn = confirmation.second,
                 timestampMs = reviewedAtMs,
                 completed = true
             )
@@ -223,7 +231,7 @@ data class PaymentOrder(
             )
             OrderStatus.PENDING_REVIEW -> events += OrderTimelineEvent(
                 titleFa = if (paymentMethod == PaymentMethodType.ONLINE_GATEWAY) "در انتظار تأیید درگاه" else "در انتظار بررسی و تأیید مالی",
-                titleEn = if (paymentMethod == PaymentMethodType.ONLINE_GATEWAY) "Awaiting gateway confirmation" else "Awaiting manual verification",
+                titleEn = if (paymentMethod == PaymentMethodType.ONLINE_GATEWAY) "Awaiting gateway confirmation" else "Awaiting deposit verification",
                 timestampMs = submittedAtMs ?: createdAtMs,
                 completed = false
             )

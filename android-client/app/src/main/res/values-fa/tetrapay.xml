@@ -14,4 +14,8 @@
     <string name="gateway_verify_error">وضعیت پرداخت از درگاه دریافت نشد. کمی صبر کنید و دوباره بررسی کنید.</string>
     <string name="gateway_browser_unavailable">مرورگری برای باز کردن صفحهٔ پرداخت در دسترس نیست.</string>
     <string name="gateway_no_payment_method">روشی برای پرداخت این سفارش در دسترس نیست.</string>
+    <string name="verify_bank_wait">مبلغ دقیق را یک بار واریز کنید. با دریافت پیام بانکی منطبق، سفارش خودکار تأیید می‌شود.</string>
+    <string name="verify_online_wait">پیگیری خودکار فعال است. می‌توانید برنامه را ببندید و نتیجه را در سفارش‌ها ببینید.</string>
+    <string name="verify_online_retry">پاسخ قطعی نرسیده است. استعلام خودکار تکرار می‌شود. دوباره پرداخت نکنید.</string>
+    <string name="verify_review">پرداخت به بررسی نیاز دارد. اگر پول کسر شده، دوباره پرداخت نکنید و شناسهٔ سفارش را به پشتیبانی بدهید.</string>
 </resources>

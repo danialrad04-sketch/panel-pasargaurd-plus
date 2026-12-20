@@ -402,14 +402,40 @@ class CheckoutViewModel @Inject constructor(
         }
     }
 
+    // Older servers only verify on request. Reuse polling for two bounded follow-ups
+    // after a browser return, stopping as soon as the server takes over.
+    private var returnedOrderId: String? = null
+    private var followUpAt = 0L
+    private var followUpsLeft = 0
+
+    fun onGatewayReturn() {
+        val order = _uiState.value.order ?: return
+        if (order.paymentMethod != PaymentMethodType.ONLINE_GATEWAY || order.status == OrderStatus.APPROVED ||
+            order.status == OrderStatus.REJECTED) return
+        returnedOrderId = order.id
+        followUpAt = android.os.SystemClock.elapsedRealtime() + 15_000L
+        followUpsLeft = 2
+        checkOrderStatusNow()
+    }
+
     private fun startPollingOrder(orderId: String) {
         pollJob?.cancel()
         pollJob = viewModelScope.launch {
             var attempt = 0
             while (true) {
                 delay(OrderStateMachine.nextPollDelayMs(attempt))
-                if (!_uiState.value.isCheckingStatus && !_uiState.value.isSubmittingReceipt) {
-                    val result = paymentRepository.refreshOrderStatus(orderId)
+                val state = _uiState.value
+                val order = state.order ?: break
+                if (order.id != orderId || !needsPolling(order)) break
+                if (!state.isCheckingStatus && !state.isSubmittingReceipt && !state.isOpeningGateway) {
+                    val verify = returnedOrderId == orderId && followUpsLeft > 0 &&
+                        order.status != OrderStatus.APPROVED && order.verificationState == null &&
+                        android.os.SystemClock.elapsedRealtime() >= followUpAt
+                    val result = if (verify) {
+                        followUpsLeft--
+                        followUpAt = android.os.SystemClock.elapsedRealtime() + 30_000L
+                        paymentRepository.verifyGateway(orderId)
+                    } else paymentRepository.refreshOrderStatus(orderId)
                     _uiState.update {
                         if (it.order?.id == orderId) it.copy(statusStale = result.isFailure) else it
                     }

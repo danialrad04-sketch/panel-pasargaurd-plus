@@ -357,7 +357,8 @@ class RemotePaymentRepository @Inject constructor(
         rejectionReasonFa = rejectionReasonFa, rejectionReasonEn = rejectionReasonEn,
         createdAtMs = createdAtMs, expiresAtMs = expiresAtMs, submittedAtMs = submittedAtMs, reviewedAtMs = reviewedAtMs,
         newSubscription = newSubscription, activationStatus = activationStatus, activationReadyAtMs = activationReadyAtMs,
-        hasReceiptImage = hasReceiptImage, gatewaySandbox = gatewaySandbox
+        hasReceiptImage = hasReceiptImage, gatewaySandbox = gatewaySandbox,
+        verificationState = verificationState
     )
 }
 

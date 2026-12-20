@@ -53,3 +53,13 @@ Native account paths are `POST /v1/customer/code`, `POST /v1/customer/verify`, `
 The admin API under `/admin/api` uses the manager session and requires the configured origin for mutations. The order detail endpoint returns decisions and provisioning information. The `expedite` endpoint accepts a form field `reason` and advances existing queued work; the `deposits/{id}/match` endpoint takes JSON `order_id` and `reason` and atomically assigns the bank deposit and approves the order. Receipt images are available in the authenticated admin session. The dashboard sends the order’s `receipt_revision` as `revision` on image requests and as `receipt_revision` on review submissions. On `409 RECEIPT_CHANGED`, reload the evidence before deciding.
 
 `GET /v1/app/config` accepts `platform`, `package_name`, `version_code` and optionally `abi`. A newer compatible update returns its version, download URL, SHA-256 checksum and optional `size_bytes`. The app requests the remaining bytes using HTTP Range and rechecks the full APK before installation. A missing or unavailable update returns 204. `GET /download/android.apk` is the public link to the currently offered Android APK and optionally accepts `abi`; it defaults to ARM64.
+
+### Payment verification progress
+
+Order responses may include `verification_state`. Pending orders can indicate
+`BANK_WAIT`, `GATEWAY_WAIT`, `GATEWAY_RETRY`, or `REVIEW`. Approved orders may
+identify `BANK_CONFIRMED`, `GATEWAY_CONFIRMED`, or `ADMIN_CONFIRMED`. The client
+uses these hints for display only. Approval and provisioning remain server decisions.
+After a browser return, older servers without these hints receive at most two
+additional verification requests during checkout polling. Sandbox orders never
+grant service.
