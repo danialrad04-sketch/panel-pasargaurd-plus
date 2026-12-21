@@ -33,6 +33,7 @@ import customer_accounts
 import operations
 import panel_updates
 import payment_checks
+import community_feed
 import promotions
 import provisioning
 import tetrapay
@@ -55,6 +56,7 @@ from PIL import Image, ImageOps
 from pydantic import BaseModel, ConfigDict, Field
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+app.add_api_route("/v1/service/community/{source}", community_feed.community_feed, methods=["GET"])
 WINDOW_MS = 30 * 60 * 1000
 MINUTE_MS = 60 * 1000
 DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "0123456789" * 2)
