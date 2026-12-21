@@ -28,6 +28,8 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
+from starlette.datastructures import MutableHeaders
+
 import apk_metadata
 import customer_accounts
 import operations
@@ -135,6 +137,36 @@ class ReceiptBodyLimit:
 app.add_middleware(ReceiptBodyLimit)
 
 
+class AdminResponsePolicy:
+    """Keep authenticated reads, exports and errors out of shared caches."""
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        path = scope.get("path", "")
+        if scope["type"] != "http" or not (path == "/admin" or path.startswith("/admin/")):
+            await self.app(scope, receive, send)
+            return
+
+        async def send_private(message):
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers.update({
+                    "Cache-Control": "no-store",
+                    "Cross-Origin-Resource-Policy": "same-origin",
+                    "Referrer-Policy": "no-referrer",
+                    "X-Content-Type-Options": "nosniff",
+                    "X-Frame-Options": "DENY",
+                    "X-Robots-Tag": "noindex, nofollow",
+                })
+            await send(message)
+
+        await self.app(scope, receive, send_private)
+
+
+app.add_middleware(AdminResponsePolicy)
+
+
 def setting(name):
     return os.environ[name]
 
@@ -187,6 +219,7 @@ def initialize():
             created INTEGER NOT NULL, expires INTEGER NOT NULL,
             details TEXT NOT NULL, UNIQUE(owner, request_key)
         )""")
+        db.execute("CREATE INDEX IF NOT EXISTS orders_created_id ON orders(created DESC, id DESC)")
         db.execute("""CREATE TABLE IF NOT EXISTS deposits (
             digest TEXT PRIMARY KEY, amount INTEGER NOT NULL, received INTEGER NOT NULL,
             order_id TEXT UNIQUE REFERENCES orders(id)
@@ -249,6 +282,7 @@ def initialize():
             id INTEGER PRIMARY KEY, action TEXT NOT NULL, timestamp INTEGER NOT NULL
         )""")
         db.execute("CREATE INDEX IF NOT EXISTS decisions_timestamp ON decisions(timestamp)")
+        db.execute("CREATE INDEX IF NOT EXISTS decisions_order_timestamp ON decisions(order_id, timestamp)")
         db.execute("CREATE INDEX IF NOT EXISTS admin_activity_timestamp ON admin_activity(timestamp)")
         db.execute("""CREATE TABLE IF NOT EXISTS customer_refunds (
             order_id TEXT PRIMARY KEY REFERENCES orders(id), customer_id TEXT NOT NULL REFERENCES customer_accounts(id),
@@ -1687,10 +1721,30 @@ def log_admin_activity(db, action, timestamp):
     db.execute("INSERT INTO admin_activity (action, timestamp) VALUES (?, ?)", (action, timestamp))
 
 
+ADMIN_ASSETS = {
+    "/admin/dashboard.css": "admin.css",
+    "/admin/utilities.css": "admin-utilities.css",
+    "/admin/reui.css": "admin-reui.css",
+    "/admin/dashboard.js": "admin.js",
+    "/admin/login.js": "admin-login.js",
+}
+ADMIN_REVISIONS = {
+    url: hashlib.sha256((WEB / filename).read_bytes()).hexdigest()[:16]
+    for url, filename in ADMIN_ASSETS.items()
+}
+
+
+def admin_html(filename):
+    html = (WEB / filename).read_text(encoding="utf-8")
+    for url, revision in ADMIN_REVISIONS.items():
+        html = html.replace(f'"{url}"', f'"{url}?v={revision}"')
+    return html
+
+
 def login_page(message="", status_code=200, headers=None):
-    html = (WEB / "admin-login.html").read_text(encoding="utf-8")
+    html = admin_html("admin-login.html")
     if message:
-        html = html.replace("<!-- login-error -->", f'<p class="login-error" role="alert">{message}</p>')
+        html = html.replace("<!-- login-error -->", f'<p class="login-error" role="alert">{escape(message)}</p>')
     return HTMLResponse(html, status_code=status_code, headers={**ADMIN_HEADERS, **(headers or {})})
 
 
@@ -1757,7 +1811,7 @@ def admin_logout(request: IncomingRequest):
 def dashboard(request: IncomingRequest):
     if not active_admin_session(request):
         return RedirectResponse("/admin/login", status_code=303)
-    return FileResponse(WEB / "admin.html", headers=ADMIN_HEADERS)
+    return HTMLResponse(admin_html("admin.html"), headers=ADMIN_HEADERS)
 
 
 @app.get("/admin/dashboard.css")
@@ -1768,6 +1822,11 @@ def dashboard_styles():
 @app.get("/admin/utilities.css")
 def admin_utilities():
     return FileResponse(WEB / "admin-utilities.css", media_type="text/css", headers=ADMIN_HEADERS)
+
+
+@app.get("/admin/reui.css")
+def admin_reui_styles():
+    return FileResponse(WEB / "admin-reui.css", media_type="text/css", headers=ADMIN_HEADERS)
 
 
 @app.get("/admin/login.js")
@@ -1914,13 +1973,18 @@ def filtered_orders(status, q, receipt, activation="", payment_method=""):
                    search, search, search, search, search)
 
 
+def order_chronology(sort, *, activation=""):
+    return "created, id" if sort == "oldest" or (activation and not sort) else "created DESC, id DESC"
+
+
 @admin.get("/api/orders")
 def admin_orders(status: str = "", q: str = Query(default="", max_length=100), receipt: str = "",
-                 page: int = Query(default=1, ge=1, le=1_000_000), activation: str = "", payment_method: str = ""):
+                 page: int = Query(default=1, ge=1, le=1_000_000), activation: str = "", payment_method: str = "",
+                 sort: Literal["", "newest", "oldest"] = ""):
     query, values = filtered_orders(status, q, receipt, activation, payment_method)
     with transaction(write=False) as db:
         total = db.execute("SELECT count(*) " + query, values).fetchone()[0]
-        ordering = "created, id" if activation else "created DESC, id DESC"
+        ordering = order_chronology(sort, activation=activation)
         rows = db.execute(
             "SELECT * " + query + f" ORDER BY {ordering} LIMIT ? OFFSET ?",
             (*values, PAGE_SIZE, (page - 1) * PAGE_SIZE),
@@ -1930,8 +1994,9 @@ def admin_orders(status: str = "", q: str = Query(default="", max_length=100), r
 
 @admin.get("/api/exports/orders")
 def export_orders(status: str = "", q: str = Query(default="", max_length=100), receipt: str = "",
-                  activation: str = "", payment_method: str = ""):
+                  activation: str = "", payment_method: str = "", sort: Literal["", "newest", "oldest"] = ""):
     query, values = filtered_orders(status, q, receipt, activation, payment_method)
+    ordering = order_chronology(sort, activation=activation)
     output = StringIO()
     writer = csv.writer(output)
     writer.writerow(("order_id", "amount_toman", "status", "created_at_utc", "has_receipt_image"))
@@ -1941,7 +2006,7 @@ def export_orders(status: str = "", q: str = Query(default="", max_length=100), 
                       THEN json_extract(details, '$.base_price_toman') END,
                       json_extract(details, '$.wallet_paid_toman'), json_extract(details, '$.reconciled_amount'), amount) AS amount,
                       shown_status, created, json_extract(details, '$.has_receipt_image') AS image """
-            + query + " ORDER BY created DESC, id DESC LIMIT ?",
+            + query + f" ORDER BY {ordering} LIMIT ?",
             (*values, EXPORT_MAX_ROWS + 1),
         )
         for index, row in enumerate(rows):

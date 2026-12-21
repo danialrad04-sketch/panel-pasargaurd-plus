@@ -158,7 +158,7 @@ function table(target, columns, rows, empty) {
     target.replaceChildren(node("p", empty, "empty"));
     return;
   }
-  const element = node("table");
+  const element = node("table", null, "reui-table");
   const header = element.createTHead().insertRow();
   columns.forEach(([label, className]) => {
     const cell = node("th", label, className);
@@ -181,13 +181,19 @@ function table(target, columns, rows, empty) {
 
 function ordersTable(target, orders, empty = "سفارشی در این فهرست پیدا نشد.") {
   table(target, [["اشتراک و پلن"], ["مبلغ"], ["وضعیت"], ["زمان ثبت", "optional"], ["جزئیات"]], orders.map((order) => {
-    const customer = node("div");
+    const customer = node("div", null, "order-identity");
     customer.append(node("strong", order.subscriber || "—"), node("p", order.plan_title_fa));
+    if (target.id === "orders-table") {
+      const identifier = node("bdi", order.id.slice(-8).toUpperCase(), "order-reference");
+      identifier.title = "بخش پایانی شناسهٔ سفارش";
+      customer.append(identifier);
+    }
     if (isGateway(order)) customer.append(node("span", methodLabel(order), "receipt-flag"));
     else if (order.has_receipt_image) customer.append(node("span", "عکس فیش", "receipt-flag"));
     const review = !isGateway(order) && order.status === "PENDING_REVIEW";
     return [
-      customer, money(order.final_price_toman), orderStatus(order), date(order.created_at_ms),
+      customer, node("strong", money(order.final_price_toman), "order-value"),
+      orderStatus(order), date(order.created_at_ms),
       button(review ? "بررسی فیش" : "جزئیات", () => showOrder(order.id), review ? "subtle" : "text-button"),
     ];
   }), empty);
@@ -307,7 +313,9 @@ async function recentDeposits(signal) {
 
 function orderFilters() {
   return new URLSearchParams({
-    q: get("search").value.trim(), status: get("order-status").value, receipt: get("receipt-filter").value, activation: get("activation-filter").value,
+    q: get("search").value.trim(), status: get("order-status").value,
+    receipt: get("receipt-filter").value, activation: get("activation-filter").value,
+    payment_method: get("order-method").value, sort: get("order-sort").value,
   });
 }
 
@@ -316,6 +324,12 @@ async function orderList(signal) {
   query.set("page", orderPage);
   const data = await request("/api/orders?" + query, { signal });
   if (signal.aborted) return;
+  const last = Math.max(1, Math.ceil(data.total / data.page_size));
+  if (orderPage > last) {
+    orderPage = last;
+    return orderList(signal);
+  }
+  get("order-result-count").textContent = fa.format(data.total) + " سفارش";
   ordersTable(get("orders-table"), data.orders);
   pages(get("orders-pages"), data.total, data.page_size, orderPage, (page) => { orderPage = page; load(); });
 }
@@ -1852,7 +1866,7 @@ for (const tab of document.querySelectorAll("[data-receipt-filter]")) {
   });
 }
 get("order-filters").addEventListener("submit", (event) => { event.preventDefault(); orderPage = 1; load(); });
-for (const id of ["order-status", "receipt-filter", "activation-filter"]) {
+for (const id of ["order-status", "receipt-filter", "activation-filter", "order-method", "order-sort"]) {
   get(id).addEventListener("change", () => { syncOrderTabs(); orderPage = 1; load(); });
 }
 get("global-search-form").addEventListener("submit", (event) => {
@@ -1861,6 +1875,8 @@ get("global-search-form").addEventListener("submit", (event) => {
   get("order-status").value = "";
   get("receipt-filter").value = "";
   get("activation-filter").value = "";
+  get("order-method").value = "";
+  get("order-sort").value = "";
   orderPage = 1;
   if (active === "orders") { syncOrderTabs(); load(); }
   else location.hash = "orders";
@@ -1895,6 +1911,8 @@ function applyStatus(status) {
   get("order-status").value = status;
   get("receipt-filter").value = "";
   get("activation-filter").value = "";
+  get("order-method").value = "";
+  get("order-sort").value = "";
   orderPage = 1;
   syncOrderTabs();
 }

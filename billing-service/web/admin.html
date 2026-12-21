@@ -8,11 +8,12 @@
   <link rel="preload" href="/assets/fonts/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/admin/dashboard.css">
   <link rel="stylesheet" href="/admin/utilities.css">
+  <link rel="stylesheet" href="/admin/reui.css">
   <script src="/admin/dashboard.js" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">رفتن به محتوای اصلی</a>
-  <div class="shell">
+  <div class="shell reui-workspace">
     <aside class="sidebar">
       <a class="brand" href="#overview">
         <svg class="brand-mark" aria-hidden="true" viewBox="0 0 48 48" fill="none">
@@ -47,7 +48,7 @@
       </div>
     </aside>
     <main id="main" tabindex="-1">
-      <header class="topbar">
+      <header class="topbar reui-toolbar">
         <div class="topbar-start">
           <button type="button" id="open-sections" class="button subtle icon-button" aria-label="باز کردن منو" title="باز کردن منو" aria-haspopup="dialog" aria-controls="sections-dialog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18 M3 12h18 M3 19h18"/></svg></button>
           <div class="crumb"><span>میز کار</span><i class="crumb-divider" aria-hidden="true"></i><strong id="title">نمای کلی</strong></div>
@@ -68,13 +69,13 @@
       </header>
       <div class="content">
         <noscript><p class="notice">برای کار با پنل، جاوااسکریپت مرورگر را فعال کنید.</p></noscript>
-        <p id="notice" class="notice" role="status" hidden></p>
+        <p id="notice" class="notice reui-alert" role="status" hidden></p>
         <section id="overview" data-view>
           <section class="payment-hero surface" aria-labelledby="overview-title">
             <div class="hero-copy">
               <p id="today" class="hero-date"></p>
-              <h1 id="overview-title">گزارش پرداخت‌ها</h1>
-              <p>پیگیری سفارش‌ها و تطبیق واریزهای بانکی</p>
+              <h1 id="overview-title">میز کار پرداخت</h1>
+              <p>وضعیت پرداخت، صف بررسی و فعال‌سازی اشتراک در یک نما.</p>
               <div class="hero-actions">
                 <a class="button primary" href="#receipts"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22V3l3 2 4-2 4 2 3-2v19l-3-2-4 2-4-2z M9 10h6 M9 14h4"/></svg>بررسی فیش‌ها</a>
                 <a class="button subtle" href="#orders"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16l1 12q0 2-2 2H5q-2 0-2-2z M8 10V6a4 4 0 0 1 8 0v4"/></svg>همهٔ سفارش‌ها</a>
@@ -86,7 +87,7 @@
               <div class="hero-total"><strong id="hero-amount">—</strong><span>تومان</span></div>
             </div>
           </section>
-          <div class="metrics">
+          <div class="metrics financial-metrics">
             <a href="#orders" id="paid-link" class="metric metric-ok"><div><span>تأییدشده در بازه</span><strong id="paid-metric">—</strong></div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2Z M2 10h20 M6 15h4"/></svg></a>
             <a href="#receipts" id="review-metric-link" class="metric metric-warn"><div><span>در صف بررسی</span><strong id="review-metric">—</strong></div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22V3l3 2 4-2 4 2 3-2v19l-3-2-4 2-4-2z M9 10h6 M9 14h4"/></svg></a>
             <a href="#orders" id="awaiting-link" class="metric"><div><span>در انتظار واریز</span><strong id="awaiting-metric">—</strong></div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16l1 12q0 2-2 2H5q-2 0-2-2z M8 10V6a4 4 0 0 1 8 0v4"/></svg></a>
@@ -155,12 +156,12 @@
             <div id="receipts-pages" class="pagination"></div>
           </article>
         </section>
-        <section id="orders" data-view hidden>
-          <div class="page-heading page-heading-row"><div><h1>سفارش‌ها</h1><p>پیگیری سفارش و بررسی تصویر فیش</p></div>
+        <section id="orders" class="orders-workspace" data-view hidden>
+          <div class="page-heading page-heading-row"><div><h1>سفارش‌ها</h1><p>پرداخت، بررسی فیش و وضعیت فعال‌سازی را پیگیری کنید.</p></div>
             <button type="button" id="export-orders" class="button subtle"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v12 M7 9l5 5 5-5 M4 14v4q0 2 2 2h12q2 0 2-2v-4"/></svg>خروجی CSV</button>
           </div>
           <article class="surface listing">
-            <div class="list-tabs" role="group" aria-label="فیلتر سریع سفارش‌ها">
+            <div class="list-tabs reui-tabs" role="group" aria-label="فیلتر سریع سفارش‌ها">
               <button type="button" class="button" data-order-status="" aria-pressed="true">همه</button>
               <button type="button" class="button" data-order-status="PENDING_REVIEW" aria-pressed="false">در انتظار بررسی</button>
               <button type="button" class="button" data-order-status="AWAITING_RECEIPT" aria-pressed="false">در انتظار واریز</button>
@@ -173,9 +174,12 @@
               <label class="field">وضعیت<select id="order-status" name="status"><option value="">همهٔ وضعیت‌ها</option><option value="PENDING_REVIEW">در انتظار بررسی</option><option value="AWAITING_RECEIPT">در انتظار واریز</option><option value="APPROVED">تأییدشده</option><option value="REJECTED">ردشده</option><option value="EXPIRED">منقضی</option></select></label>
               <label class="field">فیش تصویری<select id="receipt-filter" name="receipt"><option value="">همهٔ سفارش‌ها</option><option value="image">دارای عکس فیش</option></select></label>
               <label class="field">فعال‌سازی<select id="activation-filter"><option value="">همهٔ سفارش‌ها</option><option value="pending">در انتظار فعال‌سازی</option></select></label>
-              <button type="submit" class="button primary">جست‌وجو</button><button type="button" id="clear-order-filters" class="button subtle">پاک‌کردن فیلترها</button>
+              <label class="field">روش پرداخت<select id="order-method" name="payment_method"><option value="">همه</option><option value="CARD_TO_CARD">کارت‌به‌کارت</option><option value="ONLINE_GATEWAY">درگاه آنلاین</option><option value="WALLET">کیف پول</option></select></label>
+              <label class="field">ترتیب ثبت<select id="order-sort" name="sort"><option value="">پیش‌فرض فهرست</option><option value="newest">جدیدترین ابتدا</option><option value="oldest">قدیمی‌ترین ابتدا</option></select></label>
+              <div class="filter-actions"><button type="submit" class="button primary">اعمال فیلتر</button><button type="button" id="clear-order-filters" class="button subtle">پاک‌کردن</button></div>
             </form>
-            <div id="orders-table" class="table-area"><p class="empty" role="status">در حال دریافت سفارش‌ها…</p></div>
+            <div class="reui-grid-summary"><strong id="order-result-count" aria-live="polite">در حال دریافت سفارش‌ها…</strong><span>برای پیگیری، جزئیات سفارش را باز کنید.</span></div>
+            <div id="orders-table" class="table-area reui-data-grid"><p class="empty" role="status">در حال دریافت سفارش‌ها…</p></div>
             <div id="orders-pages" class="pagination"></div>
           </article>
         </section>
@@ -560,7 +564,7 @@
       <button class="button primary" id="confirm-deposit-match" disabled>ثبت تطبیق و تأیید پرداخت</button>
     </form>
   </dialog>
-  <dialog id="order-dialog" aria-labelledby="detail-title">
+  <dialog id="order-dialog" class="reui-sheet" aria-labelledby="detail-title">
     <div class="dialog-head"><div class="dialog-title-group"><span class="dialog-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22V3l3 2 4-2 4 2 3-2v19l-3-2-4 2-4-2z M9 10h6 M9 14h4"/></svg></span><div><h2 id="detail-title">جزئیات سفارش</h2><p id="detail-id" dir="ltr"></p></div></div><form method="dialog"><button id="close-order" class="button subtle icon-button" type="submit" aria-label="بستن جزئیات سفارش"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5"/></svg></button></form></div>
     <div id="detail-content"></div>
   </dialog>
