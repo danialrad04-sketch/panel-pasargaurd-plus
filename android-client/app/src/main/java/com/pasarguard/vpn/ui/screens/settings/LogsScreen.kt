@@ -91,7 +91,7 @@ fun LogsScreen(onBack: () -> Unit) {
                         )
                         val shareIntent = Intent(Intent.ACTION_SEND).apply {
                             type = "text/plain"
-                            putExtra(Intent.EXTRA_SUBJECT, "Donino Vpn Sanitized Diagnostics")
+                            putExtra(Intent.EXTRA_SUBJECT, "Donino Sanitized Diagnostics")
                             putExtra(Intent.EXTRA_TEXT, report)
                         }
                         context.startActivity(Intent.createChooser(shareIntent, null))
