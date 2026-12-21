@@ -346,6 +346,8 @@ internal fun HomeContent(
     val calendarSystem = LocalCalendarSystem.current
     val isPersian = state.settings.language == AppLanguage.PERSIAN
     val sub = state.subscription
+    val showGuestOffer = sub == null && state.settings.selectedServerId == null &&
+        connectionStatus == ConnectionStatus.DISCONNECTED
     val daysLeft = sub?.remainingDays()
     val showRenewWarning = sub != null && (
         sub.status == SubscriptionStatus.EXPIRED ||
@@ -487,7 +489,7 @@ internal fun HomeContent(
                 ServiceIncidentBanner("connection", state.session.activeServer
                     ?: state.servers.firstOrNull { it.id == state.settings.selectedServerId })
 
-                if (sub == null) {
+                if (showGuestOffer) {
                     PremiumServicePoster(onOpenRenewal, Modifier.widthIn(max = 540.dp))
                     androidx.compose.material3.OutlinedButton(onClick = onOpenServers,
                         modifier = Modifier.padding(top = 8.dp).widthIn(max = 540.dp).fillMaxWidth()) {
@@ -549,6 +551,10 @@ internal fun HomeContent(
                         onOpenStatistics = onOpenStatistics
                     )
                 }
+                if (sub == null && !showGuestOffer) {
+                    TextButton(onClick = onOpenRenewal) { Text(stringResource(R.string.entry_plans)) }
+                }
+
                 // First-run Coach Tip Banner
                 if (!state.settings.coachTipsDismissed) {
                     Spacer(Modifier.height(Spacing.sm))
