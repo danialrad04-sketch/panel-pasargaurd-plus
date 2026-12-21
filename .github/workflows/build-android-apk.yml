@@ -39,12 +39,17 @@ on:
         description: 'Publish signed APKs and update metadata to GitHub Releases'
         default: false
         type: boolean
+      publish_aether_preview:
+        description: 'Build and publish the Aether executable-check prerelease'
+        default: false
+        type: boolean
 
 permissions:
   contents: read
 
 jobs:
   build-apk:
+    if: inputs.publish_aether_preview != true
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -252,3 +257,56 @@ jobs:
           }))
           PYTHON
           gh release create "android-v$VERSION_NAME" release-assets/* --repo "$GITHUB_REPOSITORY"             --target "$GITHUB_SHA" --title "Donino Vpn Android $VERSION_NAME" --generate-notes --latest
+
+  aether-preview:
+    if: inputs.publish_aether_preview
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: android-client
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PASARGUARD_BASE_URL: ${{ inputs.panel_base_url }}
+      PASARGUARD_BILLING_URL: ${{ inputs.billing_base_url }}
+      PASARGUARD_VERSION_CODE: '29'
+      PASARGUARD_VERSION_NAME: '2.5.0'
+      PASARGUARD_APP_NAME: Donino Aether Preview
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Fetch pinned native dependencies
+        run: |
+          mkdir -p app/libs
+          curl -fLSs --retry 3 https://github.com/2dust/AndroidLibXrayLite/releases/download/v26.11.9/libv2ray.aar -o app/libs/libv2ray.aar
+          echo 'cdfef146218233a31a8b52c8b1016557730d3b63fc121d4c84cacea50e669155  app/libs/libv2ray.aar' | sha256sum -c -
+          python3 scripts/prepare-aether.py --out "$RUNNER_TEMP/aether"
+      - name: Build preview APKs
+        run: gradle :app:assembleDebug "-PpasarguardAetherBundle=$RUNNER_TEMP/aether"
+      - name: Verify native payloads and publish prerelease
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/publish-aether"
+          mkdir -p "$out"
+          signer="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            apk="app/build/outputs/apk/debug/app-$abi-debug.apk"
+            "$signer" verify "$apk"
+            cmp <(unzip -p "$apk" "lib/$abi/libdonino_aether.so") "$RUNNER_TEMP/aether/jniLibs/$abi/libdonino_aether.so"
+            cp "$apk" "$out/donino-aether-preview-$abi.apk"
+          done
+          (cd "$out" && sha256sum ./*.apk >SHA256SUMS.txt)
+          tag=android-aether-preview-1
+          if [[ "$(gh release view "$tag" --json isDraft --jq .isDraft)" != true ]]; then
+            echo "Expected the unpublished Aether preview draft"
+            exit 1
+          fi
+          gh release upload "$tag" "$out"/*.apk "$out/SHA256SUMS.txt" --clobber
+          gh release edit "$tag" --target "$GITHUB_SHA" --draft=false --prerelease --latest=false
