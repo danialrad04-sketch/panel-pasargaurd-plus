@@ -122,6 +122,29 @@ class XrayConfigBuilder @Inject constructor() {
         return root.toString()
     }
 
+    fun buildMasqueProfile(server: VpnServer, link: String): String {
+        require(server.rawXrayConfigJson == null && server.securityLabel == "TLS")
+        val gateway = MasqueProfile.outbound(link)
+        val proxy = requireNotNull(buildProxyOutbound(server, VpnBuildOptions()))
+        val stream = proxy.getValue("streamSettings").jsonObject
+        require(stream.getValue("security") == JsonPrimitive("tls"))
+        val socket = buildJsonObject { put("dialerProxy", "masque-gateway") }
+        val chained = JsonObject(stream + ("sockopt" to socket))
+        return buildJsonObject {
+            put("remarks", server.name + " · MASQUE")
+            putJsonArray("outbounds") {
+                add(JsonObject(proxy + ("streamSettings" to chained)))
+                add(gateway)
+                for ((tag, protocol) in listOf("direct" to "freedom", "block" to "blackhole", "dns-out" to "dns")) {
+                    add(buildJsonObject {
+                        put("tag", tag)
+                        put("protocol", protocol)
+                    })
+                }
+            }
+        }.toString()
+    }
+
     /**
      * Minimal outbound-only Xray config for `Libv2ray.measureOutboundDelay(config, url)`
      * so through-core real latency tests work even while another VPN session is active.

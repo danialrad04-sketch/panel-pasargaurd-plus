@@ -15,6 +15,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import com.pasarguard.vpn.R
 import com.pasarguard.vpn.domain.model.VpnServer
@@ -28,6 +31,10 @@ import kotlinx.coroutines.launch
 internal fun EndpointScreen(source: VpnServer, tester: EndpointTester, onRestore: (VpnServer) -> Unit, close: () -> Unit) {
     val colors = PasarGuardTheme.colors
     val scope = rememberCoroutineScope()
+    val canChangeAddress = source.supportsEndpointTest()
+    var masque by remember { mutableStateOf(!canChangeAddress) }
+    var profile by remember { mutableStateOf("") }
+    var checkingProfile by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
     val hosts = remember(input) {
         input.lineSequence().map { it.trim().removeSurrounding("[", "]") }
@@ -65,7 +72,7 @@ internal fun EndpointScreen(source: VpnServer, tester: EndpointTester, onRestore
                 }
                 Text(stringResource(R.string.endpoint_hint), color = colors.textPrimary)
             }
-            OutlinedButton(modifier = Modifier.fillMaxWidth(), enabled = !running && !saving, onClick = {
+            if (canChangeAddress && !masque) OutlinedButton(modifier = Modifier.fillMaxWidth(), enabled = !running && !saving, onClick = {
                 message = 0
                 running = true
                 recovering = true
@@ -85,52 +92,94 @@ internal fun EndpointScreen(source: VpnServer, tester: EndpointTester, onRestore
             }) {
                 Text(stringResource(if (recovering) R.string.endpoint_searching else R.string.endpoint_recover))
             }
-            if (message != 0) Text(stringResource(message), color = colors.textPrimary)
-            OutlinedTextField(
-                value = input, onValueChange = {
-                    input = it.take(1600)
-                    results.clear()
-                    message = 0
-                }, enabled = !running && !saving, modifier = Modifier.fillMaxWidth(),
-                minLines = 3, maxLines = 6, shape = RoundedCornerShape(18.dp),
-                textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
-                isError = input.isNotBlank() && !valid,
-                label = { Text(stringResource(R.string.endpoint_label)) },
-                supportingText = { Text(stringResource(R.string.endpoint_limit)) }
+            FilterChip(
+                selected = masque, enabled = canChangeAddress && !running && !saving,
+                onClick = { masque = !masque; message = 0; profile = "" },
+                label = { Text(stringResource(R.string.masque_mode)) }
             )
-            Button(modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                enabled = valid && !running && !saving, onClick = {
-                    results.clear()
-                    message = 0
-                    running = true
-                    scope.launch {
-                        try {
-                            for (host in hosts) {
-                                ensureActive()
-                                results[host] = try {
-                                    tester.test(source, host)
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (_: Exception) { null }
+            if (masque) {
+                Text(stringResource(R.string.masque_help), color = colors.textSecondary)
+                OutlinedTextField(
+                    value = profile, onValueChange = { profile = it; message = 0 },
+                    modifier = Modifier.fillMaxWidth(), enabled = !running && !saving,
+                    singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
+                    label = { Text("masque://") }
+                )
+                Button(modifier = Modifier.fillMaxWidth(), enabled = !running && !saving && profile.isNotBlank(),
+                    onClick = {
+                        running = true
+                        checkingProfile = true
+                        message = 0
+                        scope.launch {
+                            try {
+                                selected = tester.testMasque(source, profile)
+                                if (selected == null) message = R.string.endpoint_failed
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: IllegalArgumentException) {
+                                message = R.string.masque_invalid
+                            } catch (_: Exception) {
+                                message = R.string.endpoint_failed
+                            } finally {
+                                checkingProfile = false
+                                running = false
                             }
-                        } finally { running = false }
-                    }
-                }) {
-                Text(if (running && !recovering) stringResource(R.string.endpoint_progress, results.size, hosts.size)
-                    else stringResource(R.string.endpoint_test))
-            }
-            if (running) LinearProgressIndicator(Modifier.fillMaxWidth())
-            for (host in hosts.filter { it in results }.sortedBy { results[it]?.delay ?: Int.MAX_VALUE }) {
-                val result = results[host]
-                Surface(shape = RoundedCornerShape(18.dp), color = colors.glassSurface) {
-                    Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(host, color = colors.textPrimary)
-                            Text(result?.let { "HTTPS  ·  ${it.delay} ms" } ?: stringResource(R.string.endpoint_failed),
-                                color = if (result != null) colors.statusConnected else colors.statusDanger)
                         }
-                        if (result != null) TextButton(enabled = !running && !saving,
-                            onClick = { selected = result }) { Text(stringResource(R.string.endpoint_save)) }
+                    }) {
+                    if (checkingProfile) CircularProgressIndicator(Modifier.size(20.dp), color = LocalContentColor.current)
+                    else Text(stringResource(R.string.masque_test))
+                }
+            }
+            if (message != 0) Text(stringResource(message), color = colors.textPrimary)
+            if (!masque) {
+                OutlinedTextField(
+                    value = input, onValueChange = {
+                        input = it.take(1600)
+                        results.clear()
+                        message = 0
+                    }, enabled = !running && !saving, modifier = Modifier.fillMaxWidth(),
+                    minLines = 3, maxLines = 6, shape = RoundedCornerShape(18.dp),
+                    textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
+                    isError = input.isNotBlank() && !valid,
+                    label = { Text(stringResource(R.string.endpoint_label)) },
+                    supportingText = { Text(stringResource(R.string.endpoint_limit)) }
+                )
+                Button(modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    enabled = valid && !running && !saving, onClick = {
+                        results.clear()
+                        message = 0
+                        running = true
+                        scope.launch {
+                            try {
+                                for (host in hosts) {
+                                    ensureActive()
+                                    results[host] = try {
+                                        tester.test(source, host)
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (_: Exception) { null }
+                                }
+                            } finally { running = false }
+                        }
+                    }) {
+                    Text(if (running && !recovering) stringResource(R.string.endpoint_progress, results.size, hosts.size)
+                        else stringResource(R.string.endpoint_test))
+                }
+                if (running) LinearProgressIndicator(Modifier.fillMaxWidth())
+                for (host in hosts.filter { it in results }.sortedBy { results[it]?.delay ?: Int.MAX_VALUE }) {
+                    val result = results[host]
+                    Surface(shape = RoundedCornerShape(18.dp), color = colors.glassSurface) {
+                        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(host, color = colors.textPrimary)
+                                Text(result?.let { "HTTPS  ·  ${it.delay} ms" } ?: stringResource(R.string.endpoint_failed),
+                                    color = if (result != null) colors.statusConnected else colors.statusDanger)
+                            }
+                            if (result != null) TextButton(enabled = !running && !saving,
+                                onClick = { selected = result }) { Text(stringResource(R.string.endpoint_save)) }
+                        }
                     }
                 }
             }
@@ -152,7 +201,10 @@ internal fun EndpointScreen(source: VpnServer, tester: EndpointTester, onRestore
     selected?.let { result ->
         AlertDialog(onDismissRequest = { selected = null },
             title = { Text(stringResource(R.string.endpoint_save)) },
-            text = { Text(stringResource(R.string.endpoint_confirm, source.address, result.server.address)) },
+            text = {
+                Text(if (masque) stringResource(R.string.masque_confirm, result.delay)
+                    else stringResource(R.string.endpoint_confirm, source.address, result.server.address))
+            },
             dismissButton = { TextButton(onClick = { selected = null }) { Text(stringResource(android.R.string.cancel)) } },
             confirmButton = {
                 Button(onClick = {
@@ -160,7 +212,13 @@ internal fun EndpointScreen(source: VpnServer, tester: EndpointTester, onRestore
                     saving = true
                     scope.launch {
                         try {
-                            message = if (tester.save(result)) R.string.endpoint_saved else R.string.endpoint_exists
+                            val inserted = tester.save(result)
+                            if (masque) {
+                                profile = ""
+                                onRestore(result.server)
+                            } else {
+                                message = if (inserted) R.string.endpoint_saved else R.string.endpoint_exists
+                            }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (_: Exception) {

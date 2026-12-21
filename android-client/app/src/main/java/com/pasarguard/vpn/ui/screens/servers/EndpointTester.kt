@@ -1,6 +1,8 @@
 package com.pasarguard.vpn.ui.screens.servers
 
 import android.net.Uri
+import com.pasarguard.vpn.vpn.XrayConfigBuilder
+import java.security.MessageDigest
 import android.util.Patterns
 import com.pasarguard.vpn.data.db.ServerDao
 import com.pasarguard.vpn.data.db.ServerEntity
@@ -16,6 +18,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CancellationException
+
+internal fun VpnServer.supportsMasque(): Boolean {
+    if (isCommunityRoute || rawXrayConfigJson != null || securityLabel != "TLS") return false
+    return when (val c = config) {
+        is ProtocolConfig.Vless -> !c.allowInsecure
+        is ProtocolConfig.Vmess -> !c.allowInsecure
+        is ProtocolConfig.Trojan -> !c.allowInsecure
+        else -> false
+    }
+}
 
 internal fun VpnServer.supportsEndpointTest(): Boolean {
     if (isCommunityRoute || rawXrayConfigJson != null || securityLabel != "TLS") return false
@@ -39,8 +51,18 @@ data class EndpointResult(val server: VpnServer, val delay: Int)
 class EndpointTester @Inject constructor(
     private val parser: ProxyLinkParser,
     private val core: XrayCore,
+    private val builder: XrayConfigBuilder,
     private val dao: ServerDao
 ) {
+    suspend fun testMasque(source: VpnServer, link: String): EndpointResult? {
+        require(source.supportsMasque())
+        val json = builder.buildMasqueProfile(source, link)
+        val candidate = parser.parseXrayJsonSubscription(json).single()
+        val digest = MessageDigest.getInstance("SHA-256").digest(json.toByteArray())
+        val id = "masque-" + digest.take(16).joinToString("") { "%02x".format(it) }
+        return verify(candidate.copy(id = id, groupName = "Manual"))
+    }
+
     suspend fun recover(source: VpnServer): EndpointResult? = withContext(Dispatchers.IO) {
         require(source.supportsEndpointTest())
         val saved = dao.getAll().asSequence()
@@ -89,7 +111,7 @@ class EndpointTester @Inject constructor(
         return dao.insertVariant(ServerEntity(
             id = s.id, name = s.name, protocol = s.protocol.name, address = s.address,
             port = s.port, countryCode = s.countryCode, flagEmoji = s.flagEmoji,
-            rawUri = s.rawUri, pingMs = result.delay, isFavorite = false,
+            rawUri = s.rawUri, rawXrayConfigJson = s.rawXrayConfigJson, pingMs = result.delay, isFavorite = false,
             groupName = "Manual", sortOrder = Int.MAX_VALUE
         )) != -1L
     }

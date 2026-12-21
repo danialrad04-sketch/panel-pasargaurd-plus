@@ -17,4 +17,9 @@
     <string name="endpoint_searching">Checking saved routes…</string>
     <string name="endpoint_no_backup">No working manual copy with matching settings found. Enter a trusted host below.</string>
     <string name="endpoint_restore_confirm">%1$s responded in %2$d ms. Select this saved route? An active connection will reconnect.</string>
+    <string name="masque_mode">TLS via MASQUE</string>
+    <string name="masque_help">Paste a trusted MASQUE profile with credentials. Xray tests the complete route over HTTPS. Saving stores the credentials on this device. Use Auto or Xray.</string>
+    <string name="masque_invalid">Check the MASQUE link, credentials and HTTP version.</string>
+    <string name="masque_test">Test TLS via MASQUE</string>
+    <string name="masque_confirm">HTTPS responded in %1$d ms. Save and select this MASQUE copy? An active connection will reconnect.</string>
 </resources>

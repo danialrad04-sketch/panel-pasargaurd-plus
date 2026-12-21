@@ -1224,7 +1224,7 @@ private fun ServerDetailBottomSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
-                if (server.supportsEndpointTest()) {
+                if (server.supportsMasque()) {
                     OutlinedButton(onClick = onEndpoints) {
                         Icon(Icons.Rounded.Router, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))

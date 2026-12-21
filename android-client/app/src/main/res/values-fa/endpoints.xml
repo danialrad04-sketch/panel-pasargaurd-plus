@@ -17,4 +17,9 @@
     <string name="endpoint_searching">در حال بررسی مسیرهای ذخیره‌شده…</string>
     <string name="endpoint_no_backup">کپی دستی سالم با تنظیمات یکسان پیدا نشد. یک مقصد مورد اعتماد وارد کنید.</string>
     <string name="endpoint_restore_confirm">مسیر %1$s در %2$d میلی‌ثانیه پاسخ داد. این مسیر انتخاب شود؟ اگر متصل باشید، اتصال دوباره برقرار می‌شود.</string>
+    <string name="masque_mode">اتصال TLS از طریق MASQUE</string>
+    <string name="masque_help">لینک معتبر MASQUE حاوی اطلاعات ورود را وارد کنید. Xray کل مسیر را با HTTPS بررسی می‌کند. با ذخیره، اطلاعات ورود روی دستگاه می‌ماند. هسته را روی خودکار یا Xray بگذارید.</string>
+    <string name="masque_invalid">لینک MASQUE، اطلاعات ورود و نسخهٔ HTTP را بررسی کنید.</string>
+    <string name="masque_test">آزمایش مسیر MASQUE</string>
+    <string name="masque_confirm">پاسخ HTTPS در %1$d میلی‌ثانیه دریافت شد. کپی MASQUE ذخیره و انتخاب شود؟ اتصال فعال دوباره برقرار می‌شود.</string>
 </resources>
