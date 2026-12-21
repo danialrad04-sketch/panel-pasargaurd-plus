@@ -270,9 +270,9 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       PASARGUARD_BASE_URL: ${{ inputs.panel_base_url }}
       PASARGUARD_BILLING_URL: ${{ inputs.billing_base_url }}
-      PASARGUARD_VERSION_CODE: '29'
-      PASARGUARD_VERSION_NAME: '2.5.0'
-      PASARGUARD_APP_NAME: Donino Aether Preview
+      PASARGUARD_VERSION_CODE: '30'
+      PASARGUARD_VERSION_NAME: '2.5.1'
+      PASARGUARD_APP_NAME: Donino
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -289,7 +289,7 @@ jobs:
           echo 'cdfef146218233a31a8b52c8b1016557730d3b63fc121d4c84cacea50e669155  app/libs/libv2ray.aar' | sha256sum -c -
           python3 scripts/prepare-aether.py --out "$RUNNER_TEMP/aether"
       - name: Build preview APKs
-        run: gradle :app:assembleDebug "-PpasarguardAetherBundle=$RUNNER_TEMP/aether"
+        run: gradle :app:assembleDebug -PpasarguardOptimizeDebug=true "-PpasarguardAetherBundle=$RUNNER_TEMP/aether"
       - name: Verify native payloads and publish prerelease
         run: |
           set -euo pipefail
@@ -303,7 +303,7 @@ jobs:
             cp "$apk" "$out/donino-aether-preview-$abi.apk"
           done
           (cd "$out" && sha256sum ./*.apk >SHA256SUMS.txt)
-          tag=android-aether-preview-1
+          tag=android-aether-preview-2
           if [[ "$(gh release view "$tag" --json isDraft --jq .isDraft)" != true ]]; then
             echo "Expected the unpublished Aether preview draft"
             exit 1
