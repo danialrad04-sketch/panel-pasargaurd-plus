@@ -4,10 +4,10 @@
     <string name="premium_hero_title">بستهٔ مناسب بازی‌ات رو انتخاب کن</string>
     <string name="premium_hero_body">قبل از خرید، مدت، حجم و قیمت پلن‌ها رو ببین. فعال‌سازی رو از بخش سفارش‌ها دنبال کن.</string>
     <string name="premium_see_plans">دیدن پلن‌ها</string>
-    <string name="premium_plan_heading">پلن‌ها و قیمت</string>
+    <string name="premium_plan_heading">پلن پیشنهادی</string>
     <string name="premium_starting_price">شروع پلن‌ها از %1$s %2$s</string>
     <string name="premium_devices">%1$s دستگاه</string>
-    <string name="premium_view_plan">مشاهدهٔ این پلن</string>
+    <string name="premium_view_plan">جزئیات و ادامهٔ خرید</string>
     <string name="premium_purchase_heading">مراحل خرید</string>
     <string name="premium_activate_title">فعال کردن اشتراک</string>
     <string name="premium_activate_body">بعد از تأیید پرداخت و آماده شدن اشتراک، سفارشت رو باز کن و «فعال‌سازی» رو بزن.</string>

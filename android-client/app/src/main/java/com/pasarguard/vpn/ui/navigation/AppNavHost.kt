@@ -323,7 +323,8 @@ fun AppNavHost(
                         onBack = { navController.popBackStack() },
                         onPlans = { navController.navigate(Routes.RENEWAL) { launchSingleTop = true } },
                         onPlan = { planId -> navController.navigate(Routes.checkoutForPlan(planId)) },
-                        onOrders = { navController.navigate(Routes.ORDERS) { launchSingleTop = true } }
+                        onOrders = { navController.navigate(Routes.ORDERS) { launchSingleTop = true } },
+                        onResumeOrder = { orderId -> navController.navigate(Routes.checkoutForOrder(orderId)) }
                     )
                 }
 

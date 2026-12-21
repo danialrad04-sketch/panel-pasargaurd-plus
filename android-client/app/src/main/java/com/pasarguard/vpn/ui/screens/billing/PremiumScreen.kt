@@ -1,5 +1,8 @@
 package com.pasarguard.vpn.ui.screens.billing
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -89,12 +92,14 @@ internal fun PremiumShortcut(onClick: () -> Unit, modifier: Modifier = Modifier)
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PremiumScreen(
     onBack: () -> Unit,
     onPlans: () -> Unit,
     onPlan: (String) -> Unit,
     onOrders: () -> Unit,
+    onResumeOrder: (String) -> Unit,
     viewModel: PlansViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -112,6 +117,9 @@ internal fun PremiumScreen(
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 6.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(17.dp)) {
             PremiumHero(onPlans)
+            state.activePendingOrder?.let { order ->
+                StorefrontPendingOrder(order, isPersian, onResume = { onResumeOrder(order.id) })
+            }
             val cheapest = plans.minOfOrNull { it.priceToman }
             when {
                 state.isLoading -> Row(Modifier.fillMaxWidth().heightIn(min = 56.dp),
@@ -123,16 +131,26 @@ internal fun PremiumScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(stringResource(R.string.premium_plan_heading), Modifier.semantics { heading() },
                             style = MaterialTheme.typography.titleLarge)
-                        Text(stringResource(R.string.premium_starting_price,
-                            Formatters.formatNumber(cheapest, digits), stringResource(R.string.currency_toman)),
-                            color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                        if (cheapest < featured.priceToman) {
+                            Text(stringResource(R.string.premium_starting_price,
+                                Formatters.formatNumber(cheapest, digits), stringResource(R.string.currency_toman)),
+                                color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                        }
                         HorizontalDivider(color = scheme.outlineVariant)
                         Text(if (isPersian) featured.titleFa else featured.titleEn,
                             style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         val details = listOfNotNull(planDuration(featured), planData(featured),
                             planDevices(featured)?.let { stringResource(R.string.premium_devices, it) })
-                        if (details.isNotEmpty()) Text(details.joinToString("  ·  "),
-                            color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                        if (details.isNotEmpty()) FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            details.forEach { detail ->
+                                Text(detail, Modifier.background(scheme.surfaceContainerHigh, RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    color = scheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
                         Text(stringResource(R.string.storefront_price, Formatters.formatNumber(featured.priceToman, digits),
                             stringResource(R.string.currency_toman)), style = MaterialTheme.typography.titleLarge)
                         OutlinedButton(onClick = { onPlan(featured.id) }, modifier = Modifier.fillMaxWidth()) {
@@ -160,7 +178,7 @@ private fun PremiumHero(onPlans: () -> Unit) {
     val shape = RoundedCornerShape(24.dp)
     Column(Modifier.fillMaxWidth().clip(shape).background(Color(0xFF201719))
         .border(1.dp, Color(0xFF785B4D), shape)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(1.7f)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1.95f)) {
             Image(painterResource(R.drawable.donino_premium_pass), null, Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop)
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(

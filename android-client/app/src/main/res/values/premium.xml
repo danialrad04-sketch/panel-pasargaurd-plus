@@ -4,10 +4,10 @@
     <string name="premium_hero_title">Pick the plan that fits your play</string>
     <string name="premium_hero_body">Compare plan duration, data and price before you order. Manage activation from your orders.</string>
     <string name="premium_see_plans">Explore plans</string>
-    <string name="premium_plan_heading">Plans and pricing</string>
+    <string name="premium_plan_heading">Featured plan</string>
     <string name="premium_starting_price">Plans from %1$s %2$s</string>
     <string name="premium_devices">%1$s devices</string>
-    <string name="premium_view_plan">View this plan</string>
+    <string name="premium_view_plan">Review plan and payment</string>
     <string name="premium_purchase_heading">How buying works</string>
     <string name="premium_activate_title">Activate your subscription</string>
     <string name="premium_activate_body">Once payment is confirmed and the subscription is ready, open your order and tap Activate.</string>

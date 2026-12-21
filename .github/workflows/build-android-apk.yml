@@ -270,7 +270,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       PASARGUARD_BASE_URL: ${{ inputs.panel_base_url }}
       PASARGUARD_BILLING_URL: ${{ inputs.billing_base_url }}
-      PASARGUARD_VERSION_CODE: '30'
+      PASARGUARD_VERSION_CODE: '31'
       PASARGUARD_VERSION_NAME: '2.5.1'
       PASARGUARD_APP_NAME: Donino
     steps:
@@ -303,7 +303,7 @@ jobs:
             cp "$apk" "$out/donino-aether-preview-$abi.apk"
           done
           (cd "$out" && sha256sum ./*.apk >SHA256SUMS.txt)
-          tag=android-aether-preview-2
+          tag=android-aether-preview-3
           if [[ "$(gh release view "$tag" --json isDraft --jq .isDraft)" != true ]]; then
             echo "Expected the unpublished Aether preview draft"
             exit 1
