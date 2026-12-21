@@ -119,7 +119,7 @@ class PasarGuardVpnService : VpnService() {
                 notificationHelper.ensureChannels()
                 startForegroundCompat(
                     buildNotification(
-                        title = getString(R.string.notif_vpn_connecting_title, serverName.ifBlank { "VPN" }),
+                        title = getString(R.string.notif_vpn_connecting_title, serverName.ifBlank { BrandConfig.appName }),
                         subtitle = BrandConfig.appName
                     )
                 )
@@ -219,7 +219,7 @@ class PasarGuardVpnService : VpnService() {
 
             val tunFd = if (selectedEngine == VpnEngineType.XRAY) {
                 val pfd = callbacks.openTunInterface()
-                    ?: throw IllegalStateException("Android VPN permission was not granted or TUN could not be established")
+                    ?: throw IllegalStateException("Android connection permission was not granted or the network interface could not be established")
                 pfd.fd
             } else {
                 -1

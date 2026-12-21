@@ -1,5 +1,7 @@
 package com.pasarguard.vpn.ui.screens.home
 
+import com.pasarguard.vpn.ui.screens.billing.PremiumShortcut
+
 import android.app.Activity
 import android.net.VpnService
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -257,6 +259,7 @@ class HomeViewModel @Inject constructor(
 fun HomeScreen(
     onOpenServers: () -> Unit,
     onOpenRenewal: () -> Unit,
+    onOpenPremium: () -> Unit = onOpenRenewal,
     onOpenDiagnostics: () -> Unit = {},
     onOpenProfiles: () -> Unit = {},
     onOpenStatistics: () -> Unit = {},
@@ -316,7 +319,7 @@ fun HomeScreen(
     HomeContent(
         state, elapsedMs, permissionDenied, handleConnectTap, onOpenServers,
         onOpenRenewal, onOpenDiagnostics, onOpenProfiles, onOpenStatistics,
-        viewModel::refreshSubscription, viewModel::dismissAnnouncement, viewModel::dismissCoachTip
+        viewModel::refreshSubscription, viewModel::dismissAnnouncement, viewModel::dismissCoachTip, onOpenPremium
     )
 }
 
@@ -333,7 +336,8 @@ internal fun HomeContent(
     onOpenStatistics: () -> Unit,
     onRefresh: () -> Unit,
     onDismissAnnouncement: (String) -> Unit,
-    onDismissTip: () -> Unit
+    onDismissTip: () -> Unit,
+    onOpenPremium: () -> Unit = onOpenRenewal
 ) {
     val colors = PasarGuardTheme.colors
     val scheme = MaterialTheme.colorScheme
@@ -533,6 +537,10 @@ internal fun HomeContent(
                         onOpenRenewal = onOpenRenewal,
                         onOpenStatistics = onOpenStatistics
                     )
+                }
+                if (connectionStatus == ConnectionStatus.DISCONNECTED) {
+                    Spacer(Modifier.height(Spacing.md))
+                    PremiumShortcut(onOpenPremium)
                 }
                 // First-run Coach Tip Banner
                 if (!state.settings.coachTipsDismissed) {

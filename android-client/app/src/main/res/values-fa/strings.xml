@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Donino Vpn</string>
+    <string name="app_name">دونینو</string>
 
     <!-- Navigation -->
     <string name="nav_home">خانه</string>
@@ -60,7 +60,7 @@
     <string name="home_usage_total">%1$s مصرف‌شده از %2$s</string>
     <string name="home_renew_banner">اشتراک شما رو به پایان است</string>
     <string name="home_renew_now">تمدید</string>
-    <string name="cd_connect_button">تغییر وضعیت اتصال وی‌پی‌ان</string>
+    <string name="cd_connect_button">تغییر وضعیت اتصال</string>
 
     <!-- Servers -->
     <string name="servers_title">سرورها</string>
@@ -132,8 +132,8 @@
     <string name="settings_theme_dark">تیره</string>
     <string name="settings_theme_light">روشن</string>
     <string name="settings_theme_system">سیستم</string>
-    <string name="settings_section_vpn">وی‌پی‌ان و مسیریابی</string>
-    <string name="settings_core_title">هسته اتصال (VPN Core)</string>
+    <string name="settings_section_vpn">اتصال و مسیریابی</string>
+    <string name="settings_core_title">هستهٔ اتصال</string>
     <string name="settings_core_desc">حالت خودکار از Xray برای VLESS/VMess/Trojan/SS و از sing-box برای Hysteria2/TUIC/WireGuard استفاده می‌کند</string>
     <string name="settings_core_auto">خودکار</string>
     <string name="settings_core_xray">Xray</string>
@@ -143,13 +143,13 @@
     <string name="settings_sub_format_xray_json">اولویت با Xray JSON</string>
     <string name="settings_sub_format_links_only">فقط لینک‌ها</string>
     <string name="settings_ipv6_title">فعال‌سازی مسیریابی IPv6</string>
-    <string name="settings_ipv6_desc">عبور ترافیک IPv6 از تونل وی‌پی‌ان (نیازمند پشتیبانی سرور)</string>
+    <string name="settings_ipv6_desc">عبور ترافیک IPv6 از مسیر اتصال در صورت پشتیبانی سرور</string>
     <string name="settings_split_tunnel">تقسیم تونل برنامه‌ها (Split Tunneling)</string>
-    <string name="settings_split_tunnel_desc">انتخاب کنید کدام برنامه‌ها از وی‌پی‌ان عبور یا استثنا شوند</string>
+    <string name="settings_split_tunnel_desc">انتخاب برنامه‌هایی که از مسیر اتصال استفاده می‌کنند</string>
     <string name="settings_auto_connect">اتصال خودکار</string>
     <string name="settings_auto_connect_desc">اتصال خودکار هنگام باز کردن برنامه یا روشن شدن گوشی</string>
-    <string name="settings_kill_switch">کیل‌سوئیچ (Always-On VPN)</string>
-    <string name="settings_kill_switch_desc">مسدود کردن اینترنت هنگام قطع وی‌پی‌ان از طریق تنظیمات اندروید</string>
+    <string name="settings_kill_switch">مسدودسازی ترافیک در زمان قطع اتصال</string>
+    <string name="settings_kill_switch_desc">برای مسدود کردن ترافیک هنگام قطع اتصال، تنظیمات اتصال اندروید را باز کنید.</string>
     <string name="settings_section_notifications">اعلان‌ها و هشدارها</string>
     <string name="settings_expiry_alert">هشدار اتمام زمان</string>
     <string name="settings_low_traffic_alert">هشدار اتمام حجم</string>
@@ -159,7 +159,7 @@
     <string name="settings_version">نسخه برنامه</string>
     <string name="settings_logout">خروج از حساب</string>
     <string name="settings_logout_title">از اشتراک خارج می‌شوید؟</string>
-    <string name="settings_logout_desc">اتصال وی‌پی‌ان قطع شده و توکن اشتراک و حافظه سرورها از این دستگاه پاک می‌شود.</string>
+    <string name="settings_logout_desc">اتصال قطع می‌شود و لینک اشتراک و حافظهٔ سرورها از این دستگاه پاک می‌شود.</string>
     <string name="action_cancel">انصراف</string>
     <string name="action_confirm">تأیید</string>
     <string name="action_retry">تلاش مجدد</string>
@@ -169,13 +169,13 @@
     <string name="split_title">تقسیم تونل برنامه‌ها</string>
     <string name="split_mode_disabled">غیرفعال (همه برنامه‌ها)</string>
     <string name="split_mode_bypass">استثنای برنامه‌های انتخاب‌شده</string>
-    <string name="split_mode_only">وی‌پی‌ان فقط برای انتخاب‌شده‌ها</string>
+    <string name="split_mode_only">فقط برنامه‌های انتخاب‌شده</string>
     <string name="split_search_apps">جستجوی برنامه‌های نصب‌شده…</string>
     <string name="split_selected_count">%1$d برنامه انتخاب شده</string>
 
     <!-- Notifications -->
-    <string name="notif_channel_vpn_name">اتصال وی‌پی‌ان</string>
-    <string name="notif_channel_vpn_desc">نمایش وضعیت و سرعت لحظه‌ای هنگام فعال بودن وی‌پی‌ان</string>
+    <string name="notif_channel_vpn_name">وضعیت اتصال</string>
+    <string name="notif_channel_vpn_desc">نمایش وضعیت اتصال و سرعت لحظه‌ای</string>
     <string name="notif_channel_alerts_name">هشدارهای اشتراک</string>
     <string name="notif_channel_alerts_desc">یادآوری نزدیک شدن به پایان زمان یا حجم اشتراک</string>
     <string name="notif_vpn_connected_title">متصل به %1$s</string>
@@ -183,7 +183,7 @@
     <string name="notif_vpn_speed">↓ %1$s  ↑ %2$s</string>
     <string name="notif_action_disconnect">قطع اتصال</string>
     <string name="notif_expiry_title">اشتراک شما رو به پایان است</string>
-    <string name="notif_expiry_body">تنها %1$d روز از اشتراک وی‌پی‌ان شما باقی مانده است. برای تمدید لمس کنید.</string>
+    <string name="notif_expiry_body">تنها %1$d روز از اشتراک شما باقی مانده است. برای تمدید لمس کنید.</string>
     <string name="notif_low_traffic_title">حجم اشتراک رو به اتمام است</string>
     <string name="notif_low_traffic_body">کمتر از %1$d%% از حجم اشتراک شما باقی مانده است. برای تمدید لمس کنید.</string>
     <string name="notif_disguise_title">سرویس همگام‌سازی سیستم</string>
@@ -200,7 +200,7 @@
     <string name="action_paste">جای‌گذاری</string>
     <string name="action_delete">حذف</string>
     <string name="auto_best_server">خودکار (بهترین سرور)</string>
-    <string name="widget_description">نمایش وضعیت وی‌پی‌ان و اتصال تک‌لمسی</string>
+    <string name="widget_description">نمایش وضعیت اتصال و اتصال تک‌لمسی</string>
 
     <!-- Coach Tips & App Lock -->
     <string name="coach_tip_title">نکته حرفه‌ای: تست و انتخاب هوشمند</string>
@@ -271,14 +271,14 @@
     <!-- Routing Rules -->
     <string name="routing_title">قوانین مسیریابی (Routing)</string>
     <string name="routing_mode_label">حالت مسیریابی</string>
-    <string name="routing_global">سراسری (همه از وی‌پی‌ان)</string>
+    <string name="routing_global">مسیریابی سراسری</string>
     <string name="routing_bypass_lan">استثنای شبکه محلی (LAN)</string>
     <string name="routing_bypass_iran">استثنای ایران (.ir و بانک‌ها)</string>
     <string name="routing_custom">قوانین سفارشی</string>
     <string name="routing_mode_hint">حالت استثنای ایران باعث می‌شود سایت‌های .ir و سرویس‌های داخلی بدون افت سرعت مستقیم باز شوند.</string>
     <string name="routing_add_rule">افزودن قانون جدید</string>
     <string name="routing_action_direct">مستقیم (Direct)</string>
-    <string name="routing_action_proxy">وی‌پی‌ان (Proxy)</string>
+    <string name="routing_action_proxy">مسیر اتصال</string>
     <string name="routing_action_block">مسدود (Block)</string>
 
     <!-- Multi-Subscription Profiles -->
@@ -305,7 +305,7 @@
     <string name="logs_title">گزارش‌های اتصال (Logs)</string>
     <string name="logs_subtitle">گزارش پاک‌سازی‌شده (بدون توکن و کلید محرمانه)</string>
     <string name="logs_empty_title">گزارشی ثبت نشده</string>
-    <string name="logs_empty_desc">رویدادهای اتصال وی‌پی‌ان در اینجا نمایش داده می‌شوند.</string>
+    <string name="logs_empty_desc">رویدادها و اطلاعات عیب‌یابی اتصال اینجا نمایش داده می‌شوند.</string>
 
     <!-- Split Tunnel Preset & Settings Stage 2A -->
     <string name="split_preset_iran_banks">پیش‌تنظیم: استثنای اپلیکیشن‌های بانکی ایران</string>
@@ -341,7 +341,7 @@
     <string name="settings_hide_recents">مخفی‌سازی در برنامه‌های اخیر</string>
     <string name="settings_hide_recents_desc">جلوگیری از اسکرین‌شات و پیش‌نمایش در لیست برنامه‌های باز</string>
     <string name="settings_disguise_notif">مخفی‌سازی متن اعلان</string>
-    <string name="settings_disguise_notif_desc">نمایش متن خنثی سیستمی به جای نام سرور و وی‌پی‌ان</string>
+    <string name="settings_disguise_notif_desc">نمایش اعلان ساده بدون نام سرور</string>
     <string name="settings_section_tools">ابزارهای حرفه‌ای و پشتیبان‌گیری</string>
     <string name="settings_export_backup">خروجی پشتیبان تنظیمات (JSON)</string>
     <string name="settings_export_backup_desc">ذخیره تنظیمات بدون افشای توکن اشتراک</string>
@@ -368,7 +368,7 @@
     <string name="notif_channel_traffic_desc">هشدار هنگام مصرف ۸۰٪، ۹۰٪ و ۱۰۰٪ حجم اشتراک</string>
     <string name="notif_channel_orders_name">وضعیت سفارش و پرداخت</string>
     <string name="notif_channel_orders_desc">اطلاع‌رسانی تأیید یا تغییر وضعیت سفارش تمدید</string>
-    <string name="notif_expiry_expired_body">اعتبار اشتراک VPN شما به پایان رسیده است. برای تمدید لمس کنید.</string>
+    <string name="notif_expiry_expired_body">اعتبار اشتراک شما به پایان رسیده است. برای تمدید لمس کنید.</string>
     <string name="notif_low_traffic_used_body">%1$d٪ از حجم اشتراک شما مصرف شده است. برای افزایش حجم یا تمدید لمس کنید.</string>
     <string name="notif_low_traffic_exhausted_body">حجم اشتراک شما تمام شده است. برای خرید بسته اضافه یا تمدید لمس کنید.</string>
     <string name="notif_order_approved_title">پرداخت تأیید شد</string>
@@ -376,7 +376,7 @@
 
     <string name="sub_expired_banner_title">اشتراک منقضی شده است</string>
     <string name="sub_limited_banner_title">حجم اشتراک به پایان رسیده است</string>
-    <string name="sub_expired_banner_desc">تمدید مستقیم داخل برنامه حتی زمانی که VPN قطع است کار می‌کند.</string>
+    <string name="sub_expired_banner_desc">تمدید داخل برنامه هنگام قطع اتصال هم در دسترس است.</string>
     <string name="sub_renew_now_cta">تمدید فوری اشتراک</string>
     <string name="sub_avg_daily">میانگین مصرف روزانه</string>
     <string name="sub_peak_day">پرمصرف‌ترین روز</string>
@@ -531,7 +531,7 @@
     <string name="connection_disconnect">قطع اتصال</string>
     <string name="connection_cancel">لغو اتصال</string>
     <string name="connection_retry">تلاش مجدد</string>
-    <string name="connection_permission_denied">مجوز VPN داده نشد. برای تلاش دوباره، دکمهٔ اتصال را بزنید.</string>
+    <string name="connection_permission_denied">مجوز اتصال اندروید داده نشد. برای تلاش دوباره، روی اتصال بزنید.</string>
     <string name="connection_automatic">انتخاب خودکار سرور</string>
     <string name="server_latency_unknown">پینگ نامشخص</string>
     <string name="server_country_unknown">موقعیت نامشخص</string>

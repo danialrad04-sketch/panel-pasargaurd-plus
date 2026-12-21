@@ -1,0 +1,20 @@
+<resources>
+    <string name="premium_title">Donino Premium</string>
+    <string name="premium_shortcut_hint">See plans, prices and activation details</string>
+    <string name="premium_hero_title">Pick the plan that fits your play</string>
+    <string name="premium_hero_body">Compare plan duration, data and price before you order. Manage activation from your orders.</string>
+    <string name="premium_see_plans">Explore plans</string>
+    <string name="premium_plan_heading">Plans and pricing</string>
+    <string name="premium_starting_price">Plans from %1$s %2$s</string>
+    <string name="premium_devices">%1$s devices</string>
+    <string name="premium_view_plan">View this plan</string>
+    <string name="premium_purchase_heading">How buying works</string>
+    <string name="premium_activate_title">Activate your subscription</string>
+    <string name="premium_activate_body">Once payment is confirmed and the subscription is ready, open your order and tap Activate.</string>
+    <string name="premium_payment_title">Review payment options</string>
+    <string name="premium_payment_body">Checkout shows the final amount and the payment methods available for your order.</string>
+    <string name="premium_manage_title">Manage your membership</string>
+    <string name="premium_manage_body">See remaining data and expiry in Subscription. Track payment or activation in Orders.</string>
+    <string name="premium_expanded">Expanded</string>
+    <string name="premium_collapsed">Collapsed</string>
+</resources>

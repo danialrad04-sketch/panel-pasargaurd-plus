@@ -1,5 +1,7 @@
 package com.pasarguard.vpn.ui.navigation
 
+import com.pasarguard.vpn.ui.screens.billing.PremiumScreen
+
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.BoundsTransform
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -72,6 +74,7 @@ object Routes {
     const val LOGIN = "login"
     const val ACCOUNT = "account"
     const val HOME = "home"
+    const val PREMIUM = "premium"
     const val SERVERS = "servers"
     const val SUBSCRIPTION = "subscription"
     const val RENEWAL = "renewal"
@@ -217,7 +220,7 @@ fun AppNavHost(
                 composable(Routes.LOGIN) {
                     LoginScreen(
                         prefilledSubscriptionUrl = prefilledSubscriptionUrl,
-                        onBuySubscription = { navController.navigate(Routes.RENEWAL) { launchSingleTop = true } },
+                        onBuySubscription = { navController.navigate(Routes.PREMIUM) { launchSingleTop = true } },
                         onOpenAccount = { navController.navigate(Routes.ACCOUNT) { launchSingleTop = true } },
                         onTrackPurchase = { navController.navigate(Routes.ORDERS) { launchSingleTop = true } },
                         onLoginSuccess = {
@@ -232,6 +235,7 @@ fun AppNavHost(
                 composable(Routes.HOME) {
                     HomeScreen(
                         onOpenServers = { navController.navigate(Routes.SERVERS) { launchSingleTop = true } },
+                        onOpenPremium = { navController.navigate(Routes.PREMIUM) { launchSingleTop = true } },
                         onOpenRenewal = { navController.navigate(Routes.RENEWAL) { launchSingleTop = true } },
                         onOpenDiagnostics = { navController.navigate(Routes.DIAGNOSTICS) { launchSingleTop = true } },
                         onOpenProfiles = { navController.navigate(Routes.PROFILES) { launchSingleTop = true } },
@@ -255,6 +259,7 @@ fun AppNavHost(
 
                 composable(Routes.SUBSCRIPTION) {
                     SubscriptionScreen(
+                        onOpenPremium = { navController.navigate(Routes.PREMIUM) { launchSingleTop = true } },
                         onOpenAccount = { navController.navigate(Routes.ACCOUNT) { launchSingleTop = true } },
                         onOpenRenewal = { navController.navigate(Routes.RENEWAL) { launchSingleTop = true } },
                         onOpenOrders = { navController.navigate(Routes.ORDERS) { launchSingleTop = true } }
@@ -310,6 +315,15 @@ fun AppNavHost(
                         onConnect = {
                             navController.navigate(Routes.HOME) { popUpTo(0) { inclusive = true } }
                         }
+                    )
+                }
+
+                composable(Routes.PREMIUM) {
+                    PremiumScreen(
+                        onBack = { navController.popBackStack() },
+                        onPlans = { navController.navigate(Routes.RENEWAL) { launchSingleTop = true } },
+                        onPlan = { planId -> navController.navigate(Routes.checkoutForPlan(planId)) },
+                        onOrders = { navController.navigate(Routes.ORDERS) { launchSingleTop = true } }
                     )
                 }
 

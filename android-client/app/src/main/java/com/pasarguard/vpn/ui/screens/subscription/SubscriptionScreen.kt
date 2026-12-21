@@ -1,5 +1,7 @@
 package com.pasarguard.vpn.ui.screens.subscription
 
+import com.pasarguard.vpn.ui.screens.billing.PremiumShortcut
+
 import com.pasarguard.vpn.ui.components.StatusDial
 
 import com.pasarguard.vpn.ui.components.PasarSheetHandle
@@ -181,6 +183,7 @@ class SubscriptionViewModel @Inject constructor(
 fun SubscriptionScreen(
     onOpenAccount: () -> Unit,
     onOpenRenewal: () -> Unit,
+    onOpenPremium: () -> Unit = onOpenRenewal,
     onOpenOrders: () -> Unit = {},
     viewModel: SubscriptionViewModel = hiltViewModel()
 ) {
@@ -266,6 +269,9 @@ fun SubscriptionScreen(
                 }
 
                 Spacer(Modifier.height(Spacing.sm))
+
+                PremiumShortcut(onOpenPremium)
+                Spacer(Modifier.height(10.dp))
 
                 // Expired / Limited prominent state banner (works even while VPN is OFF)
                 if (isExpiredOrLimited) {

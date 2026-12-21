@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Donino Vpn</string>
+    <string name="app_name">Donino</string>
 
     <!-- Navigation -->
     <string name="nav_home">Home</string>
@@ -17,11 +17,11 @@
     <string name="onboarding_title_2">Smart Auto-Best Ping</string>
     <string name="onboarding_desc_2">Automatically probes server latency and connects you to the fastest location with a single tap.</string>
     <string name="onboarding_title_3">Live Sync &amp; Instant Renewal</string>
-    <string name="onboarding_desc_3">Your Donino Vpn subscription stays synced automatically with quota alerts and effortless in-app renewal.</string>
+    <string name="onboarding_desc_3">Your Donino subscription stays synced automatically with quota alerts and effortless in-app renewal.</string>
 
     <!-- Login -->
     <string name="login_title">Activate Subscription</string>
-    <string name="login_subtitle">Paste your Donino Vpn subscription link or scan the QR code from your account.</string>
+    <string name="login_subtitle">Paste your Donino subscription link or scan the QR code from your account.</string>
     <string name="login_input_label">Subscription URL or Token</string>
     <string name="login_input_placeholder">https://panel.example.com/sub/...</string>
     <string name="login_paste">Paste</string>
@@ -31,7 +31,7 @@
     <string name="login_error_empty">Please enter a subscription link or token.</string>
     <string name="login_error_invalid">Could not verify subscription. Check your link and internet connection.</string>
     <string name="qr_scanner_title">Scan Subscription QR</string>
-    <string name="qr_scanner_hint">Point your camera at the Donino Vpn QR code</string>
+    <string name="qr_scanner_hint">Point your camera at the Donino QR code</string>
     <string name="qr_camera_permission">Camera permission is needed to scan QR codes.</string>
     <string name="grant_permission">Grant Permission</string>
 
@@ -60,7 +60,7 @@
     <string name="home_usage_total">%1$s used of %2$s</string>
     <string name="home_renew_banner">Your subscription is expiring soon</string>
     <string name="home_renew_now">Renew</string>
-    <string name="cd_connect_button">Toggle VPN connection</string>
+    <string name="cd_connect_button">Toggle connection</string>
 
     <!-- Servers -->
     <string name="servers_title">Servers</string>
@@ -102,7 +102,7 @@
     <string name="renew_popular">Most Popular</string>
     <string name="renew_pay_cta">Continue to Payment</string>
     <string name="renew_polling_title">Confirming Payment…</string>
-    <string name="renew_polling_desc">Checking your Donino Vpn subscription for updated traffic and expiry. This usually takes a few seconds.</string>
+    <string name="renew_polling_desc">Checking your Donino subscription for updated traffic and expiry. This usually takes a few seconds.</string>
     <string name="renew_success_title">Subscription Renewed!</string>
     <string name="renew_success_desc">Your account and server configs have been refreshed automatically.</string>
     <string name="renew_done">Back to Home</string>
@@ -132,24 +132,24 @@
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_system">System</string>
-    <string name="settings_section_vpn">VPN &amp; Routing</string>
-    <string name="settings_core_title">VPN Core Engine</string>
+    <string name="settings_section_vpn">Connection &amp; routing</string>
+    <string name="settings_core_title">Connection engine</string>
     <string name="settings_core_desc">Auto uses Xray-core for VLESS/VMess/Trojan/SS and sing-box for Hysteria2/TUIC/WireGuard</string>
     <string name="settings_core_auto">Auto</string>
     <string name="settings_core_xray">Xray</string>
     <string name="settings_core_singbox">sing-box</string>
     <string name="settings_sub_format_title">Subscription Format</string>
-    <string name="settings_sub_format_desc">Prefer panel Xray-JSON config when exposed by Donino Vpn</string>
+    <string name="settings_sub_format_desc">Prefer panel Xray-JSON config when exposed by Donino</string>
     <string name="settings_sub_format_xray_json">Prefer Xray JSON</string>
     <string name="settings_sub_format_links_only">Links Only</string>
     <string name="settings_ipv6_title">Enable IPv6 Routing</string>
-    <string name="settings_ipv6_desc">Route IPv6 traffic through the VPN tunnel (requires IPv6-capable server)</string>
+    <string name="settings_ipv6_desc">Route IPv6 through the connection when the server supports it</string>
     <string name="settings_split_tunnel">Per-App Split Tunneling</string>
-    <string name="settings_split_tunnel_desc">Choose which apps bypass or use the VPN</string>
+    <string name="settings_split_tunnel_desc">Choose which apps use the managed route</string>
     <string name="settings_auto_connect">Auto-Connect</string>
     <string name="settings_auto_connect_desc">Connect automatically when app opens or device boots</string>
-    <string name="settings_kill_switch">Kill Switch (Always-On VPN)</string>
-    <string name="settings_kill_switch_desc">Block traffic if VPN disconnects via Android system VPN settings</string>
+    <string name="settings_kill_switch">Block traffic when disconnected</string>
+    <string name="settings_kill_switch_desc">Use Android connection settings to block traffic if the tunnel disconnects</string>
     <string name="settings_section_notifications">Alerts &amp; Notifications</string>
     <string name="settings_expiry_alert">Expiry Warnings</string>
     <string name="settings_low_traffic_alert">Low Traffic Warnings</string>
@@ -159,7 +159,7 @@
     <string name="settings_version">App Version</string>
     <string name="settings_logout">Sign Out</string>
     <string name="settings_logout_title">Sign out of this subscription?</string>
-    <string name="settings_logout_desc">Your VPN will disconnect and your saved subscription token and server cache will be removed from this device.</string>
+    <string name="settings_logout_desc">The connection will close and the saved subscription link and server cache will be removed.</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_confirm">Confirm</string>
     <string name="action_retry">Retry</string>
@@ -169,13 +169,13 @@
     <string name="split_title">Split Tunneling</string>
     <string name="split_mode_disabled">Disabled (All Apps)</string>
     <string name="split_mode_bypass">Bypass Selected Apps</string>
-    <string name="split_mode_only">VPN Only for Selected</string>
+    <string name="split_mode_only">Selected apps only</string>
     <string name="split_search_apps">Search installed apps…</string>
     <string name="split_selected_count">%1$d apps selected</string>
 
     <!-- Notifications -->
-    <string name="notif_channel_vpn_name">VPN Connection</string>
-    <string name="notif_channel_vpn_desc">Persistent status and live speed while VPN is active</string>
+    <string name="notif_channel_vpn_name">Connection</string>
+    <string name="notif_channel_vpn_desc">Shows connection status and current speeds</string>
     <string name="notif_channel_alerts_name">Subscription Alerts</string>
     <string name="notif_channel_alerts_desc">Expiry and low remaining traffic reminders</string>
     <string name="notif_vpn_connected_title">Connected to %1$s</string>
@@ -183,7 +183,7 @@
     <string name="notif_vpn_speed">↓ %1$s  ↑ %2$s</string>
     <string name="notif_action_disconnect">Disconnect</string>
     <string name="notif_expiry_title">Subscription Expiring Soon</string>
-    <string name="notif_expiry_body">Only %1$d day(s) left on your VPN plan. Tap to renew now.</string>
+    <string name="notif_expiry_body">Only %1$d day(s) left on your subscription. Tap to renew.</string>
     <string name="notif_low_traffic_title">Low Remaining Traffic</string>
     <string name="notif_low_traffic_body">Less than %1$d%% of your traffic quota remains. Tap to extend.</string>
     <string name="notif_disguise_title">System Sync Service</string>
@@ -200,13 +200,13 @@
     <string name="action_paste">Paste</string>
     <string name="action_delete">Delete</string>
     <string name="auto_best_server">Auto (Best Server)</string>
-    <string name="widget_description">Quick VPN status and 1-tap connect toggle</string>
+    <string name="widget_description">Connection status and one-tap connection</string>
 
     <!-- Coach Tips & App Lock -->
     <string name="coach_tip_title">Pro Tip: Smarter Server Selection</string>
     <string name="coach_tip_body">Tap the tune icon in Servers to choose Multi-URL testing, stability scoring, or manual config import.</string>
     <string name="app_lock_title">App Lock (PIN)</string>
-    <string name="app_lock_subtitle">Enter your PIN to access Donino Vpn</string>
+    <string name="app_lock_subtitle">Enter your PIN to access Donino</string>
     <string name="app_lock_pin_hint">PIN (4–8 digits)</string>
     <string name="app_lock_wrong_pin">Incorrect PIN. Try again.</string>
     <string name="app_lock_unlock">Unlock</string>
@@ -287,7 +287,7 @@
     <string name="profiles_refresh_interval">Auto-Refresh Interval</string>
     <string name="profiles_interval_manual">Manual</string>
     <string name="profiles_empty_title">No Saved Profiles</string>
-    <string name="profiles_empty_desc">Tap + to add another Donino Vpn subscription profile.</string>
+    <string name="profiles_empty_desc">Tap + to add another Donino subscription profile.</string>
     <string name="profiles_add">Add Subscription Profile</string>
     <string name="profiles_name_hint">Profile Name</string>
 
@@ -305,7 +305,7 @@
     <string name="logs_title">Connection Logs</string>
     <string name="logs_subtitle">Sanitized diagnostics (tokens &amp; secrets redacted)</string>
     <string name="logs_empty_title">No Logs Recorded</string>
-    <string name="logs_empty_desc">VPN connection events and diagnostics will appear here.</string>
+    <string name="logs_empty_desc">Connection events and diagnostics appear here.</string>
 
     <!-- Split Tunnel Preset & Settings Stage 2A -->
     <string name="split_preset_iran_banks">Preset: Bypass Iranian Banking Apps</string>
@@ -341,7 +341,7 @@
     <string name="settings_hide_recents">Hide Preview in Recents</string>
     <string name="settings_hide_recents_desc">Apply FLAG_SECURE to prevent screenshots and task-switcher previews</string>
     <string name="settings_disguise_notif">Disguise Notification</string>
-    <string name="settings_disguise_notif_desc">Show neutral system text instead of VPN server name</string>
+    <string name="settings_disguise_notif_desc">Show a neutral notification without the server name</string>
     <string name="settings_section_tools">Pro Tools &amp; Backup</string>
     <string name="settings_export_backup">Export Settings Backup (JSON)</string>
     <string name="settings_export_backup_desc">Saves preferences without exposing your subscription token</string>
@@ -368,7 +368,7 @@
     <string name="notif_channel_traffic_desc">Warnings at 80%%, 90%%, and 100%% traffic usage</string>
     <string name="notif_channel_orders_name">Order &amp; Payment Updates</string>
     <string name="notif_channel_orders_desc">Alerts when a renewal order is approved or updated</string>
-    <string name="notif_expiry_expired_body">Your VPN subscription has expired. Tap to renew right away.</string>
+    <string name="notif_expiry_expired_body">Your subscription has expired. Tap to renew.</string>
     <string name="notif_low_traffic_used_body">You have used %1$d%% of your data quota. Tap to add traffic or renew.</string>
     <string name="notif_low_traffic_exhausted_body">Your traffic quota is exhausted. Tap to top up or renew now.</string>
     <string name="notif_order_approved_title">Payment approved</string>
@@ -376,7 +376,7 @@
 
     <string name="sub_expired_banner_title">Subscription Expired</string>
     <string name="sub_limited_banner_title">Traffic Quota Reached</string>
-    <string name="sub_expired_banner_desc">Renew directly inside the app — works even when VPN is disconnected.</string>
+    <string name="sub_expired_banner_desc">You can renew inside the app while disconnected.</string>
     <string name="sub_renew_now_cta">Renew Now</string>
     <string name="sub_avg_daily">Daily Average</string>
     <string name="sub_peak_day">Peak Day</string>
@@ -488,7 +488,7 @@
     <string name="update_allow_install">Allow package installation in Android settings, then select Install.</string>
     <string name="update_install">Install</string>
     <string name="account_code">Verification code</string>
-    <string name="account_password">Donino Vpn password</string>
+    <string name="account_password">Donino password</string>
     <string name="account_login">Sign in</string>
     <string name="account_verify">Verify and sign in</string>
     <string name="account_signup_reset">Create an account or reset password</string>
@@ -531,7 +531,7 @@
     <string name="connection_disconnect">Disconnect</string>
     <string name="connection_cancel">Cancel connection</string>
     <string name="connection_retry">Try again</string>
-    <string name="connection_permission_denied">VPN permission is off. Tap Connect to try again.</string>
+    <string name="connection_permission_denied">Android connection permission was declined. Tap Connect to try again.</string>
     <string name="connection_automatic">Automatic server</string>
     <string name="server_latency_unknown">Latency unknown</string>
     <string name="server_country_unknown">Location unknown</string>

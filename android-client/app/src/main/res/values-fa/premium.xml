@@ -1,0 +1,20 @@
+<resources>
+    <string name="premium_title">اشتراک ویژهٔ دونینو</string>
+    <string name="premium_shortcut_hint">پلن‌ها، قیمت‌ها و راهنمای فعال‌سازی</string>
+    <string name="premium_hero_title">بستهٔ مناسب بازی‌ات رو انتخاب کن</string>
+    <string name="premium_hero_body">قبل از خرید، مدت، حجم و قیمت پلن‌ها رو ببین. فعال‌سازی رو از بخش سفارش‌ها دنبال کن.</string>
+    <string name="premium_see_plans">دیدن پلن‌ها</string>
+    <string name="premium_plan_heading">پلن‌ها و قیمت</string>
+    <string name="premium_starting_price">شروع پلن‌ها از %1$s %2$s</string>
+    <string name="premium_devices">%1$s دستگاه</string>
+    <string name="premium_view_plan">مشاهدهٔ این پلن</string>
+    <string name="premium_purchase_heading">مراحل خرید</string>
+    <string name="premium_activate_title">فعال کردن اشتراک</string>
+    <string name="premium_activate_body">بعد از تأیید پرداخت و آماده شدن اشتراک، سفارشت رو باز کن و «فعال‌سازی» رو بزن.</string>
+    <string name="premium_payment_title">روش‌های پرداخت</string>
+    <string name="premium_payment_body">مبلغ نهایی و روش‌های پرداخت موجود برای سفارشت در مرحلهٔ پرداخت نمایش داده می‌شن.</string>
+    <string name="premium_manage_title">مدیریت اشتراک</string>
+    <string name="premium_manage_body">حجم باقی‌مانده و تاریخ انقضا رو در بخش اشتراک ببین. نتیجهٔ پرداخت و فعال‌سازی رو از سفارش‌ها پیگیری کن.</string>
+    <string name="premium_expanded">باز</string>
+    <string name="premium_collapsed">بسته</string>
+</resources>

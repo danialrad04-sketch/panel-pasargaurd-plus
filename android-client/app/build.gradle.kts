@@ -68,7 +68,8 @@ android {
                 resValue("string", resource, value)
             }
         }
-        val appName = resolveConfig("PASARGUARD_APP_NAME", "Donino Vpn")
+        val appName = resolveConfig("PASARGUARD_APP_NAME", "Donino")
+            .replace(Regex("""(?i)\bVPN\b"""), "").trim().ifBlank { "Donino" }
         val telegramUrl = resolveConfig("PASARGUARD_SUPPORT_TELEGRAM", "")
         val whatsappUrl = resolveConfig("PASARGUARD_SUPPORT_WHATSAPP", "")
         val paymentScheme = resolveConfig("PASARGUARD_PAYMENT_SCHEME", "pasarguardvpn")

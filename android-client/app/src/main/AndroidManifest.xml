@@ -90,7 +90,7 @@
             </intent-filter>
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Encrypted VPN tunnel service using Xray-core and sing-box native TUN" />
+                android:value="Encrypted connection service using Xray-core and sing-box" />
         </service>
 
         <!-- Quick Settings Tile (Android 7+) -->

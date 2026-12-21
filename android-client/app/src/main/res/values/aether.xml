@@ -1,6 +1,6 @@
 <resources>
     <string name="aether_preview_title">Aether preview</string>
-    <string name="aether_probe_intro">Checks whether the bundled core starts on this device. VPN routing is pending.</string>
+    <string name="aether_probe_intro">Checks whether the bundled core starts on this device. Traffic routing is pending.</string>
     <string name="aether_probe_running">Checking Aether…</string>
     <string name="aether_probe_android">This preview needs Android 10 or later.</string>
     <string name="aether_probe_missing">The Aether executable for this device is missing.</string>

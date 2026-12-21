@@ -320,7 +320,7 @@ fun LoginScreen(
                 cornerRadius = 24.dp
             ) {
                 if (BuildConfig.BILLING_BASE_URL.isNotBlank()) {
-                    EntryAction(R.string.purchase_new_subscription, Icons.Rounded.ShoppingBag, !state.isLoading, onBuySubscription)
+                    EntryAction(R.string.premium_title, Icons.Rounded.ShoppingBag, !state.isLoading, onBuySubscription)
                     EntryAction(R.string.customer_portal, Icons.Rounded.AccountBalanceWallet, !state.isLoading, onOpenAccount)
                 }
                 EntryAction(R.string.purchase_track, Icons.AutoMirrored.Rounded.ReceiptLong, !state.isLoading, onTrackPurchase)
