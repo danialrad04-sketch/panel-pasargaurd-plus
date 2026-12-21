@@ -1,5 +1,12 @@
 package com.pasarguard.vpn.vpn.service
 
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
 import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
@@ -49,7 +56,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CoroutineStart
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -96,21 +103,28 @@ class PasarGuardVpnService : VpnService() {
     @Volatile
     private var manualDisconnectRequested: Boolean = false
 
+    @Volatile private var generation = 0L
+    @Volatile private var latestStartId = 0
     private var connectJob: Job? = null
+    private var disconnectJob: Job? = null
     private var statsCollectorJob: Job? = null
     private var reconnectJob: Job? = null
-    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    @Volatile private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        latestStartId = startId
         when (intent?.action) {
             ACTION_DISCONNECT -> {
-                manualDisconnectRequested = true
                 disconnectInternal()
                 return START_NOT_STICKY
             }
 
             ACTION_CONNECT -> {
                 manualDisconnectRequested = false
+                val command = ++generation
+                disconnectJob?.cancel()
+                reconnectJob?.cancel()
+                connectJob?.cancel()
                 val serverId = intent.getStringExtra(EXTRA_SERVER_ID).orEmpty()
                 val rawUri = intent.getStringExtra(EXTRA_RAW_URI).orEmpty()
                 val serverName = intent.getStringExtra(EXTRA_SERVER_NAME).orEmpty()
@@ -124,19 +138,30 @@ class PasarGuardVpnService : VpnService() {
                     )
                 )
 
-                connectJob?.cancel()
-                reconnectJob?.cancel()
                 connectJob = serviceScope.launch {
-                    val resolvedServer = resolveServer(serverId, rawUri, serverName)
-                    if (resolvedServer == null) {
-                        failConnection("Invalid server configuration")
-                        return@launch
+                    tunnelLock.withLock {
+                        if (command != generation) return@withLock
+                        try {
+                            val resolvedServer = resolveServer(serverId, rawUri, serverName)
+                            if (resolvedServer != null) {
+                                connectInternal(resolvedServer, isAuto, allowFailover = true,
+                                    command = command)
+                            } else {
+                                stopActiveCoreAndTun()
+                                failConnection("Invalid server configuration", command = command)
+                            }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            stopActiveCoreAndTun()
+                            failConnection(error.localizedMessage ?: "Connection could not start", command = command)
+                        }
                     }
-                    connectInternal(resolvedServer, isAuto, allowFailover = true)
                 }
             }
         }
-        return START_STICKY
+        if (intent?.action != ACTION_CONNECT) stopSelfResult(startId)
+        return START_NOT_STICKY
     }
 
     private suspend fun resolveServer(
@@ -158,8 +183,12 @@ class PasarGuardVpnService : VpnService() {
     private suspend fun connectInternal(
         server: VpnServer,
         isAutoMode: Boolean,
-        allowFailover: Boolean
+        allowFailover: Boolean,
+        command: Long,
+        finalAttempt: Boolean = true
     ) {
+        currentCoroutineContext().ensureActive()
+        if (command != generation) return
         val settings = settingsRepository.getSnapshot()
         disguiseMode = settings.disguiseNotification
         lastServer = server
@@ -169,7 +198,8 @@ class PasarGuardVpnService : VpnService() {
             is CoreSelectionResult.Selected -> selection.engine
             is CoreSelectionResult.Incompatible -> {
                 SanitizedLogBuffer.warn(TAG, "Core incompatible: ${selection.reason}")
-                failConnection(selection.reason, server)
+                stopActiveCoreAndTun()
+                if (finalAttempt) failConnection(selection.reason, server, command = command)
                 return
             }
         }
@@ -184,6 +214,8 @@ class PasarGuardVpnService : VpnService() {
             "Connecting to ${server.name} via ${selectedEngine.label} (route=${settings.routingMode}, dns=${settings.dnsPreset})"
         )
 
+        unregisterNetworkWatcher()
+        recordCurrentSessionIfConnected()
         stateBus.update {
             VpnSessionState(
                 status = ConnectionStatus.CONNECTING,
@@ -225,13 +257,19 @@ class PasarGuardVpnService : VpnService() {
                 -1
             }
 
+            // Assign ownership before startup so failed or cancelled native startup is cleaned up.
+            activeCore = targetCore
             targetCore.start(
                 server = server,
                 tunFd = tunFd,
                 options = options,
                 callbacks = callbacks
             )
-            activeCore = targetCore
+            currentCoroutineContext().ensureActive()
+            if (command != generation) {
+                stopActiveCoreAndTun()
+                return
+            }
 
             val connectedAt = System.currentTimeMillis()
             stateBus.update {
@@ -247,7 +285,7 @@ class PasarGuardVpnService : VpnService() {
             syncExternalSurfaces(ConnectionStatus.CONNECTED, server.name, selectedEngine.label)
             SanitizedLogBuffer.info(TAG, "Tunnel connected: ${server.name} (${selectedEngine.label})")
 
-            registerNetworkWatcherIfEnabled(settings)
+            registerNetworkWatcherIfEnabled(settings, command)
 
             updateNotification(
                 title = getString(R.string.notif_vpn_connected_title, server.name),
@@ -256,7 +294,9 @@ class PasarGuardVpnService : VpnService() {
 
             statsCollectorJob?.cancel()
             statsCollectorJob = serviceScope.launch {
+                var lastSpeedLabel: String? = null
                 targetCore.stats.collect { sample ->
+                    if (command != generation || activeCore !== targetCore) return@collect
                     stateBus.update { current ->
                         current.copy(
                             uploadBytesPerSec = sample.uploadBytesPerSec,
@@ -265,22 +305,25 @@ class PasarGuardVpnService : VpnService() {
                             sessionDownloadBytes = current.sessionDownloadBytes + sample.downloadBytesPerSec
                         )
                     }
-                    updateNotification(
-                        title = getString(R.string.notif_vpn_connected_title, server.name),
-                        subtitle = "${selectedEngine.label} • ${
-                            getString(
-                                R.string.notif_vpn_speed,
-                                Formatters.formatSpeed(sample.downloadBytesPerSec),
-                                Formatters.formatSpeed(sample.uploadBytesPerSec)
-                            )
-                        }"
+                    val speedLabel = getString(
+                        R.string.notif_vpn_speed,
+                        Formatters.formatSpeed(sample.downloadBytesPerSec),
+                        Formatters.formatSpeed(sample.uploadBytesPerSec)
                     )
+                    if (speedLabel != lastSpeedLabel) {
+                        lastSpeedLabel = speedLabel
+                        updateNotification(
+                            title = getString(R.string.notif_vpn_connected_title, server.name),
+                            subtitle = "${selectedEngine.label} • $speedLabel"
+                        )
+                    }
                 }
             }
         }.onFailure { err ->
-            if (err is CancellationException || manualDisconnectRequested) return
-            connectionHistory.record(server.id, networkType, false)
             stopActiveCoreAndTun()
+            if (err is CancellationException) throw err
+            if (command != generation || manualDisconnectRequested) return
+            connectionHistory.record(server.id, networkType, false)
             SanitizedLogBuffer.error(TAG, "Connection failed on ${server.name}: ${err.message}")
 
             // Optional Auto-Failover to next-best reachable server
@@ -296,20 +339,21 @@ class PasarGuardVpnService : VpnService() {
 
                 if (backup != null) {
                     SanitizedLogBuffer.warn(TAG, "Auto-failover switching to ${backup.name}")
-                    connectInternal(backup, isAutoMode = true, allowFailover = false)
+                    connectInternal(backup, isAutoMode = true, allowFailover = false, command = command)
                     return
                 }
             }
 
-            failConnection(
+            if (finalAttempt) failConnection(
                 message = err.localizedMessage ?: "Failed to start ${selectedEngine.label} tunnel",
                 server = server,
-                engine = selectedEngine
+                engine = selectedEngine,
+                command = command
             )
         }
     }
 
-    private fun registerNetworkWatcherIfEnabled(settings: AppSettings) {
+    private fun registerNetworkWatcherIfEnabled(settings: AppSettings, command: Long) {
         unregisterNetworkWatcher()
         if (!settings.autoReconnect) return
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
@@ -318,18 +362,28 @@ class PasarGuardVpnService : VpnService() {
             .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
             .build()
 
-        var seenInitialAvailable = false
+        // Registration immediately reports every existing network. Treat only later arrivals and losses as changes.
+        val existing = cm.allNetworks.filterTo(mutableSetOf()) { network ->
+            cm.getNetworkCapabilities(network)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) == true
+        }
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                if (!seenInitialAvailable) {
-                    seenInitialAvailable = true
-                    return
-                }
-                if (manualDisconnectRequested) return
-                val target = lastServer ?: return
-                if (stateBus.state.value.status == ConnectionStatus.CONNECTED) {
-                    SanitizedLogBuffer.info(TAG, "Underlying network changed; scheduling auto-reconnect")
-                    scheduleExponentialReconnect(target)
+                if (existing.add(network)) networkChanged()
+            }
+
+            override fun onLost(network: Network) {
+                if (existing.remove(network)) networkChanged()
+            }
+
+            private fun networkChanged() {
+                val callback = this
+                serviceScope.launch(Dispatchers.Main.immediate) {
+                    if (command != generation || manualDisconnectRequested || networkCallback !== callback) return@launch
+                    val target = lastServer ?: return@launch
+                    if (stateBus.state.value.status == ConnectionStatus.CONNECTED) {
+                        SanitizedLogBuffer.info(TAG, "Underlying network changed; scheduling auto-reconnect")
+                        scheduleExponentialReconnect(target, command)
+                    }
                 }
             }
         }
@@ -339,16 +393,28 @@ class PasarGuardVpnService : VpnService() {
         }
     }
 
-    private fun scheduleExponentialReconnect(target: VpnServer) {
+    private fun scheduleExponentialReconnect(target: VpnServer, command: Long) {
         reconnectJob?.cancel()
         reconnectJob = serviceScope.launch {
             val delaysMs = listOf(2_000L, 4_000L, 8_000L)
             for ((index, waitMs) in delaysMs.withIndex()) {
                 delay(waitMs)
-                if (manualDisconnectRequested) return@launch
-                SanitizedLogBuffer.info(TAG, "Auto-reconnect attempt ${index + 1}/${delaysMs.size}")
-                connectInternal(target, isAutoMode = lastAutoMode, allowFailover = index == delaysMs.lastIndex)
-                if (stateBus.state.value.status == ConnectionStatus.CONNECTED) {
+                tunnelLock.withLock {
+                    if (command != generation || manualDisconnectRequested) return@launch
+                    val lastAttempt = index == delaysMs.lastIndex
+                    SanitizedLogBuffer.info(TAG, "Auto-reconnect attempt ${index + 1}/${delaysMs.size}")
+                    try {
+                        connectInternal(target, isAutoMode = lastAutoMode, allowFailover = lastAttempt,
+                            command = command, finalAttempt = lastAttempt)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        stopActiveCoreAndTun()
+                        if (lastAttempt) failConnection(error.localizedMessage ?: "Reconnect failed", target,
+                            command = command)
+                    }
+                }
+                if (activeCore != null && stateBus.state.value.status == ConnectionStatus.CONNECTED) {
                     return@launch
                 }
             }
@@ -362,11 +428,13 @@ class PasarGuardVpnService : VpnService() {
         runCatching { cm.unregisterNetworkCallback(cb) }
     }
 
-    private fun failConnection(
+    private suspend fun failConnection(
         message: String,
         server: VpnServer? = null,
-        engine: VpnEngineType = VpnEngineType.XRAY
-    ) {
+        engine: VpnEngineType = VpnEngineType.XRAY,
+        command: Long
+    ) = withContext(Dispatchers.Main.immediate) {
+        if (command != generation) return@withContext
         unregisterNetworkWatcher()
         stateBus.update {
             it.copy(
@@ -381,7 +449,8 @@ class PasarGuardVpnService : VpnService() {
         }
         syncExternalSurfaces(ConnectionStatus.ERROR, server?.name, message)
         stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        stopSelfResult(latestStartId)
+        Unit
     }
 
     private fun buildTunInterface(
@@ -449,6 +518,7 @@ class PasarGuardVpnService : VpnService() {
         val snapshot = stateBus.state.value
         val startedAt = snapshot.connectedSinceEpochMs ?: return
         val server = snapshot.activeServer ?: return
+        stateBus.update { it.copy(connectedSinceEpochMs = null) }
         val durationMs = (System.currentTimeMillis() - startedAt).coerceAtLeast(1_000L)
         val dayKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(startedAt))
         runCatching {
@@ -467,7 +537,7 @@ class PasarGuardVpnService : VpnService() {
         }
     }
 
-    private suspend fun stopActiveCoreAndTun() {
+    private suspend fun stopActiveCoreAndTun() = withContext(NonCancellable) {
         statsCollectorJob?.cancel()
         statsCollectorJob = null
 
@@ -485,28 +555,37 @@ class PasarGuardVpnService : VpnService() {
     }
 
     private fun disconnectInternal() {
+        manualDisconnectRequested = true
+        val command = ++generation
         connectJob?.cancel()
         reconnectJob?.cancel()
+        disconnectJob?.cancel()
         unregisterNetworkWatcher()
         stateBus.update { it.copy(status = ConnectionStatus.DISCONNECTING) }
-        serviceScope.launch {
-            recordCurrentSessionIfConnected()
-            stopActiveCoreAndTun()
-            SanitizedLogBuffer.info(TAG, "Tunnel disconnected cleanly")
-            stateBus.update {
-                it.copy(
-                    status = ConnectionStatus.DISCONNECTED,
-                    uploadBytesPerSec = 0L,
-                    downloadBytesPerSec = 0L,
-                    sessionUploadBytes = 0L,
-                    sessionDownloadBytes = 0L,
-                    connectedSinceEpochMs = null,
-                    errorMessage = null
-                )
+        disconnectJob = serviceScope.launch {
+            tunnelLock.withLock {
+                if (command != generation) return@withLock
+                recordCurrentSessionIfConnected()
+                stopActiveCoreAndTun()
+                withContext(Dispatchers.Main.immediate) {
+                    if (command != generation) return@withContext
+                    SanitizedLogBuffer.info(TAG, "Tunnel disconnected cleanly")
+                    stateBus.update {
+                        it.copy(
+                            status = ConnectionStatus.DISCONNECTED,
+                            uploadBytesPerSec = 0L,
+                            downloadBytesPerSec = 0L,
+                            sessionUploadBytes = 0L,
+                            sessionDownloadBytes = 0L,
+                            connectedSinceEpochMs = null,
+                            errorMessage = null
+                        )
+                    }
+                    syncExternalSurfaces(ConnectionStatus.DISCONNECTED, null, null)
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelfResult(latestStartId)
+                }
             }
-            syncExternalSurfaces(ConnectionStatus.DISCONNECTED, null, null)
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
         }
     }
 
@@ -567,24 +646,36 @@ class PasarGuardVpnService : VpnService() {
     }
 
     override fun onRevoke() {
-        manualDisconnectRequested = true
-        disconnectInternal()
-        super.onRevoke()
+        serviceScope.launch(Dispatchers.Main.immediate) { disconnectInternal() }
     }
 
     override fun onDestroy() {
+        ++generation
         connectJob?.cancel()
         reconnectJob?.cancel()
+        disconnectJob?.cancel()
         unregisterNetworkWatcher()
-        runBlocking {
-            recordCurrentSessionIfConnected()
-            stopActiveCoreAndTun()
-        }
         serviceScope.cancel()
+        // Queue cleanup before Android can create a new service instance. Avoid blocking on the main thread.
+        CoroutineScope(Dispatchers.IO).launch(start = CoroutineStart.UNDISPATCHED) {
+            tunnelLock.withLock {
+                withContext(Dispatchers.IO) {
+                    recordCurrentSessionIfConnected()
+                    stopActiveCoreAndTun()
+                    if (stateBus.state.value.status in setOf(
+                            ConnectionStatus.CONNECTING, ConnectionStatus.CONNECTED, ConnectionStatus.DISCONNECTING
+                        )) {
+                        stateBus.update { VpnSessionState(status = ConnectionStatus.DISCONNECTED) }
+                        syncExternalSurfaces(ConnectionStatus.DISCONNECTED, null, null)
+                    }
+                }
+            }
+        }
         super.onDestroy()
     }
 
     companion object {
+        private val tunnelLock = Mutex()
         private const val TAG = "VpnService"
         const val ACTION_CONNECT = "com.pasarguard.vpn.action.CONNECT"
         const val ACTION_DISCONNECT = "com.pasarguard.vpn.action.DISCONNECT"

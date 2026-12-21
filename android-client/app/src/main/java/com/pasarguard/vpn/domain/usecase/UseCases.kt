@@ -118,7 +118,7 @@ class SelectBestServerUseCase @Inject constructor(
         }
         val hasAnyPing = cached.any { (it.pingMs ?: -1) > 0 }
         val pool = if (settings.autoTestBeforeAutoSelect || !hasAnyPing) {
-            serverRepository.pingAllServers()
+            serverRepository.pingAllServers().ifEmpty { cached }
         } else {
             cached
         }

@@ -1,5 +1,9 @@
 package com.pasarguard.vpn.ui.screens.home
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+
 import android.app.Activity
 import android.net.VpnService
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -61,9 +65,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateListOf
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
-import androidx.lifecycle.Lifecycle
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -205,12 +206,15 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             if (isRefreshing.value) return@launch
             isRefreshing.value = true
-            syncSubscription().onFailure {
+            try {
+                transientError.value = if (syncSubscription().isSuccess) null else "SYNC_FAILED"
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
                 transientError.value = "SYNC_FAILED"
-            }.onSuccess {
-                transientError.value = null
+            } finally {
+                isRefreshing.value = false
             }
-            isRefreshing.value = false
         }
     }
 
@@ -300,21 +304,8 @@ fun HomeScreen(
         }
     }
 
-    var elapsedMs by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(state.session.status, state.session.connectedSinceEpochMs) {
-        val startedAt = state.session.connectedSinceEpochMs
-        if (state.session.status == ConnectionStatus.CONNECTED && startedAt != null) {
-            while (true) {
-                elapsedMs = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
-                delay(1_000L)
-            }
-        } else {
-            elapsedMs = 0L
-        }
-    }
-
     HomeContent(
-        state, elapsedMs, permissionDenied, handleConnectTap, onOpenServers,
+        state, permissionDenied, handleConnectTap, onOpenServers,
         onOpenRenewal, onOpenDiagnostics, onOpenProfiles, onOpenStatistics,
         viewModel::refreshSubscription, viewModel::dismissAnnouncement, viewModel::dismissCoachTip
     )
@@ -323,7 +314,6 @@ fun HomeScreen(
 @Composable
 internal fun HomeContent(
     state: HomeUiState,
-    elapsedMs: Long,
     permissionDenied: Boolean,
     handleConnectTap: () -> Unit,
     onOpenServers: () -> Unit,
@@ -495,7 +485,7 @@ internal fun HomeContent(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             HeroConnectSection(
-                                status = connectionStatus, elapsedMs = elapsedMs,
+                                status = connectionStatus, startedAt = state.session.connectedSinceEpochMs,
                                 errorMessage = state.session.errorMessage,
                                 onOpenDiagnostics = onOpenDiagnostics,
                                 onConnectTap = handleConnectTap
@@ -518,7 +508,7 @@ internal fun HomeContent(
                     }
                 } else {
                     HeroConnectSection(
-                        status = connectionStatus, elapsedMs = elapsedMs,
+                        status = connectionStatus, startedAt = state.session.connectedSinceEpochMs,
                         errorMessage = state.session.errorMessage,
                         onOpenDiagnostics = onOpenDiagnostics,
                         onConnectTap = handleConnectTap
@@ -552,7 +542,7 @@ internal fun HomeContent(
 @Composable
 private fun HeroConnectSection(
     status: ConnectionStatus,
-    elapsedMs: Long,
+    startedAt: Long?,
     errorMessage: String?,
     onOpenDiagnostics: () -> Unit,
     onConnectTap: () -> Unit
@@ -589,13 +579,8 @@ private fun HeroConnectSection(
             Box(Modifier.size(10.dp).background(tint, CircleShape))
             Text(stringResource(statusLabel), color = tint, style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
-            if (status == ConnectionStatus.CONNECTED) {
-                val time = Formatters.formatDuration(elapsedMs, LocalPersianDigits.current)
-                val session = stringResource(R.string.home_session)
-                Text(time, modifier = Modifier.semantics { contentDescription = "$session $time" },
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontFeatureSettings = "tnum", textDirection = TextDirection.Ltr),
-                    color = scheme.onSurface)
+            if (status == ConnectionStatus.CONNECTED && startedAt != null) {
+                SessionTimer(startedAt)
             }
         }
         if (status == ConnectionStatus.ERROR) {
@@ -606,6 +591,26 @@ private fun HeroConnectSection(
             TextButton(onClick = onOpenDiagnostics) { Text(stringResource(R.string.support_check_connection)) }
         }
     }
+}
+
+@Composable
+private fun SessionTimer(startedAt: Long) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    var elapsed by remember(startedAt) { mutableLongStateOf((System.currentTimeMillis() - startedAt).coerceAtLeast(0L)) }
+    LaunchedEffect(lifecycle, startedAt) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                elapsed = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
+                delay(1_000L - elapsed % 1_000L)
+            }
+        }
+    }
+    val time = Formatters.formatDuration(elapsed, LocalPersianDigits.current)
+    val session = stringResource(R.string.home_session)
+    Text(time, modifier = Modifier.semantics { contentDescription = "$session $time" },
+        style = MaterialTheme.typography.titleLarge.copy(
+            fontFeatureSettings = "tnum", textDirection = TextDirection.Ltr),
+        color = MaterialTheme.colorScheme.onSurface)
 }
 
 @Composable

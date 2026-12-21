@@ -187,9 +187,7 @@ fun FloatingPillBottomDock(
     val duration = if (reduced) 0 else MotionSpec.FAST_MS
     val selectedIndex = destinations.indexOfFirst { it.route == currentRoute }
     val target = selectedIndex.coerceAtLeast(0).toFloat()
-    // Leading and trailing edges settle at different times. Sample in the draw phase only.
-    val lead = animateFloatAsState(target, tween(if (reduced) 0 else 290), label = "dock lead")
-    val trail = animateFloatAsState(target, tween(if (reduced) 0 else 395), label = "dock trail")
+    val indicator = animateFloatAsState(target, MotionSpec.standardTween(reduced), label = "dock indicator")
     val gap = 4.dp
     Surface(
         modifier = modifier.widthIn(max = 530.dp).fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -207,11 +205,12 @@ fun FloatingPillBottomDock(
                 val radius = CornerRadius(14.dp.toPx())
                 onDrawBehind {
                     if (selectedIndex < 0 || width <= 0f) return@onDrawBehind
-                    val a = lead.value * step
-                    val b = trail.value * step
-                    val left = if (rtl) size.width - maxOf(a, b) - width else minOf(a, b)
-                    drawRoundRect(scheme.primary, Offset(left, 0f),
-                        Size(width + kotlin.math.abs(a - b), size.height), radius)
+                    val x = indicator.value * step
+                    val left = if (rtl) size.width - x - width else x
+                    drawRoundRect(scheme.secondaryContainer, Offset(left, 0f),
+                        Size(width, size.height), radius)
+                    drawRoundRect(scheme.primary, Offset(left + width * .35f, 0f),
+                        Size(width * .30f, 2.dp.toPx()), CornerRadius(1.dp.toPx()))
                 }
             },
             horizontalArrangement = Arrangement.spacedBy(gap),
@@ -220,7 +219,7 @@ fun FloatingPillBottomDock(
             destinations.forEach { destination ->
                 val selected = currentRoute == destination.route
                 val tint by animateColorAsState(
-                    if (selected) scheme.onPrimary else scheme.onSurfaceVariant,
+                    if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
                     tween(duration), label = "tab tint"
                 )
                 val lift = animateFloatAsState(

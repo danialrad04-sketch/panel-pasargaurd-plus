@@ -1,5 +1,14 @@
 package com.pasarguard.vpn.data.repository
 
+import androidx.room.withTransaction
+import com.pasarguard.vpn.data.db.PasarGuardDatabase
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
 import android.content.Context
 import com.pasarguard.vpn.data.api.PasarGuardApi
 import com.pasarguard.vpn.data.db.ServerDao
@@ -45,12 +54,26 @@ class SubscriptionRepositoryImpl @Inject constructor(
     private val parseInput: ParseSubscriptionInputUseCase,
     private val tokenStore: SecureTokenStore,
     private val settingsRepository: SettingsRepository,
+    private val database: PasarGuardDatabase,
     private val subscriptionDao: SubscriptionDao,
     private val profileDao: SubscriptionProfileDao,
     private val serverDao: ServerDao,
     private val usageDao: UsageDao,
     private val logBuffer: SanitizedLogBuffer
 ) : SubscriptionRepository {
+
+    private val mutationLock = Mutex()
+
+    private suspend fun <T> updateSubscription(block: suspend () -> T): T =
+        withContext(Dispatchers.IO) { mutationLock.withLock { block() } }
+
+    private inline fun <T> attempt(operation: () -> T): Result<T> = try {
+        Result.success(operation())
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Result.failure(error)
+    }
 
     override fun observeSubscription(): Flow<SubscriptionInfo?> =
         subscriptionDao.observeSubscription().map { it?.toDomain() }
@@ -68,10 +91,8 @@ class SubscriptionRepositoryImpl @Inject constructor(
     override suspend fun validateAndSaveSubscription(
         credentials: SubscriptionCredentials,
         requireServers: Boolean
-    ): Result<SubscriptionInfo> = withContext(Dispatchers.IO) {
-        val result = fetchAndPersist(credentials, requireServers = requireServers)
-        result.onSuccess { info ->
-            tokenStore.saveCredentials(credentials)
+    ): Result<SubscriptionInfo> = updateSubscription {
+        fetchAndPersist(credentials, requireServers = requireServers, saveCredentials = true) { info ->
             ensureProfileEntry(
                 url = credentials.fullSubscriptionUrl,
                 title = info.profileTitle ?: info.username,
@@ -81,15 +102,14 @@ class SubscriptionRepositoryImpl @Inject constructor(
                 intervalHours = info.suggestedUpdateIntervalHours
             )
         }
-        result
     }
 
     override suspend fun addProfile(
         name: String,
         rawUrl: String,
         colorHex: Long
-    ): Result<SubscriptionProfile> = withContext(Dispatchers.IO) {
-        val creds = parseInput(rawUrl).getOrElse { return@withContext Result.failure(it) }
+    ): Result<SubscriptionProfile> = updateSubscription {
+        val creds = parseInput(rawUrl).getOrElse { return@updateSubscription Result.failure(it) }
         val profile = SubscriptionProfileEntity(
             id = UUID.randomUUID().toString(),
             name = name.ifBlank { creds.token.take(10) },
@@ -102,15 +122,13 @@ class SubscriptionRepositoryImpl @Inject constructor(
         Result.success(profile.toDomain())
     }
 
-    override suspend fun switchProfile(profileId: String): Result<SubscriptionInfo> = withContext(Dispatchers.IO) {
+    override suspend fun switchProfile(profileId: String): Result<SubscriptionInfo> = updateSubscription {
         val profile = profileDao.getById(profileId)
-            ?: return@withContext Result.failure(IllegalArgumentException("Profile not found"))
+            ?: return@updateSubscription Result.failure(IllegalArgumentException("Profile not found"))
         val creds = parseInput(profile.subscriptionUrl)
-            .getOrElse { return@withContext Result.failure(it) }
+            .getOrElse { return@updateSubscription Result.failure(it) }
 
-        val res = fetchAndPersist(creds, groupLabel = profile.name)
-        res.onSuccess { info ->
-            tokenStore.saveCredentials(creds)
+        fetchAndPersist(creds, groupLabel = profile.name, requireServers = true, saveCredentials = true) { info ->
             profileDao.setActive(profileId)
             profileDao.upsert(
                 profile.copy(
@@ -124,20 +142,18 @@ class SubscriptionRepositoryImpl @Inject constructor(
             )
             logBuffer.info("Profiles", "Switched active profile to '${profile.name}'")
         }
-        res
     }
 
-    override suspend fun deleteProfile(profileId: String) = withContext(Dispatchers.IO) {
+    override suspend fun deleteProfile(profileId: String) = updateSubscription {
         profileDao.deleteById(profileId)
         logBuffer.info("Profiles", "Removed profile")
     }
 
-    override suspend fun syncSubscription(): Result<SubscriptionInfo> = withContext(Dispatchers.IO) {
+    override suspend fun syncSubscription(): Result<SubscriptionInfo> = updateSubscription {
         val credentials = tokenStore.getCredentials()
-            ?: return@withContext Result.failure(IllegalStateException("NOT_LOGGED_IN"))
+            ?: return@updateSubscription Result.failure(IllegalStateException("NOT_LOGGED_IN"))
         val activeProfile = profileDao.getAll().firstOrNull { it.isActive }
-        val result = fetchAndPersist(credentials, groupLabel = activeProfile?.name ?: "Subscription")
-        result.onSuccess { info ->
+        fetchAndPersist(credentials, groupLabel = activeProfile?.name ?: "Subscription") { info ->
             if (activeProfile != null) {
                 profileDao.upsert(
                     activeProfile.copy(
@@ -159,15 +175,18 @@ class SubscriptionRepositoryImpl @Inject constructor(
                 )
             }
         }
-        result
     }
 
-    override suspend fun clearSession() = withContext(Dispatchers.IO) {
-        tokenStore.clear()
-        subscriptionDao.clear()
-        profileDao.clearAll()
-        serverDao.clearAll()
-        usageDao.clearAll()
+    override suspend fun clearSession() = updateSubscription {
+        withContext(NonCancellable) {
+            database.withTransaction {
+                subscriptionDao.clear()
+                profileDao.clearAll()
+                serverDao.clearAll()
+                usageDao.clearAll()
+            }
+            tokenStore.clear()
+        }
     }
 
     private suspend fun ensureProfileEntry(
@@ -200,8 +219,10 @@ class SubscriptionRepositoryImpl @Inject constructor(
     private suspend fun fetchAndPersist(
         credentials: SubscriptionCredentials,
         groupLabel: String = "Subscription",
-        requireServers: Boolean = false
-    ): Result<SubscriptionInfo> = runCatching {
+        requireServers: Boolean = false,
+        saveCredentials: Boolean = false,
+        updateProfile: suspend (SubscriptionInfo) -> Unit
+    ): Result<SubscriptionInfo> = attempt {
         val baseSubUrl = credentials.fullSubscriptionUrl
         val nowMs = System.currentTimeMillis()
         val settings = settingsRepository.getSnapshot()
@@ -209,7 +230,7 @@ class SubscriptionRepositoryImpl @Inject constructor(
 
         val collectedHeaders = LinkedHashMap<String, String>()
 
-        val infoResponse = runCatching { api.getSubscriptionInfo("$baseSubUrl/info") }.getOrNull()
+        val infoResponse = attempt { api.getSubscriptionInfo("$baseSubUrl/info") }.getOrNull()
         val infoDto = infoResponse?.takeIf { it.isSuccessful }?.body()
         infoResponse?.headers()?.let { hdrs ->
             for (name in hdrs.names()) {
@@ -222,7 +243,7 @@ class SubscriptionRepositoryImpl @Inject constructor(
 
         if (strategy == SubscriptionFormatStrategy.PREFER_XRAY_JSON) {
             for (suffix in listOf("xray", "v2ray-json")) {
-                val resp = runCatching { api.getClientSubscription("$baseSubUrl/$suffix") }.getOrNull()
+                val resp = attempt { api.getClientSubscription("$baseSubUrl/$suffix") }.getOrNull()
                 if (resp != null && resp.isSuccessful) {
                     for (name in resp.headers().names()) {
                         resp.headers()[name]?.let { collectedHeaders[name] = it }
@@ -242,7 +263,7 @@ class SubscriptionRepositoryImpl @Inject constructor(
         }
 
         if (parsedServers.isEmpty()) {
-            val rawResp = runCatching { api.getRawLinks("$baseSubUrl/raw") }.getOrNull()
+            val rawResp = attempt { api.getRawLinks("$baseSubUrl/raw") }.getOrNull()
             if (rawResp != null && rawResp.isSuccessful) {
                 for (name in rawResp.headers().names()) {
                     rawResp.headers()[name]?.let { collectedHeaders[name] = it }
@@ -310,54 +331,58 @@ class SubscriptionRepositoryImpl @Inject constructor(
             announce = headersMeta.announce,
             suggestedUpdateIntervalHours = headersMeta.updateIntervalHours
         )
-        subscriptionDao.upsert(entity)
-
-        // Preserve Manual-imported servers + existing favorites & latency metrics
-        if (parsedServers.isNotEmpty()) {
-            val existingById = serverDao.getAll().associateBy { it.id }
-            val merged = parsedServers.mapIndexed { index, srv ->
-                val prev = existingById[srv.id]
-                ServerEntity(
-                    id = srv.id,
-                    name = srv.name,
-                    protocol = srv.protocol.name,
-                    address = srv.address,
-                    port = srv.port,
-                    countryCode = srv.countryCode,
-                    flagEmoji = srv.flagEmoji,
-                    rawUri = srv.rawUri,
-                    rawXrayConfigJson = srv.rawXrayConfigJson,
-                    pingMs = prev?.pingMs,
-                    minPingMs = prev?.minPingMs,
-                    maxPingMs = prev?.maxPingMs,
-                    jitterMs = prev?.jitterMs ?: 0,
-                    packetLossPct = prev?.packetLossPct ?: 0,
-                    stabilityScore = prev?.stabilityScore ?: 0,
-                    isFavorite = prev?.isFavorite ?: false,
-                    groupName = groupLabel,
-                    sortOrder = index
-                )
+        val usagePoints = attempt {
+            val response = api.getSubscriptionUsage("$baseSubUrl/usage")
+            if (!response.isSuccessful) null else response.body()?.stats?.values?.flatten().orEmpty().map {
+                UsagePointEntity(periodStart = it.periodStart, bytes = it.totalTraffic)
             }
-            serverDao.clearNonManual()
-            serverDao.insertAll(merged)
-        }
+        }.getOrNull()
+        val info = entity.toDomain()
+        currentCoroutineContext().ensureActive()
+        // Once persistence starts, finish the local commit and credential write together.
+        withContext(NonCancellable) {
+            database.withTransaction {
+                subscriptionDao.upsert(entity)
 
-        runCatching {
-            val usageResp = api.getSubscriptionUsage("$baseSubUrl/usage")
-            if (usageResp.isSuccessful) {
-                val buckets = usageResp.body()?.stats?.values?.flatten().orEmpty()
-                usageDao.clearAll()
-                if (buckets.isNotEmpty()) {
-                    usageDao.insertAll(
-                        buckets.map {
-                            UsagePointEntity(periodStart = it.periodStart, bytes = it.totalTraffic)
-                        }
-                    )
+                // Preserve Manual-imported servers + existing favorites & latency metrics
+                if (parsedServers.isNotEmpty()) {
+                    val existingById = serverDao.getAll().associateBy { it.id }
+                    val merged = parsedServers.mapIndexed { index, srv ->
+                        val prev = existingById[srv.id]
+                        ServerEntity(
+                            id = srv.id,
+                            name = srv.name,
+                            protocol = srv.protocol.name,
+                            address = srv.address,
+                            port = srv.port,
+                            countryCode = srv.countryCode,
+                            flagEmoji = srv.flagEmoji,
+                            rawUri = srv.rawUri,
+                            rawXrayConfigJson = srv.rawXrayConfigJson,
+                            pingMs = prev?.pingMs,
+                            minPingMs = prev?.minPingMs,
+                            maxPingMs = prev?.maxPingMs,
+                            jitterMs = prev?.jitterMs ?: 0,
+                            packetLossPct = prev?.packetLossPct ?: 0,
+                            stabilityScore = prev?.stabilityScore ?: 0,
+                            isFavorite = prev?.isFavorite ?: false,
+                            groupName = groupLabel,
+                            sortOrder = index
+                        )
+                    }
+                    serverDao.clearNonManual()
+                    serverDao.insertAll(merged)
                 }
-            }
-        }
 
-        entity.toDomain()
+                if (usagePoints != null || saveCredentials) {
+                    usageDao.clearAll()
+                    usageDao.insertAll(usagePoints.orEmpty())
+                }
+                updateProfile(info)
+            }
+            if (saveCredentials) tokenStore.saveCredentials(credentials)
+        }
+        info
     }
 
     private fun SubscriptionEntity.toDomain() = SubscriptionInfo(

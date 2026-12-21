@@ -370,13 +370,17 @@ class ServersViewModel @Inject constructor(
 
     fun refreshFromPanel() {
         viewModelScope.launch {
+            if (isRefreshing.value) return@launch
             isRefreshing.value = true
             try {
                 syncSubscription()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Keep cached routes usable if a settings or storage read fails.
             } finally {
                 isRefreshing.value = false
             }
-            if (!serverRepository.pingProgress.value.isRunning) serverRepository.pingAllServers()
         }
     }
 

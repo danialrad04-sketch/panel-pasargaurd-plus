@@ -2,6 +2,10 @@ package com.pasarguard.vpn.data.local
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.CorruptionException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.retryWhen
+import java.io.IOException
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -95,7 +99,11 @@ class SettingsDataStore @Inject constructor(
     private val json: Json
 ) : SettingsRepository {
 
-    override val settings: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
+    override val settings: Flow<AppSettings> = context.settingsDataStore.data.retryWhen { cause, attempt ->
+        if (cause !is IOException || cause is CorruptionException || attempt >= 2) return@retryWhen false
+        delay(150L * (attempt + 1))
+        true
+    }.map { prefs ->
         val customRules = prefs[KEY_CUSTOM_ROUTING_RULES]?.let { raw ->
             runCatching { json.decodeFromString<List<CustomRoutingRule>>(raw) }.getOrDefault(emptyList())
         } ?: emptyList()

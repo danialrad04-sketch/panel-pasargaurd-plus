@@ -37,7 +37,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -65,6 +67,7 @@ class ServerRepositoryImpl @Inject constructor(
 
     @Volatile
     private var activeBatchJob: Job? = null
+    private val batchLock = Mutex()
 
     override fun observeServers(): Flow<List<VpnServer>> =
         serverDao.observeServers().map { entities ->
@@ -193,14 +196,20 @@ class ServerRepositoryImpl @Inject constructor(
 
     override fun cancelBatchPing() {
         activeBatchJob?.cancel()
-        activeBatchJob = null
-        _pingProgress.value = PingProgressState(isRunning = false, completed = 0, total = 0)
     }
 
     override suspend fun pingAllServers(): List<VpnServer> = withContext(Dispatchers.IO) {
-        val servers = getCachedServers().filterNot { it.isCommunityRoute }
-        if (servers.isEmpty()) return@withContext emptyList()
+        if (!batchLock.tryLock()) return@withContext emptyList()
+        try {
+            measureBatch()
+        } finally {
+            batchLock.unlock()
+        }
+    }
 
+    private suspend fun measureBatch(): List<VpnServer> {
+        val servers = getCachedServers().filterNot { it.isCommunityRoute }
+        if (servers.isEmpty()) return emptyList()
         val settings = settingsRepository.getSnapshot()
         val concurrency = settings.pingMaxConcurrency.coerceIn(1, 10)
         val limiter = Semaphore(permits = concurrency)
@@ -209,7 +218,7 @@ class ServerRepositoryImpl @Inject constructor(
         _pingProgress.value = PingProgressState(isRunning = true, completed = 0, total = servers.size)
         logBuffer.info("Ping", "Batch test started: ${servers.size} servers, mode=${settings.pingTestMode}, samples=${settings.pingSamplesPerServer}")
 
-        try {
+        return try {
             coroutineScope {
                 activeBatchJob = coroutineContext[Job]
                 servers.map { srv ->
@@ -217,11 +226,9 @@ class ServerRepositoryImpl @Inject constructor(
                         limiter.withPermit {
                             val metrics = measureAndPersistServer(srv, settings)
                             val done = completed.incrementAndGet()
-                            _pingProgress.value = PingProgressState(
-                                isRunning = true,
-                                completed = done,
-                                total = servers.size
-                            )
+                            _pingProgress.update { previous ->
+                                previous.copy(completed = maxOf(previous.completed, done))
+                            }
                             srv.copy(
                                 pingMs = metrics.avgMs,
                                 minPingMs = metrics.minMs,
