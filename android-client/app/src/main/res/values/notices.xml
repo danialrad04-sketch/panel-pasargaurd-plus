@@ -1,0 +1,11 @@
+<resources>
+    <string name="notice_servers">New servers (%1$d)</string>
+    <string name="notice_server_hint">These routes are available on your subscription. Choose one in Servers.</string>
+    <string name="notice_show_servers">View servers</string>
+    <string name="notice_new">New</string>
+    <string name="notice_next">Next (%1$d left)</string>
+    <string name="notice_seen">Got it</string>
+    <string name="notice_remaining">%1$s remaining</string>
+    <string name="notice_filter">New (%1$d)</string>
+    <string name="notice_order_time">Order placed · %1$s</string>
+</resources>

@@ -202,9 +202,16 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    private var lastRefresh = android.os.SystemClock.elapsedRealtime()
+
+    fun refreshOnReturn() {
+        if (android.os.SystemClock.elapsedRealtime() - lastRefresh >= 60_000L) refreshSubscription()
+    }
+
     fun refreshSubscription() {
         viewModelScope.launch {
             if (isRefreshing.value) return@launch
+            lastRefresh = android.os.SystemClock.elapsedRealtime()
             isRefreshing.value = true
             try {
                 transientError.value = if (syncSubscription().isSuccess) null else "SYNC_FAILED"
@@ -269,6 +276,7 @@ fun HomeScreen(
     viewModel: HomeViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    androidx.lifecycle.compose.LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshOnReturn() }
     val context = LocalContext.current
     var permissionDenied by remember { androidx.compose.runtime.mutableStateOf(false) }
     val vpnPermissionLauncher = rememberLauncherForActivityResult(

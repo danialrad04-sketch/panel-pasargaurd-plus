@@ -381,6 +381,11 @@ fun SubscriptionScreen(
                                 style = MaterialTheme.typography.titleMedium, color = Color(0xFFB4E6FF)
                             )
                         }
+                        sub.remainingTrafficBytes?.let { remaining ->
+                            Text(stringResource(R.string.notice_remaining, Formatters.formatBytes(remaining, persianDigits)),
+                                color = if (fraction >= .9f) Color(0xFFFFDF9F) else Color(0xFFB4E6FF),
+                                style = MaterialTheme.typography.titleSmall)
+                        }
                     } else Spacer(Modifier.height(12.dp))
                     Text(formatLiveCountdown(sub, nowEpochSec, isPersian, persianDigits),
                         style = MaterialTheme.typography.bodyMedium, color = Color.White)

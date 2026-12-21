@@ -729,6 +729,14 @@ private fun WaitingConfirmationStep(
                     color = colors.textSecondary,
                     textAlign = TextAlign.Center
                 )
+                if (order.createdAtMs > 0) {
+                    val created = remember(order.createdAtMs) {
+                        java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
+                            .format(java.util.Date(order.createdAtMs))
+                    }
+                    Text(stringResource(R.string.notice_order_time, created),
+                        style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+                }
                 Spacer(Modifier.height(Spacing.lg))
                 BillingButton(
                     text = stringResource(if (isCheckingStatus) R.string.billing_status_checking else R.string.renew_check_again),

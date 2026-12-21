@@ -141,7 +141,21 @@ fun AppNavHost(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
-    ServiceStatusHost(onOpenStatus = { navController.navigate(Routes.SERVICE_STATUS) { launchSingleTop = true } }) {
+    fun openNoticeAction(action: String) {
+        val target = when (action) {
+            "renew" -> Routes.RENEWAL
+            "support" -> Routes.SUPPORT
+            "servers" -> Routes.SERVERS
+            else -> return
+        }
+        navController.navigate(target) { launchSingleTop = true }
+    }
+
+    ServiceStatusHost(
+        onOpenStatus = { navController.navigate(Routes.SERVICE_STATUS) { launchSingleTop = true } },
+        showNotices = currentRoute == Routes.HOME,
+        onAction = ::openNoticeAction
+    ) {
         val dockDestinations = listOf(
             DockDestination(Routes.HOME, R.string.nav_home, Icons.Rounded.Home),
             DockDestination(Routes.SERVERS, R.string.nav_servers, Icons.Rounded.Dns),
@@ -288,15 +302,7 @@ fun AppNavHost(
                         suggestionOrder = entry.arguments?.getString("orderId")?.takeIf { it.matches(Regex("[a-f0-9]{32}")) })
                 }
                 composable(Routes.SERVICE_STATUS) {
-                    ServiceStatusScreen(onBack = { navController.popBackStack() }, onAction = { action ->
-                        val target = when (action) {
-                            "renew" -> Routes.RENEWAL
-                            "support" -> Routes.SUPPORT
-                            "servers" -> Routes.SERVERS
-                            else -> null
-                        }
-                        if (target != null) navController.navigate(target) { launchSingleTop = true }
-                    })
+                    ServiceStatusScreen(onBack = { navController.popBackStack() }, onAction = ::openNoticeAction)
                 }
 
                 composable(Routes.ACCOUNT) {

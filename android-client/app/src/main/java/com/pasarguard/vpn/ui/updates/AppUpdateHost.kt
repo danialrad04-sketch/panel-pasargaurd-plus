@@ -55,6 +55,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+internal val LocalUpdateVisible = androidx.compose.runtime.compositionLocalOf { false }
 val LocalCheckForUpdates = staticCompositionLocalOf<(() -> Unit)?> { null }
 
 data class AutoDownloadSetting(val enabled: Boolean, val onChange: (Boolean) -> Unit)
@@ -153,6 +154,7 @@ fun AppUpdateHost(checker: UpdateChecker, content: @Composable () -> Unit) {
     }
 
     CompositionLocalProvider(
+        LocalUpdateVisible provides showDialog,
         LocalCheckForUpdates provides if (checker.isConfigured) ({ check(manual = true) }) else null,
         LocalAutoDownloadSetting provides if (checker.isConfigured) AutoDownloadSetting(autoDownload) {
             autoDownload = it
@@ -194,7 +196,12 @@ fun AppUpdateHost(checker: UpdateChecker, content: @Composable () -> Unit) {
                             fraction != null -> stringResource(R.string.update_download_progress, (100 * fraction).toInt())
                             else -> stringResource(R.string.update_downloading)
                         }
-                        Text(label, style = MaterialTheme.typography.bodySmall)
+                        if (downloading && received in 1L until total && !checking) {
+                            val context = LocalContext.current
+                            val bytes = Formatter.formatShortFileSize(context, received)
+                            val size = Formatter.formatShortFileSize(context, total)
+                            Text("$label  ·  ⁦$bytes / $size⁩", style = MaterialTheme.typography.bodySmall)
+                        } else Text(label, style = MaterialTheme.typography.bodySmall)
                     } else if (ready && message == null) {
                         Text(stringResource(R.string.update_verified), style = MaterialTheme.typography.bodyMedium)
                     }

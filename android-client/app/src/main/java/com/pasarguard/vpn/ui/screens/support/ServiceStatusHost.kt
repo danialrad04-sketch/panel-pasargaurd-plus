@@ -29,6 +29,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.pasarguard.vpn.data.repository.NewServerAlerts
+import com.pasarguard.vpn.ui.components.PasarDialog
+import com.pasarguard.vpn.ui.updates.LocalCheckForUpdates
+import com.pasarguard.vpn.ui.updates.LocalUpdateVisible
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -58,8 +63,13 @@ class ServiceStatusViewModel @Inject constructor(
     val repository: SupportRepository,
     controller: VpnController,
     settings: com.pasarguard.vpn.domain.repository.SettingsRepository,
+    val alerts: NewServerAlerts,
     servers: ServerRepository
 ) : ViewModel() {
+    val added = combine(alerts.pending, servers.observeServers()) { ids, available ->
+        available.filter { it.id in ids }
+    }.distinctUntilChanged()
+
     private val preferredEndpoint = combine(
         settings.settings.map { it.selectedServerId }.distinctUntilChanged(),
         servers.observeServers()
@@ -83,6 +93,8 @@ private val ServiceIncident.key get() = "$id:$revision"
 @Composable
 fun ServiceStatusHost(
     onOpenStatus: () -> Unit,
+    showNotices: Boolean,
+    onAction: (String) -> Unit,
     viewModel: ServiceStatusViewModel = hiltViewModel(),
     content: @Composable () -> Unit
 ) {
@@ -121,13 +133,107 @@ fun ServiceStatusHost(
                 it.start_ms <= now && (it.end_ms == 0L || now < it.end_ms)
         }.distinctBy { it.id })
     }
+    fun mark(list: List<ServiceIncident>) {
+        val activeKeys = status.items.mapTo(hashSetOf()) { it.key }
+        read = (read + list.map { it.key }).intersect(activeKeys)
+        prefs.edit().putStringSet("seen", read).apply()
+    }
+    val additions by viewModel.added.collectAsStateWithLifecycle(initialValue = emptyList())
+    val recent by viewModel.alerts.recent.collectAsStateWithLifecycle()
     CompositionLocalProvider(
         LocalServiceStatus provides visible, LocalOpenStatus provides onOpenStatus,
         LocalRead provides read, LocalReload provides { ServiceMessaging.refresh.value++ },
-        LocalMark provides { list ->
-            read = (read + list.map { it.key }).intersect(visible.items.map { it.key }.toSet())
-            prefs.edit().putStringSet("seen", read).apply()
-        }, content = content
+        LocalMark provides ::mark, LocalNewServers provides recent, content = content
+    )
+    val pending = visible.items.filter { !visible.stale && it.status == "investigating" && it.key !in read }
+    if (showNotices && !LocalUpdateVisible.current && (pending.isNotEmpty() || additions.isNotEmpty())) {
+        LaunchNotices(pending, additions, onAction = onAction, onRead = ::mark,
+            onAcknowledgeServers = { viewModel.alerts.dismiss(additions.mapTo(hashSetOf()) { it.id }) })
+    }
+}
+
+internal val LocalNewServers = compositionLocalOf { emptySet<String>() }
+
+private fun ServiceIncident.actionLabel() = when (action) {
+    "support" -> R.string.support_center
+    "update" -> R.string.settings_check_updates
+    "servers" -> R.string.nav_servers
+    "renew" -> R.string.renew_title
+    else -> null
+}
+
+@Composable
+private fun LaunchNotices(
+    messages: List<ServiceIncident>,
+    additions: List<VpnServer>,
+    onAction: (String) -> Unit,
+    onRead: (List<ServiceIncident>) -> Unit,
+    onAcknowledgeServers: () -> Unit
+) {
+    val update = LocalCheckForUpdates.current
+    val first = messages.firstOrNull()
+    val count = messages.size + if (additions.isEmpty()) 0 else 1
+    val action = first?.action ?: "servers"
+    val label = if (first == null) R.string.notice_show_servers else first.actionLabel()
+    fun acknowledge() {
+        if (first == null) onAcknowledgeServers() else onRead(listOf(first))
+    }
+    PasarDialog(
+        onDismissRequest = ::acknowledge,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Rounded.Notifications, null, tint = first?.tint() ?: MaterialTheme.colorScheme.primary)
+                Text(first?.title ?: stringResource(R.string.notice_servers, additions.size),
+                    Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (first != null) {
+                    val priority = when (first.priority) {
+                        "urgent" -> R.string.inbox_urgent
+                        "important" -> R.string.inbox_important
+                        else -> R.string.inbox_news
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Badge(containerColor = first.tint().copy(alpha = .14f), contentColor = first.tint()) {
+                            Text(stringResource(priority), Modifier.padding(4.dp))
+                        }
+                        val time = maxOf(first.updated, first.start_ms)
+                        if (time > 0) Text(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                            .format(Date(time)), style = MaterialTheme.typography.labelMedium)
+                    }
+                    Text(first.body, style = MaterialTheme.typography.bodyLarge)
+                    if (first.guidance.isNotBlank()) Surface(color = first.tint().copy(alpha = .08f),
+                        shape = RoundedCornerShape(16.dp)) {
+                        Text(first.guidance, Modifier.fillMaxWidth().padding(14.dp))
+                    }
+                } else {
+                    Text(stringResource(R.string.notice_server_hint))
+                    additions.forEach { server ->
+                        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.primary.copy(.09f)) {
+                            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(server.flagEmoji)
+                                Text(server.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                                Text(server.protocol.label, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (label != null && (action != "update" || update != null)) Button(onClick = {
+                acknowledge()
+                if (action == "update") update?.invoke() else onAction(action)
+            }) { Text(stringResource(label)) }
+        },
+        dismissButton = {
+            TextButton(onClick = ::acknowledge) {
+                Text(if (count > 1) stringResource(R.string.notice_next, count - 1) else stringResource(R.string.notice_seen))
+            }
+        }
     )
 }
 
@@ -245,13 +351,7 @@ fun ServiceStatusScreen(onBack: () -> Unit, onAction: (String) -> Unit = {}) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                     if (expanded) {
                         if (item.guidance.isNotBlank()) Text(item.guidance, Modifier.padding(top = 12.dp), color = tint)
-                        val action = when (item.action) {
-                            "support" -> R.string.support_center
-                            "update" -> R.string.settings_check_updates
-                            "servers" -> R.string.nav_servers
-                            "renew" -> R.string.renew_title
-                            else -> null
-                        }
+                        val action = item.actionLabel()
                         if (action != null && item.status != "resolved") Button(
                             modifier = Modifier.padding(top = 12.dp),
                             enabled = item.action != "update" || update != null,

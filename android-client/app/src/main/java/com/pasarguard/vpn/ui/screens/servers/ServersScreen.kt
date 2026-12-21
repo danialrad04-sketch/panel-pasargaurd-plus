@@ -418,7 +418,13 @@ fun ServersScreen(
     val detailHistory by viewModel.selectedDetailHistory.collectAsStateWithLifecycle()
     val communityImport by viewModel.communityImport.collectAsStateWithLifecycle()
     var community by rememberSaveable { mutableStateOf(false) }
-    val routes = remember(state.servers, community) { state.servers.filter { it.isCommunityRoute == community } }
+    val newServers = com.pasarguard.vpn.ui.screens.support.LocalNewServers.current
+    var onlyNew by rememberSaveable { mutableStateOf(false) }
+    val newCount = state.servers.count { it.id in newServers }
+    val routes = remember(state.servers, community, newServers, onlyNew) {
+        val matching = state.servers.filter { it.isCommunityRoute == community }
+        if (onlyNew && !community && newCount > 0) matching.filter { it.id in newServers } else matching
+    }
     var confirmCommunity by remember { mutableStateOf<VpnServer?>(null) }
     val colors = PasarGuardTheme.colors
     val persianDigits = LocalPersianDigits.current
@@ -498,6 +504,11 @@ fun ServersScreen(
                 }
                 item(key = "route_filters") {
                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (!community && newCount > 0) FilterChip(
+                            selected = onlyNew,
+                            onClick = { onlyNew = !onlyNew },
+                            label = { Text(stringResource(R.string.notice_filter, newCount)) }
+                        )
                         FilterChip(
                             selected = state.filter == ServerFilter.FAVORITES,
                             onClick = {
@@ -1025,6 +1036,10 @@ private fun ServerListCard(
                     showOutline = false, description = if (isSelected) stringResource(R.string.net_selected) else null)
             }
             Column(Modifier.weight(1f)) {
+                if (server.id in com.pasarguard.vpn.ui.screens.support.LocalNewServers.current) {
+                    Text(stringResource(R.string.notice_new), color = colors.statusConnected,
+                        style = MaterialTheme.typography.labelMedium)
+                }
                 Text(server.name, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(

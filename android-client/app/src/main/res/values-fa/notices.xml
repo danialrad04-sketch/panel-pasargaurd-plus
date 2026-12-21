@@ -1,0 +1,11 @@
+<resources>
+    <string name="notice_servers">%1$d سرور تازه اضافه شد</string>
+    <string name="notice_server_hint">این مسیرها به اشتراک شما اضافه شده‌اند. برای اتصال، یکی را در بخش سرورها انتخاب کنید.</string>
+    <string name="notice_show_servers">مشاهدهٔ سرورها</string>
+    <string name="notice_new">جدید</string>
+    <string name="notice_next">بعدی (%1$d پیام دیگر)</string>
+    <string name="notice_seen">متوجه شدم</string>
+    <string name="notice_remaining">حجم باقی‌مانده  ·  %1$s</string>
+    <string name="notice_filter">جدید (%1$d)</string>
+    <string name="notice_order_time">ثبت سفارش  ·  %1$s</string>
+</resources>

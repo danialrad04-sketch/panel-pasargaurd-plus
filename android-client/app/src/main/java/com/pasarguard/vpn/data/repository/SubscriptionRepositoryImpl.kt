@@ -55,6 +55,7 @@ class SubscriptionRepositoryImpl @Inject constructor(
     private val tokenStore: SecureTokenStore,
     private val settingsRepository: SettingsRepository,
     private val database: PasarGuardDatabase,
+    private val alerts: NewServerAlerts,
     private val subscriptionDao: SubscriptionDao,
     private val profileDao: SubscriptionProfileDao,
     private val serverDao: ServerDao,
@@ -185,6 +186,7 @@ class SubscriptionRepositoryImpl @Inject constructor(
                 serverDao.clearAll()
                 usageDao.clearAll()
             }
+            alerts.reset()
             tokenStore.clear()
         }
     }
@@ -341,6 +343,7 @@ class SubscriptionRepositoryImpl @Inject constructor(
         currentCoroutineContext().ensureActive()
         // Once persistence starts, finish the local commit and credential write together.
         withContext(NonCancellable) {
+            var changes: Pair<Collection<ServerEntity>, List<ServerEntity>>? = null
             database.withTransaction {
                 subscriptionDao.upsert(entity)
 
@@ -372,6 +375,7 @@ class SubscriptionRepositoryImpl @Inject constructor(
                     }
                     serverDao.clearNonManual()
                     serverDao.insertAll(merged)
+                    changes = existingById.values to merged
                 }
 
                 if (usagePoints != null || saveCredentials) {
@@ -380,7 +384,12 @@ class SubscriptionRepositoryImpl @Inject constructor(
                 }
                 updateProfile(info)
             }
-            if (saveCredentials) tokenStore.saveCredentials(credentials)
+            if (saveCredentials) {
+                alerts.reset()
+                tokenStore.saveCredentials(credentials)
+            } else {
+                changes?.let { (previous, current) -> alerts.synced(previous, current) }
+            }
         }
         info
     }
