@@ -25,7 +25,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun EndpointScreen(source: VpnServer, tester: EndpointTester, close: () -> Unit) {
+internal fun EndpointScreen(source: VpnServer, tester: EndpointTester, onRestore: (VpnServer) -> Unit, close: () -> Unit) {
     val colors = PasarGuardTheme.colors
     val scope = rememberCoroutineScope()
     var input by remember { mutableStateOf("") }
@@ -35,6 +35,8 @@ internal fun EndpointScreen(source: VpnServer, tester: EndpointTester, close: ()
     }
     val valid = hosts.size in 1..6 && hosts.all(::validEndpoint)
     var running by remember { mutableStateOf(false) }
+    var recovering by remember { mutableStateOf(false) }
+    var restored by remember { mutableStateOf<EndpointResult?>(null) }
     var saving by remember { mutableStateOf(false) }
     var message by remember { mutableIntStateOf(0) }
     var selected by remember { mutableStateOf<EndpointResult?>(null) }
@@ -58,8 +60,32 @@ internal fun EndpointScreen(source: VpnServer, tester: EndpointTester, close: ()
                 Text(source.name, color = colors.textPrimary, style = MaterialTheme.typography.titleMedium)
                 Text("${source.address} · ${source.port}  /  ${source.transportLabel} · TLS",
                     color = colors.textSecondary)
+                if (remember(source.address) { CloudflareNetwork.contains(source.address) }) {
+                    Text(stringResource(R.string.endpoint_cloudflare), color = colors.statusConnected)
+                }
                 Text(stringResource(R.string.endpoint_hint), color = colors.textPrimary)
             }
+            OutlinedButton(modifier = Modifier.fillMaxWidth(), enabled = !running && !saving, onClick = {
+                message = 0
+                running = true
+                recovering = true
+                scope.launch {
+                    try {
+                        restored = tester.recover(source)
+                        if (restored == null) message = R.string.endpoint_no_backup
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        message = R.string.endpoint_failed
+                    } finally {
+                        running = false
+                        recovering = false
+                    }
+                }
+            }) {
+                Text(stringResource(if (recovering) R.string.endpoint_searching else R.string.endpoint_recover))
+            }
+            if (message != 0) Text(stringResource(message), color = colors.textPrimary)
             OutlinedTextField(
                 value = input, onValueChange = {
                     input = it.take(1600)
@@ -90,11 +116,10 @@ internal fun EndpointScreen(source: VpnServer, tester: EndpointTester, close: ()
                         } finally { running = false }
                     }
                 }) {
-                Text(if (running) stringResource(R.string.endpoint_progress, results.size, hosts.size)
+                Text(if (running && !recovering) stringResource(R.string.endpoint_progress, results.size, hosts.size)
                     else stringResource(R.string.endpoint_test))
             }
             if (running) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (message != 0) Text(stringResource(message), color = colors.textPrimary)
             for (host in hosts.filter { it in results }.sortedBy { results[it]?.delay ?: Int.MAX_VALUE }) {
                 val result = results[host]
                 Surface(shape = RoundedCornerShape(18.dp), color = colors.glassSurface) {
@@ -111,6 +136,18 @@ internal fun EndpointScreen(source: VpnServer, tester: EndpointTester, close: ()
             }
             Spacer(Modifier.height(96.dp))
         }
+    }
+    restored?.let { match ->
+        AlertDialog(onDismissRequest = { restored = null },
+            title = { Text(stringResource(R.string.endpoint_recover)) },
+            text = { Text(stringResource(R.string.endpoint_restore_confirm, match.server.address, match.delay)) },
+            dismissButton = { TextButton(onClick = { restored = null }) { Text(stringResource(android.R.string.cancel)) } },
+            confirmButton = {
+                Button(onClick = {
+                    restored = null
+                    onRestore(match.server)
+                }) { Text(stringResource(android.R.string.ok)) }
+            })
     }
     selected?.let { result ->
         AlertDialog(onDismissRequest = { selected = null },

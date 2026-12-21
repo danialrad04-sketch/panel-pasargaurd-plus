@@ -12,4 +12,9 @@
     <string name="endpoint_saved">Copy saved to your servers.</string>
     <string name="endpoint_exists">Already saved.</string>
     <string name="endpoint_error">Could not save. Try again.</string>
+    <string name="endpoint_cloudflare">Cloudflare · Listed IP address</string>
+    <string name="endpoint_recover">Recover from saved routes</string>
+    <string name="endpoint_searching">Checking saved routes…</string>
+    <string name="endpoint_no_backup">No working manual copy with matching settings found. Enter a trusted host below.</string>
+    <string name="endpoint_restore_confirm">%1$s responded in %2$d ms. Select this saved route? An active connection will reconnect.</string>
 </resources>

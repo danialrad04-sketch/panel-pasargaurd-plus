@@ -12,6 +12,10 @@ import java.net.Inet6Address
 import java.net.InetAddress
 import javax.inject.Inject
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.CancellationException
 
 internal fun VpnServer.supportsEndpointTest(): Boolean {
     if (isCommunityRoute || rawXrayConfigJson != null || securityLabel != "TLS") return false
@@ -37,6 +41,27 @@ class EndpointTester @Inject constructor(
     private val core: XrayCore,
     private val dao: ServerDao
 ) {
+    suspend fun recover(source: VpnServer): EndpointResult? = withContext(Dispatchers.IO) {
+        require(source.supportsEndpointTest())
+        val saved = dao.getAll().asSequence()
+            .filter { it.id != source.id && it.groupName == "Manual" && it.port == source.port &&
+                it.protocol == source.protocol.name && it.rawXrayConfigJson == null }
+            .mapNotNull { row -> parser.parseSingleUri(row.rawUri)?.copy(id = row.id, groupName = row.groupName) }
+            .filter { it.config == source.config && it.address != source.address }
+            .distinctBy { it.address }
+            .take(6)
+        for (candidate in saved) {
+            ensureActive()
+            val result = try {
+                verify(candidate)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) { null }
+            if (result != null) return@withContext result
+        }
+        null
+    }
+
     suspend fun test(source: VpnServer, host: String): EndpointResult? {
         require(source.supportsEndpointTest() && validEndpoint(host))
         val uri = Uri.parse(source.rawUri)
@@ -49,6 +74,10 @@ class EndpointTester @Inject constructor(
         val candidate = parser.parseSingleUri(link) ?: return null
         if (candidate.config != source.config || candidate.port != source.port ||
             candidate.address.removeSurrounding("[", "]") != host) return null
+        return verify(candidate)
+    }
+
+    private suspend fun verify(candidate: VpnServer): EndpointResult? {
         val delay = withTimeoutOrNull(12000) {
             core.strictUrlTest(candidate, "https://www.gstatic.com/generate_204")
         } ?: return null

@@ -12,4 +12,9 @@
     <string name="endpoint_saved">کپی در فهرست سرورها ذخیره شد.</string>
     <string name="endpoint_exists">این مسیر قبلاً ذخیره شده است.</string>
     <string name="endpoint_error">ذخیره انجام نشد. دوباره تلاش کنید.</string>
+    <string name="endpoint_cloudflare">Cloudflare · آی‌پی در فهرست رسمی</string>
+    <string name="endpoint_recover">بازیابی از مسیرهای ذخیره‌شده</string>
+    <string name="endpoint_searching">در حال بررسی مسیرهای ذخیره‌شده…</string>
+    <string name="endpoint_no_backup">کپی دستی سالم با تنظیمات یکسان پیدا نشد. یک مقصد مورد اعتماد وارد کنید.</string>
+    <string name="endpoint_restore_confirm">مسیر %1$s در %2$d میلی‌ثانیه پاسخ داد. این مسیر انتخاب شود؟ اگر متصل باشید، اتصال دوباره برقرار می‌شود.</string>
 </resources>

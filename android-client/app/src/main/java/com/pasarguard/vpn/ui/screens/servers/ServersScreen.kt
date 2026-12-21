@@ -432,7 +432,10 @@ fun ServersScreen(
 
     var testing by remember { mutableStateOf<VpnServer?>(null) }
     testing?.let { server ->
-        EndpointScreen(server, viewModel.endpointTester) { testing = null }
+        EndpointScreen(server, viewModel.endpointTester, onRestore = { restored ->
+            testing = null
+            viewModel.selectServer(restored, onServerChosen)
+        }) { testing = null }
         return
     }
 
