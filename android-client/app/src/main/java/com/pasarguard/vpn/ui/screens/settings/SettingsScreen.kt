@@ -1,5 +1,8 @@
 package com.pasarguard.vpn.ui.screens.settings
 
+import com.pasarguard.vpn.vpn.core.SingBoxCore
+import com.pasarguard.vpn.ui.components.MotionCheck
+
 import com.pasarguard.vpn.ui.components.AtlasPlate
 import com.pasarguard.vpn.ui.components.Plate
 import com.pasarguard.vpn.ui.components.PasarSheetHandle
@@ -145,7 +148,8 @@ import javax.inject.Inject
 class SettingsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val logoutUseCase: LogoutUseCase,
-    private val xrayCore: XrayCore
+    private val xrayCore: XrayCore,
+    private val singBoxCore: SingBoxCore
 ) : ViewModel() {
 
     val settings: StateFlow<AppSettings> = settingsRepository.settings.stateIn(
@@ -155,6 +159,7 @@ class SettingsViewModel @Inject constructor(
     )
 
     val xrayVersion: String by lazy { xrayCore.versionInfo() }
+    val singBoxAvailable: Boolean by lazy { singBoxCore.isAvailable() }
 
     fun setLanguage(language: AppLanguage) {
         viewModelScope.launch {
@@ -556,10 +561,20 @@ fun SettingsScreen(
                     ).forEach { (pref, resId) ->
                         FilterChip(
                             selected = settings.corePreference == pref,
+                            enabled = pref != CorePreference.SING_BOX || viewModel.singBoxAvailable,
                             onClick = { viewModel.setCorePreference(pref) },
+                            leadingIcon = if (settings.corePreference == pref &&
+                                (pref != CorePreference.SING_BOX || viewModel.singBoxAvailable)) {
+                                { MotionCheck(true, colors.statusConnected, Modifier.size(18.dp), showOutline = false) }
+                            } else null,
                             label = { Text(stringResource(resId)) }
                         )
                     }
+                }
+
+                if (!viewModel.singBoxAvailable) {
+                    Text(stringResource(R.string.route_singbox_unavailable),
+                        style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
                 }
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = Spacing.sm), color = colors.glassBorderTop)

@@ -1,5 +1,17 @@
 package com.pasarguard.vpn.ui.screens.servers
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.Router
+import androidx.compose.material.icons.automirrored.rounded.Send
+import com.pasarguard.vpn.domain.model.CommunitySource
+import com.pasarguard.vpn.ui.components.StatusDial
+import kotlinx.coroutines.CancellationException
+
 import com.pasarguard.vpn.ui.components.MotionCheck
 
 import com.pasarguard.vpn.ui.components.PasarSheetHandle
@@ -30,7 +42,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import com.pasarguard.vpn.ui.screens.diagnostics.NetworkHeader
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -59,8 +70,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
@@ -68,7 +77,6 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.QrCode2
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
@@ -151,16 +159,21 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 import kotlin.math.roundToInt
 
-enum class ServerFilter { ALL, FAVORITES, VLESS, VMESS, TROJAN, SHADOWSOCKS }
+enum class ServerFilter { ALL, FAVORITES, VLESS, VMESS, TROJAN, SHADOWSOCKS, HYSTERIA2, TUIC, WIREGUARD }
 
 data class ServersUiState(
     val servers: List<VpnServer> = emptyList(),
     val selectedServerId: String? = null,
-    val query: String = "",
     val filter: ServerFilter = ServerFilter.ALL,
     val settings: AppSettings = AppSettings(),
     val pingProgress: PingProgressState = PingProgressState(),
     val isRefreshing: Boolean = false
+)
+
+data class CommunityImport(
+    val loading: CommunitySource? = null,
+    val result: Int? = null,
+    val failed: Boolean = false
 )
 
 @HiltViewModel
@@ -172,7 +185,6 @@ class ServersViewModel @Inject constructor(
     private val syncSubscription: SyncSubscriptionUseCase
 ) : ViewModel() {
 
-    private val query = MutableStateFlow("")
     private val filter = MutableStateFlow(ServerFilter.ALL)
     private val isRefreshing = MutableStateFlow(false)
 
@@ -182,7 +194,6 @@ class ServersViewModel @Inject constructor(
     val uiState: StateFlow<ServersUiState> = combine(
         serverRepository.observeServers(),
         settingsRepository.settings,
-        query,
         filter,
         serverRepository.pingProgress,
         isRefreshing
@@ -190,16 +201,11 @@ class ServersViewModel @Inject constructor(
         @Suppress("UNCHECKED_CAST")
         val servers = values[0] as List<VpnServer>
         val settings = values[1] as AppSettings
-        val q = values[2] as String
-        val f = values[3] as ServerFilter
-        val progress = values[4] as PingProgressState
-        val refreshing = values[5] as Boolean
+        val f = values[2] as ServerFilter
+        val progress = values[3] as PingProgressState
+        val refreshing = values[4] as Boolean
 
         val filtered = servers.filter { srv ->
-            val matchesQuery = q.isBlank() ||
-                srv.name.contains(q, ignoreCase = true) ||
-                srv.countryCode.contains(q, ignoreCase = true) ||
-                srv.protocol.label.contains(q, ignoreCase = true)
             val matchesFilter = when (f) {
                 ServerFilter.ALL -> true
                 ServerFilter.FAVORITES -> srv.isFavorite
@@ -207,9 +213,12 @@ class ServersViewModel @Inject constructor(
                 ServerFilter.VMESS -> srv.protocol == ProxyProtocol.VMESS
                 ServerFilter.TROJAN -> srv.protocol == ProxyProtocol.TROJAN
                 ServerFilter.SHADOWSOCKS -> srv.protocol == ProxyProtocol.SHADOWSOCKS
+                ServerFilter.HYSTERIA2 -> srv.protocol == ProxyProtocol.HYSTERIA2
+                ServerFilter.TUIC -> srv.protocol == ProxyProtocol.TUIC
+                ServerFilter.WIREGUARD -> srv.protocol == ProxyProtocol.WIREGUARD
             }
             val matchesDead = !settings.hideDeadServers || srv.pingMs == null || srv.pingMs > 0
-            matchesQuery && matchesFilter && matchesDead
+            matchesFilter && matchesDead
         }
 
         val sorted = when (settings.serverSortMode) {
@@ -241,7 +250,6 @@ class ServersViewModel @Inject constructor(
         ServersUiState(
             servers = sorted,
             selectedServerId = settings.selectedServerId,
-            query = q,
             filter = f,
             settings = settings,
             pingProgress = progress,
@@ -249,7 +257,23 @@ class ServersViewModel @Inject constructor(
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ServersUiState())
 
-    fun onQueryChange(value: String) { query.value = value }
+    private val _communityImport = MutableStateFlow(CommunityImport())
+    val communityImport = _communityImport.asStateFlow()
+
+    fun importCommunity(source: CommunitySource) {
+        if (_communityImport.value.loading != null) return
+        _communityImport.value = CommunityImport(loading = source)
+        viewModelScope.launch {
+            try {
+                _communityImport.value = CommunityImport(result = serverRepository.importCommunityRoutes(source))
+            } catch (cancelled: CancellationException) {
+                _communityImport.value = CommunityImport()
+                throw cancelled
+            } catch (_: Exception) {
+                _communityImport.value = CommunityImport(failed = true)
+            }
+        }
+    }
     fun onFilterChange(newFilter: ServerFilter) { filter.value = newFilter }
 
     fun setSortMode(mode: ServerSortMode) {
@@ -347,9 +371,12 @@ class ServersViewModel @Inject constructor(
     fun refreshFromPanel() {
         viewModelScope.launch {
             isRefreshing.value = true
-            syncSubscription()
-            isRefreshing.value = false
-            serverRepository.pingAllServers()
+            try {
+                syncSubscription()
+            } finally {
+                isRefreshing.value = false
+            }
+            if (!serverRepository.pingProgress.value.isRunning) serverRepository.pingAllServers()
         }
     }
 
@@ -384,6 +411,10 @@ fun ServersScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val reducedMotion = rememberReduceMotion()
     val detailHistory by viewModel.selectedDetailHistory.collectAsStateWithLifecycle()
+    val communityImport by viewModel.communityImport.collectAsStateWithLifecycle()
+    var community by rememberSaveable { mutableStateOf(false) }
+    val routes = remember(state.servers, community) { state.servers.filter { it.isCommunityRoute == community } }
+    var confirmCommunity by remember { mutableStateOf<VpnServer?>(null) }
     val colors = PasarGuardTheme.colors
     val persianDigits = LocalPersianDigits.current
     val context = LocalContext.current
@@ -403,7 +434,7 @@ fun ServersScreen(
     DeepSpaceBackground {
         PullToRefreshBox(
             isRefreshing = state.isRefreshing,
-            onRefresh = viewModel::refreshFromPanel,
+            onRefresh = { if (!community) viewModel.refreshFromPanel() },
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
@@ -432,73 +463,26 @@ fun ServersScreen(
                         }
                     }
                 }
-                item(key = "auto_best") {
-                    val auto = state.selectedServerId == null
-                    val shape = RoundedCornerShape(24.dp)
-                    GlassCard(
-                        modifier = Modifier.fillMaxWidth().semantics { selected = auto }
-                            .then(if (auto) Modifier.border(1.dp, colors.heroEnd.copy(.72f), shape) else Modifier),
-                        contentPadding = PaddingValues(0.dp),
-                        cornerRadius = 24.dp,
-                        onClick = { viewModel.selectAutoBest(onServerChosen) }
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth()
-                                .background(Brush.linearGradient(listOf(
-                                    colors.heroEnd.copy(.17f), colors.accentViolet.copy(.05f)
-                                )), shape)
-                                .padding(16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Icon(
-                                        if (auto) Icons.Rounded.CheckCircle else Icons.Rounded.AutoAwesome,
-                                        if (auto) stringResource(R.string.net_selected) else null,
-                                        Modifier.size(19.dp), tint = colors.heroEnd
-                                    )
-                                    Text(stringResource(R.string.net_auto),
-                                        style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-                                }
-                                Text(stringResource(when (state.settings.autoSelectMode) {
-                                    AutoSelectMode.SMART -> R.string.auto_mode_smart
-                                    AutoSelectMode.LOWEST_PING -> R.string.auto_mode_lowest_ping
-                                    AutoSelectMode.MOST_STABLE -> R.string.auto_mode_most_stable
-                                    AutoSelectMode.ROUND_ROBIN_TOP_N -> R.string.auto_mode_round_robin
-                                }), style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
-                            }
-                            AtlasRoutes(Modifier.size(92.dp, 72.dp))
-                        }
+                item(key = "route_source") {
+                    RouteSourcePicker(community) { showCommunity ->
+                        community = showCommunity
+                        viewModel.onFilterChange(ServerFilter.ALL)
                     }
                 }
-                item(key = "network_search") {
-                    OutlinedTextField(
-                        value = state.query,
-                        onValueChange = viewModel::onQueryChange,
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = {
-                            Text(stringResource(R.string.servers_search_hint), maxLines = 1,
-                                overflow = TextOverflow.Ellipsis)
-                        },
-                        leadingIcon = { Icon(Icons.Rounded.Search, null) },
-                        trailingIcon = {
-                            if (state.query.isNotEmpty()) {
-                                IconButton(onClick = { viewModel.onQueryChange("") }) {
-                                    Icon(Icons.Rounded.Close, stringResource(R.string.net_clear))
-                                }
-                            }
-                        },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            unfocusedContainerColor = colors.glassSurface,
-                            focusedContainerColor = colors.glassSurface,
-                            unfocusedBorderColor = colors.glassBorderTop
-                        ),
-                        singleLine = true,
-                        shape = RoundedCornerShape(19.dp)
-                    )
-                    Spacer(Modifier.height(Spacing.xs))
+                if (community) {
+                    item(key = "community_sources") {
+                        CommunitySources(communityImport, viewModel::importCommunity)
+                    }
+                } else {
+                    item(key = "auto_best") {
+                        RouteDeckHero(
+                            active = state.selectedServerId == null,
+                            mode = state.settings.autoSelectMode,
+                            onAuto = { viewModel.selectAutoBest(onServerChosen) }
+                        )
+                    }
+                }
+                item(key = "route_filters") {
                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         FilterChip(
                             selected = state.filter == ServerFilter.FAVORITES,
@@ -522,7 +506,7 @@ fun ServersScreen(
                     }
                 }
                 // Live Batch Ping Progress Bar ("12/40 tested")
-                if (state.pingProgress.isRunning && state.pingProgress.total > 0) {
+                if (!community && state.pingProgress.isRunning && state.pingProgress.total > 0) {
                     item(key = "batch_progress") {
                         val done = state.pingProgress.completed
                         val total = state.pingProgress.total
@@ -572,11 +556,11 @@ fun ServersScreen(
                     ) {
                         Text(
                             stringResource(R.string.net_results) + " · " +
-                                Formatters.formatNumber(state.servers.size.toLong(), persianDigits),
+                                Formatters.formatNumber(routes.size.toLong(), persianDigits),
                             Modifier.weight(1f), color = colors.textSecondary,
                             style = MaterialTheme.typography.labelLarge
                         )
-                        TextButton(
+                        if (!community) TextButton(
                             onClick = {
                                 if (state.pingProgress.isRunning) viewModel.cancelPingTest()
                                 else viewModel.testAllPings()
@@ -592,25 +576,25 @@ fun ServersScreen(
                         }
                     }
                 }
-                if (state.isRefreshing && state.servers.isEmpty()) {
+                if (!community && state.isRefreshing && routes.isEmpty()) {
                     items(4) { ShimmerPlaceholder(height = 76.dp) }
-                } else if (state.servers.isEmpty()) {
+                } else if (routes.isEmpty()) {
                     item(key = "empty") {
                         EmptyStateView(
-                            title = stringResource(R.string.servers_empty_title),
-                            description = stringResource(R.string.servers_empty_desc),
-                            actionLabel = stringResource(R.string.servers_refresh),
-                            onAction = { viewModel.refreshFromPanel() }
+                            title = stringResource(if (community) R.string.route_free_empty else R.string.servers_empty_title),
+                            description = stringResource(if (community) R.string.route_free_empty_hint else R.string.servers_empty_desc),
+                            actionLabel = if (community) null else stringResource(R.string.servers_refresh),
+                            onAction = if (community) null else viewModel::refreshFromPanel
                         )
                     }
                 } else {
-                    items(items = state.servers, key = { it.id }) { server ->
+                    items(items = routes, key = { it.id }) { server ->
                         ServerListCard(
                             modifier = if (reducedMotion) Modifier else Modifier.animateItem(),
                             server = server,
                             isSelected = state.selectedServerId == server.id,
                             persianDigits = persianDigits,
-                            onSelect = { viewModel.selectServer(server, onServerChosen) },
+                            onSelect = { if (server.isCommunityRoute) confirmCommunity = server else viewModel.selectServer(server, onServerChosen) },
                             onInspect = { inspectedServerId = server.id },
                             onToggleFavorite = { viewModel.toggleFavorite(server.id) }
                         )
@@ -618,6 +602,21 @@ fun ServersScreen(
                 }
             }
         }
+    }
+
+    confirmCommunity?.let { server ->
+        PasarDialog(
+            onDismissRequest = { confirmCommunity = null },
+            title = { Text(stringResource(R.string.route_free_title)) },
+            text = { Text(stringResource(R.string.route_free_confirm, server.name)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmCommunity = null
+                    viewModel.selectServer(server, onServerChosen)
+                }) { Text(stringResource(R.string.route_use)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmCommunity = null }) { Text(stringResource(R.string.action_cancel)) } }
+        )
     }
 
     // Quick Ping Settings Bottom Sheet
@@ -670,7 +669,10 @@ fun ServersScreen(
                         ServerFilter.VLESS to "VLESS",
                         ServerFilter.VMESS to "VMess",
                         ServerFilter.TROJAN to "Trojan",
-                        ServerFilter.SHADOWSOCKS to "SS"
+                        ServerFilter.SHADOWSOCKS to "Shadowsocks",
+                        ServerFilter.HYSTERIA2 to "Hysteria2",
+                        ServerFilter.TUIC to "TUIC",
+                        ServerFilter.WIREGUARD to "WireGuard"
                     )
                     chips.forEach { (f, label) ->
                         FilterChip(
@@ -724,7 +726,8 @@ fun ServersScreen(
             onDismiss = { inspectedServerId = null },
             onConnect = {
                 inspectedServerId = null
-                viewModel.selectServer(inspectedServer, onServerChosen)
+                if (inspectedServer.isCommunityRoute) confirmCommunity = inspectedServer
+                else viewModel.selectServer(inspectedServer, onServerChosen)
             },
             onTestAgain = { viewModel.testSingleServer(inspectedServer) },
             onToggleFavorite = { viewModel.toggleFavorite(inspectedServer.id) },
@@ -734,7 +737,7 @@ fun ServersScreen(
                 Toast.makeText(context, R.string.action_copied, Toast.LENGTH_SHORT).show()
             },
             onShowQr = { qrServer = inspectedServer },
-            onDelete = if (inspectedServer.groupName == "Manual") {
+            onDelete = if (inspectedServer.groupName == "Manual" || inspectedServer.isCommunityRoute) {
                 {
                     viewModel.deleteManualServer(inspectedServer.id)
                     inspectedServerId = null
@@ -780,38 +783,152 @@ fun ServersScreen(
     }
 }
 
-/** Decorative orbital grid. Actual signal quality is shown on each server row. */
 @Composable
-private fun AtlasRoutes(modifier: Modifier) {
-    val ink = PasarGuardTheme.colors.heroEnd
-    val accent = PasarGuardTheme.colors.accentViolet
-    Canvas(modifier) {
-        val r = size.minDimension * .44f
-        val edge = Stroke(1.dp.toPx())
-        val grid = ink.copy(.31f)
-        drawCircle(ink.copy(.07f), r)
-        drawCircle(grid, r, style = edge)
-        listOf(.34f, .72f).forEach { scale ->
-            drawOval(grid, center - Offset(r * scale, r), Size(r * scale * 2f, r * 2f), style = edge)
-            drawOval(grid, center - Offset(r, r * scale), Size(r * 2f, r * scale * 2f), style = edge)
-        }
-        val start = center + Offset(-r * 1.24f, r * .26f)
-        val end = center + Offset(r * 1.21f, -r * .33f)
-        val route = Path().apply {
-            moveTo(start.x, start.y)
-            cubicTo(center.x - r * .4f, center.y - 1.5f * r,
-                center.x + r * .24f, center.y + r * 1.25f, end.x, end.y)
-        }
-        drawPath(route, accent, style = Stroke(
-            1.8.dp.toPx(), cap = StrokeCap.Round,
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 4.dp.toPx()))
-        ))
-        for (point in listOf(start, end)) {
-            drawCircle(accent.copy(.23f), r * .23f, point)
-            drawCircle(accent, r * .11f, point)
+private fun RouteSourcePicker(community: Boolean, onChange: (Boolean) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        Modifier.fillMaxWidth().background(scheme.surfaceVariant.copy(alpha = .58f), shape)
+            .padding(4.dp).selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        for (free in listOf(false, true)) {
+            val current = free == community
+            val ink by animateColorAsState(
+                if (current) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
+                tween(if (rememberReduceMotion()) 0 else 200), label = "Route tab text"
+            )
+            val tabColor by animateColorAsState(
+                if (current) scheme.secondaryContainer else Color.Transparent,
+                tween(if (rememberReduceMotion()) 0 else 200), label = "Route tab"
+            )
+            Row(
+                Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(tabColor)
+                    .selectable(current, role = Role.Tab, onClick = { onChange(free) })
+                    .heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 7.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(if (free) Icons.Rounded.Public else Icons.Rounded.Router, null,
+                    Modifier.size(19.dp), tint = ink)
+                Text(stringResource(if (free) R.string.route_free_title else R.string.route_personal),
+                    style = MaterialTheme.typography.labelLarge, color = ink)
+            }
         }
     }
 }
+
+@Composable
+private fun RouteDeckHero(active: Boolean, mode: AutoSelectMode, onAuto: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val colors = PasarGuardTheme.colors
+    GlassCard(Modifier.fillMaxWidth().semantics { selected = active }, contentPadding = PaddingValues(0.dp),
+        onClick = onAuto) {
+        Row(
+            Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(
+                scheme.primary.copy(alpha = .14f), scheme.secondary.copy(alpha = .055f)
+            ))).padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            RouteArtwork(scheme.primary, scheme.tertiary, active, Modifier.size(79.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(stringResource(R.string.net_auto), Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(when (mode) {
+                    AutoSelectMode.SMART -> R.string.auto_mode_smart
+                    AutoSelectMode.LOWEST_PING -> R.string.auto_mode_lowest_ping
+                    AutoSelectMode.MOST_STABLE -> R.string.auto_mode_most_stable
+                    AutoSelectMode.ROUND_ROBIN_TOP_N -> R.string.auto_mode_round_robin
+                }), style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+                if (active) Text(stringResource(R.string.net_selected), style = MaterialTheme.typography.labelLarge,
+                    color = colors.statusConnected)
+            }
+            MotionCheck(active, colors.statusConnected, Modifier.size(25.dp))
+        }
+    }
+}
+
+@Composable
+private fun RouteArtwork(tint: Color, accent: Color, active: Boolean, modifier: Modifier) {
+    val reduced = rememberReduceMotion()
+    val reveal = remember { Animatable(if (reduced) 1f else 0f) }
+    LaunchedEffect(reduced) {
+        if (reduced) reveal.snapTo(1f) else reveal.animateTo(1f, tween(460))
+    }
+    Canvas(modifier) {
+        val width = size.width
+        val height = size.height
+        val base = listOf(Offset(.12f, .65f), Offset(.32f, .65f), Offset(.55f, .40f), Offset(.86f, .40f))
+        val centerLine = base.map { Offset(it.x * width, it.y * height) }
+        drawRoundRect(tint.copy(alpha = .09f), cornerRadius = CornerRadius(14.dp.toPx()))
+        for (offsetY in listOf(-.24f, 0f, .24f)) {
+            val points = centerLine.map { it + Offset(0f, offsetY * height) }
+            val path = Path().apply {
+                moveTo(points.first().x, points.first().y)
+                points.drop(1).forEach { lineTo(it.x, it.y) }
+            }
+            val primary = offsetY == 0f
+            val tone = if (primary && active) accent else tint
+            drawPath(path, tone.copy(alpha = if (primary) .78f else .27f),
+                style = Stroke(if (primary) 2.6.dp.toPx() else 1.4.dp.toPx(), cap = StrokeCap.Round))
+            drawCircle(tone.copy(alpha = .6f), 2.dp.toPx(), points.first())
+            drawCircle(tone.copy(alpha = .6f), 2.dp.toPx(), points.last())
+            if (primary) {
+                val point = points[1] + (points[2] - points[1]) * reveal.value
+                drawCircle(tone.copy(alpha = .18f), 7.dp.toPx(), point)
+                drawCircle(tone, 3.5.dp.toPx(), point)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CommunitySources(state: CommunityImport, onImport: (CommunitySource) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    GlassCard(Modifier.fillMaxWidth()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            RouteArtwork(scheme.tertiary, scheme.primary, true, Modifier.size(62.dp))
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.route_free_title), Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.route_free_summary), color = scheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (source in CommunitySource.entries) {
+                OutlinedButton(onClick = { onImport(source) }, enabled = state.loading == null) {
+                    Icon(if (source == CommunitySource.GITHUB) Icons.Rounded.CloudDownload else Icons.AutoMirrored.Rounded.Send,
+                        null, Modifier.size(17.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(if (source == CommunitySource.GITHUB) R.string.route_github else R.string.route_telegram))
+                }
+            }
+        }
+        val colors = PasarGuardTheme.colors
+        val count = state.result
+        when {
+            state.loading != null -> Row(verticalAlignment = Alignment.CenterVertically) {
+                StatusDial(scheme.tertiary, Modifier.size(35.dp))
+                Text(stringResource(R.string.route_loading), color = scheme.onSurfaceVariant)
+            }
+            state.failed || count == 0 -> Text(
+                stringResource(if (state.failed) R.string.route_fetch_error else R.string.route_no_configs),
+                color = scheme.error, style = MaterialTheme.typography.bodySmall)
+            count != null -> Row(verticalAlignment = Alignment.CenterVertically) {
+                MotionCheck(true, colors.statusConnected, Modifier.size(24.dp), showOutline = false)
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.route_imported,
+                    Formatters.formatNumber(count.toLong(), LocalPersianDigits.current)), color = colors.statusConnected)
+            }
+            else -> Unit
+        }
+    }
+}
+
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -848,15 +965,15 @@ private fun ServerListCard(
     )
     val selection = animateFloatAsState(if (isSelected) 1f else 0f, tween(timing), label = "route focus")
     val favorite = animateFloatAsState(if (server.isFavorite) 1f else 0f, tween(timing), label = "star")
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(23.dp)
     val outline by animateColorAsState(
         if (isSelected) scheme.primary else scheme.primary.copy(0f), tween(timing), label = "selected edge"
     )
     GlassCard(
         modifier = modifier.fillMaxWidth().semantics { selected = isSelected }
             .border(1.dp, Brush.linearGradient(listOf(outline, outline.copy(alpha = outline.alpha * .25f), outline)), shape),
-        cornerRadius = 18.dp,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        cornerRadius = 23.dp,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
         onClick = onSelect
     ) {
         Row(
@@ -898,64 +1015,63 @@ private fun ServerListCard(
                     color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
-            Row {
-                IconButton(onClick = onToggleFavorite, modifier = Modifier.semantics { selected = server.isFavorite }) {
-                    Icon(
-                        if (server.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                        stringResource(R.string.servers_filter_favorites),
-                        tint = if (server.isFavorite) colors.statusWarning else colors.textMuted,
-                        modifier = Modifier.graphicsLayer {
-                            val pulse = 4f * favorite.value * (1f - favorite.value)
-                            scaleX = 1f + .23f * pulse
-                            scaleY = scaleX
-                            rotationZ = 16f * pulse
+        }
+        HorizontalDivider(Modifier.padding(top = 9.dp), color = colors.glassBorderTop.copy(alpha = .55f))
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f).padding(vertical = 9.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Canvas(Modifier.size(21.dp, 13.dp)) {
+                        val step = size.width / 4
+                        repeat(4) { i ->
+                            val h = (i + 1) * size.height / 4
+                            drawRoundRect(
+                                tierColor.copy(alpha = .22f + .78f * (signal.value - i).coerceIn(0f, 1f)),
+                                topLeft = Offset(step * i, size.height - h), size = Size(step * .68f, h),
+                                cornerRadius = CornerRadius(step * .25f)
+                            )
                         }
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        when {
+                            server.pingMs == null -> stringResource(R.string.server_latency_unknown)
+                            server.pingMs <= 0 -> stringResource(R.string.servers_ping_timeout)
+                            else -> Formatters.toPersianDigitsIfNeeded(
+                                stringResource(R.string.servers_ping_ms, server.pingMs), persianDigits)
+                        },
+                        style = MaterialTheme.typography.labelLarge, color = tierColor
                     )
                 }
-                IconButton(onClick = onInspect) {
-                    Icon(Icons.Rounded.Info, stringResource(R.string.server_detail_title), tint = colors.textSecondary)
-                }
+                val meta = if (server.isCommunityRoute) {
+                    stringResource(if (server.groupName == CommunitySource.TELEGRAM.name) R.string.route_telegram else R.string.route_github)
+                } else if (server.stabilityScore > 0) {
+                    stringResource(R.string.ping_metric_stability) + " " +
+                        Formatters.toPersianDigitsIfNeeded("${server.stabilityScore}%", persianDigits)
+                } else null
+                if (meta != null) Text(meta, style = MaterialTheme.typography.labelSmall,
+                    color = colors.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-        }
-        FlowRow(
-            modifier = Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 2.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Row(
-                Modifier.background(tierColor.copy(.11f), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 9.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Canvas(Modifier.size(19.dp, 13.dp)) {
-                    val step = size.width / 4
-                    repeat(4) { i ->
-                        val h = (i + 1) * size.height / 4
-                        drawRoundRect(
-                            tierColor.copy(alpha = .22f + .78f * (signal.value - i).coerceIn(0f, 1f)),
-                            topLeft = Offset(step * i, size.height - h), size = Size(step * .68f, h),
-                            cornerRadius = CornerRadius(step * .25f)
-                        )
+            IconButton(onClick = onToggleFavorite, modifier = Modifier.semantics { selected = server.isFavorite }) {
+                Icon(
+                    if (server.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                    stringResource(R.string.servers_filter_favorites),
+                    tint = if (server.isFavorite) colors.statusWarning else colors.textMuted,
+                    modifier = Modifier.graphicsLayer {
+                        val pulse = 4f * favorite.value * (1f - favorite.value)
+                        scaleX = 1f + .23f * pulse
+                        scaleY = scaleX
+                        rotationZ = 16f * pulse
                     }
-                }
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    when {
-                        server.pingMs == null -> stringResource(R.string.server_latency_unknown)
-                        server.pingMs <= 0 -> stringResource(R.string.servers_ping_timeout)
-                        else -> Formatters.toPersianDigitsIfNeeded(
-                            stringResource(R.string.servers_ping_ms, server.pingMs), persianDigits)
-                    },
-                    style = MaterialTheme.typography.labelMedium, color = tierColor
                 )
             }
-            if (server.stabilityScore > 0) Text(
-                stringResource(R.string.ping_metric_stability) + "  " +
-                    Formatters.toPersianDigitsIfNeeded("${server.stabilityScore}%", persianDigits),
-                modifier = Modifier.padding(vertical = 4.dp),
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.textSecondary
-            )
+            IconButton(onClick = onInspect) {
+                Icon(Icons.Rounded.Info, stringResource(R.string.server_detail_title), tint = colors.textSecondary)
+            }
         }
     }
 }

@@ -1,5 +1,7 @@
 package com.pasarguard.vpn.ui.screens.subscription
 
+import com.pasarguard.vpn.ui.components.StatusDial
+
 import com.pasarguard.vpn.ui.components.PasarSheetHandle
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -49,7 +51,6 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -252,7 +253,7 @@ fun SubscriptionScreen(
                         }
                         IconButton(onClick = { viewModel.syncNow() }, enabled = !state.isSyncing) {
                             if (state.isSyncing) {
-                                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                                StatusDial(colors.heroEnd, Modifier.size(22.dp))
                             } else {
                                 Icon(
                                     imageVector = Icons.Rounded.Refresh,

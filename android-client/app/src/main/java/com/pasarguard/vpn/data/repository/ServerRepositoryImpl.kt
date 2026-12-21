@@ -8,6 +8,8 @@ import com.pasarguard.vpn.data.db.SessionStatDao
 import com.pasarguard.vpn.data.db.SessionStatEntity
 import com.pasarguard.vpn.data.parser.ProxyLinkParser
 import com.pasarguard.vpn.domain.model.AppSettings
+import com.pasarguard.vpn.domain.model.COMMUNITY_ROUTE_PREFIX
+import com.pasarguard.vpn.domain.model.CommunitySource
 import com.pasarguard.vpn.domain.model.PingHistoryPoint
 import com.pasarguard.vpn.domain.model.PingProgressState
 import com.pasarguard.vpn.domain.model.PingQualityMetrics
@@ -49,6 +51,7 @@ class ServerRepositoryImpl @Inject constructor(
     private val pingHistoryDao: PingHistoryDao,
     private val sessionStatDao: SessionStatDao,
     private val parser: ProxyLinkParser,
+    private val communityRoutes: CommunityRoutes,
     private val settingsRepository: SettingsRepository,
     private val coreSelector: CoreSelector,
     private val xrayCore: XrayCore,
@@ -130,6 +133,26 @@ class ServerRepositoryImpl @Inject constructor(
         entities.size
     }
 
+    override suspend fun importCommunityRoutes(source: CommunitySource): Int = withContext(Dispatchers.IO) {
+        val routes = communityRoutes.fetch(source)
+        if (routes.isEmpty()) return@withContext 0
+        val prefix = COMMUNITY_ROUTE_PREFIX + source.name.lowercase(java.util.Locale.ROOT) + "-"
+        val settings = settingsRepository.getSnapshot()
+        val previous = serverDao.getAll().filter { it.id.startsWith(prefix) }.associateBy { it.id }
+        val fresh = routes.mapIndexed { index, server ->
+            val id = prefix + server.id
+            ServerEntity(id = id, name = server.name, protocol = server.protocol.name,
+                address = server.address, port = server.port, countryCode = server.countryCode,
+                flagEmoji = server.flagEmoji, rawUri = server.rawUri, groupName = source.name,
+                sortOrder = index, pingMs = null, isFavorite = previous[id]?.isFavorite ?: false)
+        }
+        val retained = previous.values.filter { old ->
+            (old.id == settings.selectedServerId || old.isFavorite) && fresh.none { it.id == old.id }
+        }
+        serverDao.refreshCommunityRoutes(prefix, fresh + retained)
+        routes.size
+    }
+
     override suspend fun deleteServer(serverId: String) = withContext(Dispatchers.IO) {
         serverDao.deleteById(serverId)
     }
@@ -175,7 +198,7 @@ class ServerRepositoryImpl @Inject constructor(
     }
 
     override suspend fun pingAllServers(): List<VpnServer> = withContext(Dispatchers.IO) {
-        val servers = getCachedServers()
+        val servers = getCachedServers().filterNot { it.isCommunityRoute }
         if (servers.isEmpty()) return@withContext emptyList()
 
         val settings = settingsRepository.getSnapshot()

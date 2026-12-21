@@ -103,11 +103,12 @@ class SelectBestServerUseCase @Inject constructor(
     private val history: ConnectionHistory
 ) {
     suspend operator fun invoke(preferredServerId: String?): Pair<VpnServer?, Boolean> {
-        val cached = serverRepository.getCachedServers()
-        if (cached.isEmpty()) return null to true
+        val all = serverRepository.getCachedServers()
+        val cached = all.filterNot { it.isCommunityRoute }
+        if (all.isEmpty()) return null to true
 
         if (preferredServerId != null) {
-            val exact = cached.firstOrNull { it.id == preferredServerId }
+            val exact = all.firstOrNull { it.id == preferredServerId }
             if (exact != null) return exact to false
         }
 

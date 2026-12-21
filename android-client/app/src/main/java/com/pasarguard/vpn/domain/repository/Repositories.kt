@@ -18,6 +18,7 @@ import com.pasarguard.vpn.domain.model.RoutingMode
 import com.pasarguard.vpn.domain.model.ServerSortMode
 import com.pasarguard.vpn.domain.model.SessionStatRecord
 import com.pasarguard.vpn.domain.model.SplitTunnelMode
+import com.pasarguard.vpn.domain.model.CommunitySource
 import com.pasarguard.vpn.domain.model.SubscriptionCredentials
 import com.pasarguard.vpn.domain.model.SubscriptionFormatStrategy
 import com.pasarguard.vpn.domain.model.SubscriptionInfo
@@ -52,6 +53,7 @@ interface ServerRepository {
     suspend fun getCachedServers(): List<VpnServer>
     suspend fun getServerById(serverId: String): VpnServer?
     suspend fun importManualLinks(rawText: String): Int
+    suspend fun importCommunityRoutes(source: CommunitySource): Int
     suspend fun deleteServer(serverId: String)
     suspend fun toggleFavorite(serverId: String)
     suspend fun updatePing(serverId: String, pingMs: Int)

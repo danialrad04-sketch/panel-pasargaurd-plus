@@ -156,7 +156,16 @@ interface ServerDao {
     @Query("DELETE FROM servers WHERE id = :id")
     suspend fun deleteById(id: String)
 
-    @Query("DELETE FROM servers WHERE groupName != 'Manual'")
+    @androidx.room.Transaction
+    suspend fun refreshCommunityRoutes(prefix: String, servers: List<ServerEntity>) {
+        clearCommunityRoutes(prefix)
+        insertAll(servers)
+    }
+
+    @Query("DELETE FROM servers WHERE id LIKE :prefix || '%'")
+    suspend fun clearCommunityRoutes(prefix: String)
+
+    @Query("DELETE FROM servers WHERE groupName != 'Manual' AND id NOT LIKE 'community-%'")
     suspend fun clearNonManual()
 
     @Query("DELETE FROM servers")

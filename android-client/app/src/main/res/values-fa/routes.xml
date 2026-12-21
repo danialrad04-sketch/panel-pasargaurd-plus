@@ -1,0 +1,16 @@
+<resources>
+    <string name="route_personal">مسیرهای من</string>
+    <string name="route_free_title">مسیرهای رایگان</string>
+    <string name="route_free_summary">کانفیگ‌های منتشرشده را از منابع عمومی دریافت کنید.</string>
+    <string name="route_github">گیت‌هاب</string>
+    <string name="route_telegram">تلگرام</string>
+    <string name="route_loading">در حال دریافت کانفیگ‌ها…</string>
+    <string name="route_fetch_error">دسترسی به منبع ممکن نشد. دوباره امتحان کنید.</string>
+    <string name="route_no_configs">کانفیگ قابل استفاده‌ای در این منبع پیدا نشد.</string>
+    <string name="route_imported">%1$s مسیر دریافت شد</string>
+    <string name="route_free_empty">مسیر رایگانی دریافت نشده</string>
+    <string name="route_free_empty_hint">برای دریافت مسیر، یک منبع از بالا انتخاب کنید.</string>
+    <string name="route_free_confirm">از مسیر %1$s استفاده می‌کنید؟ ارائه‌دهندهٔ عمومی می‌تواند اطلاعات اتصال و ترافیک رمزنگاری‌نشده را ببیند.</string>
+    <string name="route_use">استفاده از این مسیر</string>
+    <string name="route_singbox_unavailable">هستهٔ sing-box در این نسخه در دسترس نیست. Hysteria2، TUIC و WireGuard به کتابخانهٔ بومی آن نیاز دارند.</string>
+</resources>

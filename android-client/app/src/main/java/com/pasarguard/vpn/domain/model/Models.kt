@@ -312,6 +312,13 @@ sealed class ProtocolConfig {
     ) : ProtocolConfig()
 }
 
+enum class CommunitySource(val url: String) {
+    GITHUB("https://raw.githubusercontent.com/peasoft/NoMoreWalls/master/list.txt"),
+    TELEGRAM("https://t.me/s/ConfigsHUB")
+}
+
+const val COMMUNITY_ROUTE_PREFIX = "community-"
+
 data class VpnServer(
     val id: String,
     val name: String,
@@ -332,6 +339,8 @@ data class VpnServer(
     val config: ProtocolConfig,
     val rawXrayConfigJson: String? = null
 ) {
+    val isCommunityRoute: Boolean get() = id.startsWith(COMMUNITY_ROUTE_PREFIX)
+
     val transportLabel: String
         get() = when (val c = config) {
             is ProtocolConfig.Vless -> c.network.uppercase()

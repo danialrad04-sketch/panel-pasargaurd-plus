@@ -1,0 +1,16 @@
+<resources>
+    <string name="route_personal">My routes</string>
+    <string name="route_free_title">Free routes</string>
+    <string name="route_free_summary">Load published configurations from public sources.</string>
+    <string name="route_github">GitHub</string>
+    <string name="route_telegram">Telegram</string>
+    <string name="route_loading">Fetching configurations…</string>
+    <string name="route_fetch_error">Source unavailable. Try again.</string>
+    <string name="route_no_configs">No compatible configurations in this source.</string>
+    <string name="route_imported">%1$s routes loaded</string>
+    <string name="route_free_empty">No free routes loaded</string>
+    <string name="route_free_empty_hint">Choose a source above to load routes.</string>
+    <string name="route_free_confirm">Use %1$s? This public provider can observe connection metadata and unencrypted traffic.</string>
+    <string name="route_use">Use this route</string>
+    <string name="route_singbox_unavailable">sing-box is unavailable in this build. Hysteria2, TUIC and WireGuard require its native library.</string>
+</resources>

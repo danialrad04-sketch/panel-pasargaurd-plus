@@ -31,7 +31,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
-import androidx.compose.material.icons.rounded.CheckCircle
+import com.pasarguard.vpn.ui.components.MotionCheck
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Public
@@ -330,12 +330,11 @@ fun DiagnosticsScreen(
                         )
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = if (info.dnsLeakDetected) Icons.Rounded.WarningAmber else Icons.Rounded.CheckCircle,
-                                contentDescription = null,
-                                tint = if (info.dnsLeakDetected) colors.statusWarning else colors.statusConnected,
-                                modifier = Modifier.size(20.dp)
-                            )
+                            if (info.dnsLeakDetected) {
+                                Icon(Icons.Rounded.WarningAmber, null, tint = colors.statusWarning, modifier = Modifier.size(20.dp))
+                            } else {
+                                MotionCheck(true, colors.statusConnected, Modifier.size(21.dp), showOutline = false)
+                            }
                             Spacer(Modifier.width(Spacing.sm))
                             Column {
                                 Text(

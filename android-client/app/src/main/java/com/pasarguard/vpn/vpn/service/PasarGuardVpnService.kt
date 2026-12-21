@@ -285,7 +285,7 @@ class PasarGuardVpnService : VpnService() {
 
             // Optional Auto-Failover to next-best reachable server
             if (allowFailover && settings.autoFailover && !manualDisconnectRequested) {
-                val alternatives = serverRepository.getCachedServers().filter { it.id != server.id }
+                val alternatives = serverRepository.getCachedServers().filter { it.id != server.id && !it.isCommunityRoute }
                 val backup = if (settings.autoSelectMode == AutoSelectMode.SMART) {
                     connectionHistory.rank(alternatives).firstOrNull()
                 } else {
