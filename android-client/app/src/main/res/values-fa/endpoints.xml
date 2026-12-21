@@ -1,0 +1,15 @@
+<resources>
+    <string name="endpoint_title">بررسی مسیر جایگزین</string>
+    <string name="endpoint_close">بازگشت</string>
+    <string name="endpoint_hint">هر مقصد با همین کانفیگ و یک درخواست HTTPS در Xray بررسی می‌شود. نتیجه زمان پاسخ است و سرعت آپلود را نشان نمی‌دهد.</string>
+    <string name="endpoint_label">آی‌پی یا دامنه</string>
+    <string name="endpoint_limit">حداکثر ۶ مقصد مجاز و مورد اعتماد، هر کدام در یک سطر، بدون پورت</string>
+    <string name="endpoint_test">بررسی اتصال</string>
+    <string name="endpoint_progress">بررسی مسیرها · %1$d از %2$d</string>
+    <string name="endpoint_failed">ارتباط تأیید نشد</string>
+    <string name="endpoint_save">ذخیرهٔ کپی</string>
+    <string name="endpoint_confirm">مقصد فعلی %1$s است. یک کپی با مقصد %2$s و همان تنظیمات TLS به سرورهای دستی اضافه شود؟</string>
+    <string name="endpoint_saved">کپی در فهرست سرورها ذخیره شد.</string>
+    <string name="endpoint_exists">این مسیر قبلاً ذخیره شده است.</string>
+    <string name="endpoint_error">ذخیره انجام نشد. دوباره تلاش کنید.</string>
+</resources>

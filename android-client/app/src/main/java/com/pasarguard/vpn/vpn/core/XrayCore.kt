@@ -233,17 +233,17 @@ class XrayCore @Inject constructor(
     }
 
     override suspend fun urlTest(server: VpnServer, testUrl: String): Int = withContext(Dispatchers.IO) {
+        val delayMs = strictUrlTest(server, testUrl)
+        if (delayMs > 0) delayMs else latencyTester.measureTcpPing(server.address, server.port)
+    }
+
+    suspend fun strictUrlTest(server: VpnServer, testUrl: String): Int = withContext(Dispatchers.IO) {
         ensureCoreEnv()
-        val delayMs = runCatching {
+        runCatching {
             val delayConfig = configBuilder.buildDelayTestConfigJson(server)
             Libv2ray.measureOutboundDelay(delayConfig, testUrl).toInt()
         }.getOrDefault(-1)
 
-        if (delayMs > 0) {
-            delayMs
-        } else {
-            latencyTester.measureTcpPing(server.address, server.port)
-        }
     }
 
     private fun sanitizeErrorMessage(raw: String?): String {

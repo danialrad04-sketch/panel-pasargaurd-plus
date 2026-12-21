@@ -1,0 +1,15 @@
+<resources>
+    <string name="endpoint_title">Alternative routes</string>
+    <string name="endpoint_close">Back</string>
+    <string name="endpoint_hint">Each destination is tested using this profile and an HTTPS request through Xray. Results show response time, not upload speed.</string>
+    <string name="endpoint_label">IP address or domain</string>
+    <string name="endpoint_limit">Up to 6 trusted, authorized hosts, one per line without ports</string>
+    <string name="endpoint_test">Test connections</string>
+    <string name="endpoint_progress">Testing · %1$d of %2$d</string>
+    <string name="endpoint_failed">Connection unverified</string>
+    <string name="endpoint_save">Save a copy</string>
+    <string name="endpoint_confirm">Current host is %1$s. Add a manual copy using %2$s with the same TLS settings?</string>
+    <string name="endpoint_saved">Copy saved to your servers.</string>
+    <string name="endpoint_exists">Already saved.</string>
+    <string name="endpoint_error">Could not save. Try again.</string>
+</resources>

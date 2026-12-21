@@ -178,6 +178,7 @@ data class CommunityImport(
 
 @HiltViewModel
 class ServersViewModel @Inject constructor(
+    val endpointTester: EndpointTester,
     private val serverRepository: ServerRepository,
     private val settingsRepository: SettingsRepository,
     private val vpnController: VpnController,
@@ -428,6 +429,12 @@ fun ServersScreen(
     var showImportSheet by remember { mutableStateOf(false) }
     var inspectedServerId by remember { mutableStateOf<String?>(null) }
     var qrServer by remember { mutableStateOf<VpnServer?>(null) }
+
+    var testing by remember { mutableStateOf<VpnServer?>(null) }
+    testing?.let { server ->
+        EndpointScreen(server, viewModel.endpointTester) { testing = null }
+        return
+    }
 
     val inspectedServer = state.servers.firstOrNull { it.id == inspectedServerId }
 
@@ -741,6 +748,10 @@ fun ServersScreen(
                 Toast.makeText(context, R.string.action_copied, Toast.LENGTH_SHORT).show()
             },
             onShowQr = { qrServer = inspectedServer },
+            onEndpoints = {
+                inspectedServerId = null
+                testing = inspectedServer
+            },
             onDelete = if (inspectedServer.groupName == "Manual" || inspectedServer.isCommunityRoute) {
                 {
                     viewModel.deleteManualServer(inspectedServer.id)
@@ -1090,6 +1101,7 @@ private fun ServerDetailBottomSheet(
     onConnect: () -> Unit,
     onTestAgain: () -> Unit,
     onToggleFavorite: () -> Unit,
+    onEndpoints: () -> Unit,
     onCopyLink: () -> Unit,
     onShowQr: () -> Unit,
     onDelete: (() -> Unit)?
@@ -1209,6 +1221,13 @@ private fun ServerDetailBottomSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
+                if (server.supportsEndpointTest()) {
+                    OutlinedButton(onClick = onEndpoints) {
+                        Icon(Icons.Rounded.Router, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.endpoint_title))
+                    }
+                }
                 OutlinedButton(onClick = onTestAgain, shape = RoundedCornerShape(14.dp)) {
                     Icon(Icons.Rounded.Speed, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
