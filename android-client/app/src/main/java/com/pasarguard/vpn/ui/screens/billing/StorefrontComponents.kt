@@ -83,16 +83,10 @@ internal fun StorefrontHero(config: StorefrontConfig, isPersian: Boolean, guest:
     }
     val campaignTitle = storefrontText(config.bannerTitleFa, config.bannerTitleEn, isPersian)
     val campaignBody = storefrontText(config.bannerBodyFa, config.bannerBodyEn, isPersian)
-    AuroraPass {
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) {
-            Surface(shape = RoundedCornerShape(16.dp), color = Color.White.copy(alpha = .14f)) {
-                Icon(Icons.Rounded.ShoppingBag, null, Modifier.padding(12.dp).size(24.dp), tint = Color.White)
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFF9E9DF))
-            }
-        }
+    com.pasarguard.vpn.ui.components.ScenicSection(
+        R.drawable.donino_premium_poster, title, subtitle, minHeight = 172.dp
+    )
+    if (campaignTitle.isNotBlank() || campaignBody.isNotBlank()) AuroraPass {
         if (campaignTitle.isNotBlank() || campaignBody.isNotBlank()) {
             Spacer(Modifier.height(16.dp))
             Surface(

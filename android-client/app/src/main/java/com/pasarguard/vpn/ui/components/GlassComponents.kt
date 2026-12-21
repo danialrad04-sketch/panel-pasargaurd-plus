@@ -182,7 +182,7 @@ fun FloatingPillBottomDock(
     modifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(26.dp)
     val reduced = rememberReduceMotion()
     val duration = if (reduced) 0 else MotionSpec.FAST_MS
     val selectedIndex = destinations.indexOfFirst { it.route == currentRoute }
@@ -194,8 +194,8 @@ fun FloatingPillBottomDock(
     Surface(
         modifier = modifier.widthIn(max = 530.dp).fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
         shape = shape,
-        color = scheme.surface.copy(.97f),
-        shadowElevation = 5.dp,
+        color = scheme.surfaceContainerHigh,
+        shadowElevation = 9.dp,
         border = glassEdge()
     ) {
         Row(
@@ -210,8 +210,19 @@ fun FloatingPillBottomDock(
                     val a = lead.value * step
                     val b = trail.value * step
                     val left = if (rtl) size.width - maxOf(a, b) - width else minOf(a, b)
-                    drawRoundRect(scheme.primary, Offset(left, 0f),
-                        Size(width + kotlin.math.abs(a - b), size.height), radius)
+                    val movingWidth = width + kotlin.math.abs(a - b)
+                    val glowWidth = movingWidth * .92f
+                    val center = left + movingWidth / 2f
+                    val top = Offset(center - glowWidth / 2f, 0f)
+                    drawRoundRect(
+                        Brush.verticalGradient(listOf(scheme.primary.copy(.29f), scheme.primary.copy(.05f)),
+                            startY = 0f, endY = size.height),
+                        top, Size(glowWidth, size.height), radius
+                    )
+                    val marker = (glowWidth * .36f).coerceIn(12.dp.toPx(), 27.dp.toPx())
+                    drawRoundRect(scheme.primary, Offset(center - marker / 2f, 1.dp.toPx()),
+                        Size(marker, 3.dp.toPx()), CornerRadius(2.dp.toPx()))
+
                 }
             },
             horizontalArrangement = Arrangement.spacedBy(gap),
@@ -220,7 +231,7 @@ fun FloatingPillBottomDock(
             destinations.forEach { destination ->
                 val selected = currentRoute == destination.route
                 val tint by animateColorAsState(
-                    if (selected) scheme.onPrimary else scheme.onSurfaceVariant,
+                    if (selected) scheme.primary else scheme.onSurfaceVariant,
                     tween(duration), label = "tab tint"
                 )
                 val lift = animateFloatAsState(
@@ -235,11 +246,14 @@ fun FloatingPillBottomDock(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Icon(destination.icon, contentDescription = null, tint = tint, modifier = Modifier.size(23.dp).graphicsLayer {
-                        translationY = -1.dp.toPx() * lift.value
-                        scaleX = 1f + .07f * lift.value
+                    Box(Modifier.size(32.dp).graphicsLayer {
+                        translationY = -1.5.dp.toPx() * lift.value
+                        scaleX = 1f + .1f * lift.value
                         scaleY = scaleX
-                    })
+                    }.background(if (selected) scheme.primary.copy(alpha = .14f) else Color.Transparent,
+                        RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
+                        Icon(destination.icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+                    }
                     Spacer(Modifier.height(2.dp))
                     Text(stringResource(destination.labelRes), style = MaterialTheme.typography.labelSmall,
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,

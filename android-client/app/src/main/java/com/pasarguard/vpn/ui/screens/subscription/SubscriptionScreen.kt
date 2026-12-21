@@ -232,6 +232,11 @@ fun SubscriptionScreen(
             ) {
                 Spacer(Modifier.height(Spacing.sm))
 
+                if (sub == null) {
+                    com.pasarguard.vpn.ui.components.PremiumServicePoster(onOpenRenewal)
+                    Spacer(Modifier.height(12.dp))
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,

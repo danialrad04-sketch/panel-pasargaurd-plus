@@ -1,5 +1,7 @@
 package com.pasarguard.vpn.ui.screens.home
 
+import com.pasarguard.vpn.ui.components.PremiumServicePoster
+
 import android.app.Activity
 import android.net.VpnService
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -259,6 +261,7 @@ fun HomeScreen(
     onOpenRenewal: () -> Unit,
     onOpenDiagnostics: () -> Unit = {},
     onOpenProfiles: () -> Unit = {},
+    onImportSubscription: () -> Unit = {},
     onOpenStatistics: () -> Unit = {},
     toggleVpnTrigger: Long = 0L,
     onConsumeToggleVpn: () -> Unit = {},
@@ -316,7 +319,7 @@ fun HomeScreen(
     HomeContent(
         state, elapsedMs, permissionDenied, handleConnectTap, onOpenServers,
         onOpenRenewal, onOpenDiagnostics, onOpenProfiles, onOpenStatistics,
-        viewModel::refreshSubscription, viewModel::dismissAnnouncement, viewModel::dismissCoachTip
+        viewModel::refreshSubscription, viewModel::dismissAnnouncement, viewModel::dismissCoachTip, onImportSubscription
     )
 }
 
@@ -333,7 +336,8 @@ internal fun HomeContent(
     onOpenStatistics: () -> Unit,
     onRefresh: () -> Unit,
     onDismissAnnouncement: (String) -> Unit,
-    onDismissTip: () -> Unit
+    onDismissTip: () -> Unit,
+    onImportSubscription: () -> Unit = {}
 ) {
     val colors = PasarGuardTheme.colors
     val scheme = MaterialTheme.colorScheme
@@ -482,6 +486,17 @@ internal fun HomeContent(
 
                 ServiceIncidentBanner("connection", state.session.activeServer
                     ?: state.servers.firstOrNull { it.id == state.settings.selectedServerId })
+
+                if (sub == null) {
+                    PremiumServicePoster(onOpenRenewal, Modifier.widthIn(max = 540.dp))
+                    androidx.compose.material3.OutlinedButton(onClick = onOpenServers,
+                        modifier = Modifier.padding(top = 8.dp).widthIn(max = 540.dp).fillMaxWidth()) {
+                        Text(stringResource(R.string.entry_explore))
+                    }
+                    TextButton(onClick = onImportSubscription) {
+                        Text(stringResource(R.string.entry_existing))
+                    }
+                }
 
                 // Adaptive Layout: 2-pane on wide tablets, single column on phones
                 if (isWide) {

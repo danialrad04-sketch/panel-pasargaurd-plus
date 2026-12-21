@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -65,6 +66,7 @@ class ServerRepositoryImpl @Inject constructor(
 
     @Volatile
     private var activeBatchJob: Job? = null
+    private val batchLock = Mutex()
 
     override fun observeServers(): Flow<List<VpnServer>> =
         serverDao.observeServers().map { entities ->
@@ -193,23 +195,30 @@ class ServerRepositoryImpl @Inject constructor(
 
     override fun cancelBatchPing() {
         activeBatchJob?.cancel()
-        activeBatchJob = null
-        _pingProgress.value = PingProgressState(isRunning = false, completed = 0, total = 0)
     }
 
-    override suspend fun pingAllServers(): List<VpnServer> = withContext(Dispatchers.IO) {
-        val servers = getCachedServers().filterNot { it.isCommunityRoute }
-        if (servers.isEmpty()) return@withContext emptyList()
+    override suspend fun pingAllServers(community: Boolean): List<VpnServer> = withContext(Dispatchers.IO) {
+        if (!batchLock.tryLock()) return@withContext emptyList()
+        try {
+            measureBatch(community)
+        } finally {
+            batchLock.unlock()
+        }
+    }
+
+    private suspend fun measureBatch(community: Boolean): List<VpnServer> {
+        val servers = getCachedServers().filter { it.isCommunityRoute == community }
+        if (servers.isEmpty()) return emptyList()
 
         val settings = settingsRepository.getSnapshot()
-        val concurrency = settings.pingMaxConcurrency.coerceIn(1, 10)
+        val concurrency = if (community) 6 else settings.pingMaxConcurrency.coerceIn(1, 10)
         val limiter = Semaphore(permits = concurrency)
         val completed = AtomicInteger(0)
 
-        _pingProgress.value = PingProgressState(isRunning = true, completed = 0, total = servers.size)
+        _pingProgress.value = PingProgressState(isRunning = true, completed = 0, total = servers.size, community = community)
         logBuffer.info("Ping", "Batch test started: ${servers.size} servers, mode=${settings.pingTestMode}, samples=${settings.pingSamplesPerServer}")
 
-        try {
+        return try {
             coroutineScope {
                 activeBatchJob = coroutineContext[Job]
                 servers.map { srv ->
@@ -220,7 +229,8 @@ class ServerRepositoryImpl @Inject constructor(
                             _pingProgress.value = PingProgressState(
                                 isRunning = true,
                                 completed = done,
-                                total = servers.size
+                                total = servers.size,
+                                community = community
                             )
                             srv.copy(
                                 pingMs = metrics.avgMs,
@@ -239,7 +249,7 @@ class ServerRepositoryImpl @Inject constructor(
             throw cancel
         } finally {
             activeBatchJob = null
-            _pingProgress.value = PingProgressState(isRunning = false, completed = completed.get(), total = servers.size)
+            _pingProgress.value = PingProgressState(isRunning = false, completed = completed.get(), total = servers.size, community = community)
         }
     }
 
@@ -247,12 +257,13 @@ class ServerRepositoryImpl @Inject constructor(
         server: VpnServer,
         settings: AppSettings
     ): PingQualityMetrics {
-        val sampleCount = settings.pingSamplesPerServer.coerceIn(1, 5)
-        val timeoutMs = settings.pingTimeoutSec.coerceIn(2, 10) * 1_000L
+        val sampleCount = if (server.isCommunityRoute) 1 else settings.pingSamplesPerServer.coerceIn(1, 5)
+        val timeoutMs = if (server.isCommunityRoute) 2_500L else settings.pingTimeoutSec.coerceIn(2, 10) * 1_000L
 
-        val samples = when (settings.pingTestMode) {
+        val mode = if (server.isCommunityRoute) PingTestMode.TCP else settings.pingTestMode
+        val samples = when (mode) {
             PingTestMode.TCP -> List(sampleCount) {
-                latencyTester.measureTcpPing(server.address, server.port, timeoutMs.toInt())
+                latencyTester.measureTcpPing(server.address, server.port, timeoutMs.toInt(), publicOnly = server.isCommunityRoute)
             }
 
             PingTestMode.THROUGH_CORE -> List(sampleCount) {

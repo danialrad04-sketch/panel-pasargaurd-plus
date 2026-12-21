@@ -1,5 +1,6 @@
 package com.pasarguard.vpn.data.repository
 
+import com.pasarguard.vpn.BuildConfig
 import android.text.Html
 import android.text.style.URLSpan
 import com.pasarguard.vpn.data.parser.ProxyLinkParser
@@ -7,6 +8,7 @@ import com.pasarguard.vpn.domain.model.CommunitySource
 import com.pasarguard.vpn.domain.model.VpnServer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
@@ -24,14 +26,35 @@ class CommunityRoutes @Inject constructor(private val parser: ProxyLinkParser) {
         .build()
 
     suspend fun fetch(source: CommunitySource): List<VpnServer> = withContext(Dispatchers.IO) {
-        val payload = read(source.url)
+        val relay = BuildConfig.BILLING_BASE_URL.toHttpUrlOrNull()?.takeIf { it.isHttps }
+            ?.newBuilder()?.addPathSegments("v1/service/community")
+            ?.addPathSegment(source.name.lowercase(java.util.Locale.ROOT))?.build()
+        if (relay != null) {
+            val mirrored = try {
+                parse(source, read(relay.toString()), allowExternalFeed = false)
+            } catch (_: IOException) {
+                emptyList()
+            }
+            if (mirrored.isNotEmpty()) return@withContext mirrored
+        }
+        val direct = try {
+            parse(source, read(source.url), allowExternalFeed = true)
+        } catch (error: IOException) {
+            if (source != CommunitySource.GITHUB) throw error
+            emptyList()
+        }
+        if (direct.isNotEmpty() || source != CommunitySource.GITHUB) direct
+        else parse(source, read(GITHUB_CDN), allowExternalFeed = false)
+    }
+
+    private fun parse(source: CommunitySource, payload: String, allowExternalFeed: Boolean): List<VpnServer> {
         val candidates = when (source) {
             CommunitySource.GITHUB -> parseShareLinks(payload)
             CommunitySource.TELEGRAM -> {
                 val content = Html.fromHtml(payload, Html.FROM_HTML_MODE_COMPACT)
                 val links = content.getSpans(0, content.length, URLSpan::class.java).map { it.url }
                 // Follow only known public GitHub subscription feeds. Telegram message links stay untrusted.
-                val feed = links.firstOrNull { it in trustedFeeds }
+                val feed = links.firstOrNull { allowExternalFeed && it in trustedFeeds }
                 val fromFeed = if (feed == null) emptyList() else try {
                     parseShareLinks(read(feed))
                 } catch (_: IOException) {
@@ -41,7 +64,7 @@ class CommunityRoutes @Inject constructor(private val parser: ProxyLinkParser) {
                     .take(MAX_CANDIDATES).map { it.value }.toList())).distinctBy { it.id }
             }
         }
-        candidates.filter { it.rawXrayConfigJson.isNullOrBlank() }.take(MAX_ROUTES)
+        return candidates.filter { it.rawXrayConfigJson.isNullOrBlank() }.take(MAX_ROUTES)
     }
 
     private fun parseShareLinks(payload: String): List<VpnServer> {
@@ -61,6 +84,7 @@ class CommunityRoutes @Inject constructor(private val parser: ProxyLinkParser) {
     }
 
     private companion object {
+        const val GITHUB_CDN = "https://cdn.jsdelivr.net/gh/peasoft/NoMoreWalls@master/list.txt"
         const val MAX_BYTES = 512_000L
         const val MAX_CANDIDATES = 160
         const val MAX_ROUTES = 70

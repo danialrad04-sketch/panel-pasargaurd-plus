@@ -48,6 +48,7 @@ import com.pasarguard.vpn.ui.screens.home.HomeScreen
 import com.pasarguard.vpn.ui.screens.login.LoginScreen
 import com.pasarguard.vpn.ui.screens.onboarding.OnboardingScreen
 import com.pasarguard.vpn.ui.screens.profiles.ProfilesScreen
+import com.pasarguard.vpn.ui.components.ServerChoiceScreen
 import com.pasarguard.vpn.ui.screens.servers.ServersScreen
 import com.pasarguard.vpn.ui.screens.settings.LogsScreen
 import com.pasarguard.vpn.ui.screens.settings.RoutingRulesScreen
@@ -73,6 +74,7 @@ object Routes {
     const val ACCOUNT = "account"
     const val HOME = "home"
     const val SERVERS = "servers"
+    const val ROUTE_LIST = "route_list/{community}"
     const val SUBSCRIPTION = "subscription"
     const val RENEWAL = "renewal"
     const val CHECKOUT_PLAN = "checkout_plan/{planId}"
@@ -235,6 +237,7 @@ fun AppNavHost(
                         onOpenRenewal = { navController.navigate(Routes.RENEWAL) { launchSingleTop = true } },
                         onOpenDiagnostics = { navController.navigate(Routes.DIAGNOSTICS) { launchSingleTop = true } },
                         onOpenProfiles = { navController.navigate(Routes.PROFILES) { launchSingleTop = true } },
+                        onImportSubscription = { navController.navigate(Routes.LOGIN) { launchSingleTop = true } },
                         onOpenStatistics = { navController.navigate(Routes.STATISTICS) { launchSingleTop = true } },
                         toggleVpnTrigger = toggleVpnTrigger,
                         onConsumeToggleVpn = onConsumeToggleVpn
@@ -242,7 +245,20 @@ fun AppNavHost(
                 }
 
                 composable(Routes.SERVERS) {
+                    ServerChoiceScreen(
+                        onPlans = { navController.navigate(Routes.RENEWAL) { launchSingleTop = true } },
+                        onPersonal = { navController.navigate("route_list/false") { launchSingleTop = true } },
+                        onFree = { navController.navigate("route_list/true") { launchSingleTop = true } },
+                        onImport = { navController.navigate(Routes.LOGIN) { launchSingleTop = true } }
+                    )
+                }
+
+                composable(Routes.ROUTE_LIST,
+                    arguments = listOf(navArgument("community") { type = NavType.BoolType })
+                ) { entry ->
                     ServersScreen(
+                        community = entry.arguments?.getBoolean("community") == true,
+                        onBack = { navController.popBackStack() },
                         onServerChosen = {
                             navController.navigate(Routes.HOME) {
                                 popUpTo(navController.graph.findStartDestination().id) { saveState = true }

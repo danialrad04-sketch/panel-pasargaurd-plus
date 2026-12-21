@@ -1,5 +1,10 @@
 package com.pasarguard.vpn.ui.screens.stats
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -141,6 +146,30 @@ fun StatisticsScreen(
             }
             item {
                 TrafficOverview(totalDownload, totalUpload, totalDurationMs, sessions.size, persianDigits)
+            }
+
+            if (sessions.isNotEmpty()) item {
+                val last = sessions.sortedBy { it.startedAtMs }.takeLast(10)
+                val peak = last.maxOf { it.downloadBytes }.coerceAtLeast(1)
+                val desc = last.joinToString(" · ") { Formatters.formatBytes(it.downloadBytes, persianDigits) }
+                GlassCard(Modifier.fillMaxWidth(), cornerRadius = 18.dp) {
+                    Text(stringResource(R.string.entry_recent_downloads), style = MaterialTheme.typography.titleMedium)
+                    val tint = MaterialTheme.colorScheme.tertiary
+                    Canvas(Modifier.fillMaxWidth().height(64.dp)
+                        .semantics { contentDescription = desc }) {
+                        val step = size.width / last.size
+                        last.forEachIndexed { index, session ->
+                            val proportion = (session.downloadBytes.toDouble() / peak).toFloat().coerceIn(0f, 1f)
+                            val bar = size.height * proportion
+                            if (bar > 0) drawRoundRect(
+                                color = tint.copy(alpha = .42f + .57f * proportion),
+                                topLeft = Offset(step * index + step * .14f, size.height - bar),
+                                size = Size(step * .72f, bar),
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx())
+                            )
+                        }
+                    }
+                }
             }
 
             if (sessions.isEmpty()) {

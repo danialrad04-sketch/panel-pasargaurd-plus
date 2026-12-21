@@ -1,0 +1,15 @@
+<resources>
+    <string name="entry_premium_title">Donino Premium</string>
+    <string name="entry_premium_desc">Choose a managed gaming route with a plan that fits your time and data needs.</string>
+    <string name="entry_plans">See Premium plans</string>
+    <string name="entry_choose_title">Choose a service</string>
+    <string name="entry_choose_desc">Start with Premium or try a public route.</string>
+    <string name="entry_personal_desc">Your existing subscription and imported routes.</string>
+    <string name="entry_free_desc">Public routes with manual latency testing. Availability can vary.</string>
+    <string name="entry_existing">I already have a subscription link</string>
+    <string name="entry_explore">Explore connection routes</string>
+    <string name="entry_public_heading">Public route directory</string>
+    <string name="entry_tcp_hint">Batch checks measure TCP reachability and latency.</string>
+    <string name="entry_settings_hint">Connection, privacy and app preferences</string>
+    <string name="entry_recent_downloads">Download volume in recent sessions</string>
+</resources>

@@ -59,7 +59,6 @@ import com.pasarguard.vpn.domain.model.ThemeMode
 import com.pasarguard.vpn.domain.model.GraphicsQuality
 import com.pasarguard.vpn.domain.model.ThemePalette
 import com.pasarguard.vpn.domain.repository.SettingsRepository
-import com.pasarguard.vpn.domain.repository.SubscriptionRepository
 import com.pasarguard.vpn.ui.components.DeepSpaceBackground
 import com.pasarguard.vpn.ui.components.GlassCard
 import com.pasarguard.vpn.ui.components.GradientButton
@@ -74,7 +73,6 @@ import com.pasarguard.vpn.util.Formatters
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -104,8 +102,7 @@ data class RootUiState(
 
 @HiltViewModel
 class MainViewModel @Inject constructor(
-    private val settingsRepository: SettingsRepository,
-    private val subscriptionRepository: SubscriptionRepository
+    private val settingsRepository: SettingsRepository
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(RootUiState())
@@ -113,15 +110,7 @@ class MainViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            val settingsTask = async { settingsRepository.getSnapshot() }
-            val credentialsTask = async(kotlinx.coroutines.Dispatchers.IO) { subscriptionRepository.getSavedCredentials() }
-            val initialSettings = settingsTask.await()
-            val hasCredentials = credentialsTask.await() != null
-            val start = when {
-                hasCredentials -> Routes.HOME
-                initialSettings.onboardingCompleted -> Routes.LOGIN
-                else -> Routes.ONBOARDING
-            }
+            val initialSettings = settingsRepository.getSnapshot()
             Formatters.applyAppLanguage(initialSettings.language)
 
             val shouldLock = initialSettings.appLockEnabled && initialSettings.appLockPin.length >= 4
@@ -129,7 +118,7 @@ class MainViewModel @Inject constructor(
             _state.update {
                 it.copy(
                     isReady = true,
-                    startDestination = start,
+                    startDestination = Routes.HOME,
                     graphicsQuality = initialSettings.graphicsQuality,
                     themeMode = initialSettings.themeMode,
                     themePalette = initialSettings.themePalette,

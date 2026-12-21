@@ -59,7 +59,7 @@ interface ServerRepository {
     suspend fun updatePing(serverId: String, pingMs: Int)
     suspend fun recordSessionStat(record: SessionStatRecord)
     suspend fun clearSessionStats()
-    suspend fun pingAllServers(): List<VpnServer>
+    suspend fun pingAllServers(community: Boolean = false): List<VpnServer>
     fun cancelBatchPing()
     suspend fun pingServerDetailed(server: VpnServer): PingQualityMetrics
     suspend fun pingServer(server: VpnServer): Int

@@ -1,0 +1,15 @@
+<resources>
+    <string name="entry_premium_title">اشتراک ویژهٔ دانینو</string>
+    <string name="entry_premium_desc">برای بازی از مسیرهای مدیریت‌شده استفاده کن و بسته‌ای با مدت و حجم مناسب خودت بخر.</string>
+    <string name="entry_plans">مشاهدهٔ پلن‌های ویژه</string>
+    <string name="entry_choose_title">انتخاب سرویس</string>
+    <string name="entry_choose_desc">با اشتراک ویژه شروع کن یا یکی از مسیرهای عمومی رو امتحان کن.</string>
+    <string name="entry_personal_desc">اشتراک فعلی و مسیرهایی که خودت اضافه کرده‌ای.</string>
+    <string name="entry_free_desc">مسیرهای عمومی با تست پینگ دستی. دسترسی به آن‌ها ممکن است تغییر کند.</string>
+    <string name="entry_existing">لینک اشتراک دارم</string>
+    <string name="entry_explore">دیدن مسیرهای اتصال</string>
+    <string name="entry_public_heading">فهرست مسیرهای عمومی</string>
+    <string name="entry_tcp_hint">تست گروهی، دسترسی و تأخیر TCP مسیرها رو اندازه می‌گیره.</string>
+    <string name="entry_settings_hint">تنظیمات اتصال، حریم خصوصی و برنامه</string>
+    <string name="entry_recent_downloads">حجم دانلود در جلسه‌های اخیر</string>
+</resources>

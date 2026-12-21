@@ -407,6 +407,8 @@ fun SettingsScreen(
                     ToolBadge("v${BuildConfig.VERSION_NAME}")
                 }
                 com.pasarguard.vpn.ui.screens.support.ServiceIncidentBanner("update")
+                com.pasarguard.vpn.ui.components.ScenicSection(R.drawable.donino_route_landscape,
+                    stringResource(R.string.settings_core_title), stringResource(R.string.entry_settings_hint))
                 AtlasPlate(Plate.MIXER)
                 GlassCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
                     SettingsGroup.entries.forEachIndexed { index, section ->

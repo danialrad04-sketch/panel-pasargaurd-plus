@@ -177,7 +177,8 @@ data class PingQualityMetrics(
 data class PingProgressState(
     val isRunning: Boolean = false,
     val completed: Int = 0,
-    val total: Int = 0
+    val total: Int = 0,
+    val community: Boolean = false
 )
 
 data class PingHistoryPoint(

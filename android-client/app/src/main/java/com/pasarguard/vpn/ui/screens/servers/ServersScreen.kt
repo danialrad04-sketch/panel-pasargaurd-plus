@@ -1,12 +1,8 @@
 package com.pasarguard.vpn.ui.screens.servers
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.Router
 import androidx.compose.material.icons.automirrored.rounded.Send
 import com.pasarguard.vpn.domain.model.CommunitySource
 import com.pasarguard.vpn.ui.components.StatusDial
@@ -335,9 +331,9 @@ class ServersViewModel @Inject constructor(
         viewModelScope.launch { serverRepository.toggleFavorite(serverId) }
     }
 
-    fun testAllPings() {
+    fun testAllPings(community: Boolean) {
         if (uiState.value.pingProgress.isRunning) return
-        viewModelScope.launch { serverRepository.pingAllServers() }
+        viewModelScope.launch { serverRepository.pingAllServers(community) }
     }
 
     fun cancelPingTest() {
@@ -406,13 +402,15 @@ class ServersViewModel @Inject constructor(
 @Composable
 fun ServersScreen(
     onServerChosen: () -> Unit,
+    community: Boolean,
+    onBack: () -> Unit,
     viewModel: ServersViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val reducedMotion = rememberReduceMotion()
     val detailHistory by viewModel.selectedDetailHistory.collectAsStateWithLifecycle()
     val communityImport by viewModel.communityImport.collectAsStateWithLifecycle()
-    var community by rememberSaveable { mutableStateOf(false) }
+    val pingHere = state.pingProgress.isRunning && state.pingProgress.community == community
     val routes = remember(state.servers, community) { state.servers.filter { it.isCommunityRoute == community } }
     var confirmCommunity by remember { mutableStateOf<VpnServer?>(null) }
     val colors = PasarGuardTheme.colors
@@ -433,8 +431,8 @@ fun ServersScreen(
 
     DeepSpaceBackground {
         PullToRefreshBox(
-            isRefreshing = state.isRefreshing,
-            onRefresh = { if (!community) viewModel.refreshFromPanel() },
+            isRefreshing = if (community) communityImport.loading != null else state.isRefreshing,
+            onRefresh = { if (community) viewModel.importCommunity(CommunitySource.GITHUB) else viewModel.refreshFromPanel() },
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
@@ -446,7 +444,7 @@ fun ServersScreen(
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
                 item(key = "network_header") {
-                    NetworkHeader(stringResource(R.string.servers_title)) {
+                    NetworkHeader(stringResource(if (community) R.string.route_free_title else R.string.route_personal), onBack) {
                         IconButton(
                             onClick = { showPingSettingsSheet = true },
                             modifier = Modifier.background(colors.glassSurface, CircleShape)
@@ -463,14 +461,11 @@ fun ServersScreen(
                         }
                     }
                 }
-                item(key = "route_source") {
-                    RouteSourcePicker(community) { showCommunity ->
-                        community = showCommunity
-                        viewModel.onFilterChange(ServerFilter.ALL)
-                    }
-                }
                 if (community) {
                     item(key = "community_sources") {
+                        com.pasarguard.vpn.ui.components.ScenicSection(R.drawable.donino_route_landscape,
+                            stringResource(R.string.entry_public_heading), stringResource(R.string.entry_tcp_hint))
+                        Spacer(Modifier.height(9.dp))
                         CommunitySources(communityImport, viewModel::importCommunity)
                     }
                 } else {
@@ -506,7 +501,7 @@ fun ServersScreen(
                     }
                 }
                 // Live Batch Ping Progress Bar ("12/40 tested")
-                if (!community && state.pingProgress.isRunning && state.pingProgress.total > 0) {
+                if (pingHere && state.pingProgress.total > 0) {
                     item(key = "batch_progress") {
                         val done = state.pingProgress.completed
                         val total = state.pingProgress.total
@@ -560,18 +555,19 @@ fun ServersScreen(
                             Modifier.weight(1f), color = colors.textSecondary,
                             style = MaterialTheme.typography.labelLarge
                         )
-                        if (!community) TextButton(
+                        TextButton(
+                            enabled = pingHere || (!state.pingProgress.isRunning && routes.isNotEmpty()),
                             onClick = {
-                                if (state.pingProgress.isRunning) viewModel.cancelPingTest()
-                                else viewModel.testAllPings()
+                                if (pingHere) viewModel.cancelPingTest()
+                                else viewModel.testAllPings(community)
                             },
                             modifier = Modifier.weight(1f, fill = false).heightIn(min = 48.dp)
                         ) {
-                            if (state.pingProgress.isRunning) {
+                            if (pingHere) {
                                 CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                             } else Icon(Icons.Rounded.Speed, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(stringResource(if (state.pingProgress.isRunning) R.string.action_cancel
+                            Text(stringResource(if (pingHere) R.string.action_cancel
                                 else R.string.servers_test_all))
                         }
                     }
@@ -583,8 +579,8 @@ fun ServersScreen(
                         EmptyStateView(
                             title = stringResource(if (community) R.string.route_free_empty else R.string.servers_empty_title),
                             description = stringResource(if (community) R.string.route_free_empty_hint else R.string.servers_empty_desc),
-                            actionLabel = if (community) null else stringResource(R.string.servers_refresh),
-                            onAction = if (community) null else viewModel::refreshFromPanel
+                            actionLabel = stringResource(R.string.servers_refresh),
+                            onAction = { if (community) viewModel.importCommunity(CommunitySource.GITHUB) else viewModel.refreshFromPanel() }
                         )
                     }
                 } else {
@@ -780,41 +776,6 @@ fun ServersScreen(
                 }
             }
         )
-    }
-}
-
-@Composable
-private fun RouteSourcePicker(community: Boolean, onChange: (Boolean) -> Unit) {
-    val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(18.dp)
-    Row(
-        Modifier.fillMaxWidth().background(scheme.surfaceVariant.copy(alpha = .58f), shape)
-            .padding(4.dp).selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        for (free in listOf(false, true)) {
-            val current = free == community
-            val ink by animateColorAsState(
-                if (current) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
-                tween(if (rememberReduceMotion()) 0 else 200), label = "Route tab text"
-            )
-            val tabColor by animateColorAsState(
-                if (current) scheme.secondaryContainer else Color.Transparent,
-                tween(if (rememberReduceMotion()) 0 else 200), label = "Route tab"
-            )
-            Row(
-                Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(tabColor)
-                    .selectable(current, role = Role.Tab, onClick = { onChange(free) })
-                    .heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 7.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(if (free) Icons.Rounded.Public else Icons.Rounded.Router, null,
-                    Modifier.size(19.dp), tint = ink)
-                Text(stringResource(if (free) R.string.route_free_title else R.string.route_personal),
-                    style = MaterialTheme.typography.labelLarge, color = ink)
-            }
-        }
     }
 }
 
