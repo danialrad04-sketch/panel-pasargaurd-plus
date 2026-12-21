@@ -1215,13 +1215,93 @@ const incidentForm = get("incident-form");
 const incidentField = name => incidentForm.elements.namedItem(name);
 const incidentPriorities = { normal: "عادی", important: "مهم", urgent: "فوری" };
 const incidentPresets = {
+  hourly: { scope: "news", priority: "normal", action: "none", title: "سرورهای ساعتی به‌زودی اضافه می‌شوند",
+    body: "به‌زودی مسیرهای تازه‌ای به بخش «سرورها» اضافه می‌کنیم که در بازه‌های مشخص برای سرعت بهتر بهینه شده‌اند. ساعت‌های دسترسی را پس از فعال‌شدن اعلام می‌کنیم.", guidance: "بعد از فعال‌شدن، در ساعت اعلام‌شده وارد بخش «سرورها» شوید و یکی از مسیرهای ساعتی را انتخاب کنید." },
+  hourlyLive: { scope: "news", priority: "normal", action: "servers", title: "سرورهای ساعتی فعال شدند",
+    body: "اکنون می‌توانید مسیرهای ساعتی را در بخش «سرورها» ببینید. این مسیرها در بازه‌های اعلام‌شده برای سرعت بهتر بهینه شده‌اند.", guidance: "در ساعت اعلام‌شده، یکی از سرورهای ساعتی را انتخاب کنید." },
+  maintenance: { scope: "connection", priority: "important", action: "servers", title: "تعمیرات برنامه‌ریزی‌شدهٔ سرورها",
+    body: "در بازهٔ اعلام‌شده ممکن است اتصال به سرورهای در حال تعمیر برای مدتی قطع شود.", guidance: "در این بازه می‌توانید از مسیر دیگری استفاده کنید." },
   outage: { scope: "connection", priority: "urgent", action: "servers", title: "اختلال در اتصال به برخی سرورها",
     body: "تیم فنی در حال بررسی اختلال است. نتیجه را از همین بخش اعلام می‌کنیم.", guidance: "تا رفع مشکل، یک سرور دیگر انتخاب کنید." },
+  recovery: { scope: "news", priority: "normal", action: "servers", title: "اتصال به سرورها برقرار شد",
+    body: "اختلال اعلام‌شده برطرف شده و مسیرها دوباره در دسترس هستند.", guidance: "اگر همچنان مشکل اتصال دارید، سرور را دوباره انتخاب کنید." },
   update: { scope: "news", priority: "important", action: "update", title: "نسخهٔ جدید برنامه منتشر شد",
     body: "نسخهٔ تازه برای دریافت آماده است.", guidance: "برای دریافت نسخهٔ جدید، بخش به‌روزرسانی را باز کنید." },
   promo: { scope: "news", priority: "normal", action: "renew", title: "پیشنهاد ویژهٔ تمدید",
     body: "بسته‌های ویژهٔ تمدید را در فروشگاه ببینید و قیمت و حجم آن‌ها را مقایسه کنید.", guidance: "" },
+  renewal: { scope: "news", priority: "normal", action: "renew", title: "یادآوری تمدید اشتراک",
+    body: "اگر زمان اشتراکتان رو به پایان است، می‌توانید پلن‌های تمدید را در برنامه بررسی کنید.", guidance: "برای دیدن اعتبار باقی‌مانده، صفحهٔ اشتراک خود را باز کنید." },
+  payment: { scope: "payment", priority: "important", action: "support", title: "اختلال موقت در پرداخت",
+    body: "ممکن است ثبت پرداخت با تأخیر انجام شود. اگر از حساب شما مبلغی کسر شده، ابتدا وضعیت همان سفارش را بررسی کنید.", guidance: "اگر وضعیت سفارش تغییر نکرد، شناسهٔ سفارش را برای پشتیبانی بفرستید." },
+  newPlans: { scope: "news", priority: "normal", action: "renew", title: "پلن‌های تازه در فروشگاه",
+    body: "بسته‌های تازه به فروشگاه اضافه شده‌اند. اکنون می‌توانید مدت، حجم و قیمت پلن‌ها را کنار هم مقایسه کنید.", guidance: "" },
 };
+const incidentLabels = { عنوان: "title", متن: "body", پیام: "body", راهنما: "guidance", بخش: "scope", اولویت: "priority", دکمه: "action" };
+const incidentChoices = {
+  scope: { news: "خبر|اخبار|اخبار و پیشنهادها", connection: "اتصال|شبکه", payment: "پرداخت", update: "به روزرسانی|به روز رسانی" },
+  priority: { normal: "عادی", important: "مهم", urgent: "فوری" },
+  action: { none: "هیچ|بدون دکمه", servers: "سرورها|انتخاب سرور", update: "به روزرسانی|به روز رسانی", renew: "تمدید|تمدید اشتراک", support: "پشتیبانی" },
+};
+const normalizeNotice = value => value.replaceAll("ي", "ی").replaceAll("ك", "ک").replaceAll("\u200c", " ").trim().replace(/\s+/g, " ");
+function parseIncidentText(raw) {
+  const fields = {};
+  const sections = { body: [] };
+  let current = "body";
+  for (const line of raw.trim().split(/\r?\n/)) {
+    const header = /^\s*(?:[-•]\s+)?(?:\*\*)?(عنوان|متن|پیام|راهنما|بخش|اولویت|دکمه)(?:\*\*)?\s*[:：](?:\*\*)?\s*(.*)$/.exec(line);
+    if (header) {
+      current = incidentLabels[header[1]];
+      if (current in fields) throw new Error("«" + header[1] + "» باید یک بار در متن بیاید.");
+      fields[current] = true;
+      sections[current] ??= [];
+      sections[current].push(header[2]);
+    } else {
+      sections[current].push(line);
+    }
+  }
+  const data = Object.fromEntries(Object.entries(sections).map(([key, lines]) => [key, lines.join("\n").trim()]));
+  if (!Object.keys(fields).length) {
+    const [opening, ...rest] = sections.body;
+    const first = opening.trim().replace(/^#{1,6}\s+/, "");
+    if (first.length <= 90 && !/[.!؟?؛،]$/.test(first) && rest.join("").trim()) {
+      data.title = first;
+      data.body = rest.join("\n").trim();
+    }
+  }
+  if (!data.body) throw new Error("متن پیام را وارد کنید. برای متن برچسب‌دار، بدنه را با «متن:» شروع کنید.");
+  const words = normalizeNotice((data.title || "") + " " + data.body);
+  const purpose = /ساعتی|بازه های (دسترسی|مشخص)/.test(words)
+    ? (/فعال (شدند|شده اند)|در دسترس قرار گرفتند/.test(words) ? "hourlyLive" : "hourly")
+    : /تعمیرات|نگهداری برنامه/.test(words) ? "maintenance"
+    : /اختلال.{0,28}پرداخت|پرداخت.{0,28}(خطا|اختلال)/.test(words) ? "payment"
+    : /رفع اختلال|اختلال.{0,28}(رفع|برطرف)|اتصال.{0,28}برقرار شد/.test(words) ? "recovery"
+    : /اختلال|قطعی|کندی/.test(words) ? "outage"
+    : /نسخه[ٔی]?\s*(جدید|تازه)|به روزرسانی/.test(words) ? "update"
+    : /تخفیف|پیشنهاد ویژه/.test(words) ? "promo"
+    : /تمدید/.test(words) ? "renewal" : null;
+  const suggestion = incidentPresets[purpose];
+  for (const [name, options] of Object.entries(incidentChoices)) {
+    const value = normalizeNotice(data[name] || "");
+    if (!value) {
+      data[name] = name === "priority" ? "normal" : suggestion?.[name] || (name === "scope" ? "news" : "none");
+      continue;
+    }
+    const match = Object.keys(options).find(key => key === value || options[key].split("|").includes(value));
+    if (!match) throw new Error("مقدار «" + value + "» در بخش، اولویت یا دکمه شناخته نشد.");
+    data[name] = match;
+  }
+  const topicTitles = { hourly: "خبر سرورهای ساعتی", hourlyLive: "خبر سرورهای ساعتی", maintenance: "تعمیرات سرورها",
+    payment: "اطلاعیهٔ پرداخت", recovery: "وضعیت اتصال", outage: "وضعیت اتصال", update: "به‌روزرسانی برنامه",
+    promo: "پیشنهاد ویژه", renewal: "تمدید اشتراک" };
+  data.title ||= topicTitles[purpose] || "اطلاعیهٔ سرویس";
+  data.guidance ||= "";
+  for (const name of ["title", "body", "guidance"]) {
+    if (data[name].length > incidentField(name).maxLength) {
+      throw new Error("عنوان، متن و راهنما به‌ترتیب حداکثر ۱۴۰، ۲۰۰۰ و ۵۰۰ نویسه دارند.");
+    }
+  }
+  return data;
+}
 let pushConfigured = false;
 // datetime-local has no offset. Use Tehran's fixed UTC+03:30 since 2023, independently of browser timezone.
 const incidentTime = ms => ms ? new Date(ms + 12600000).toISOString().slice(0, 16) : "";
@@ -1290,18 +1370,37 @@ function previewIncident() {
 }
 incidentForm.addEventListener("input", previewIncident);
 incidentForm.addEventListener("change", previewIncident);
-for (const control of incidentForm.querySelectorAll("[data-preset]")) {
-  control.addEventListener("click", () => {
-    if (["title","body","guidance"].some(key => incidentField(key).value) &&
-        !confirm("متن، بخش، اولویت و دکمهٔ این پیام با الگوی انتخابی جایگزین شوند؟")) return;
-    for (const [key,value] of Object.entries(incidentPresets[control.dataset.preset])) incidentField(key).value = value;
-    previewIncident();
-    incidentField("title").focus();
-  });
+function applyIncidentDraft(draft) {
+  if (["title", "body", "guidance"].some(key => incidentField(key).value) &&
+      !confirm("عنوان، متن، راهنما، بخش، اولویت و دکمهٔ فعلی جایگزین شوند؟")) return false;
+  for (const [key, value] of Object.entries(draft)) incidentField(key).value = value;
+  previewIncident();
+  incidentField("title").focus();
+  return true;
 }
+get("dispatch-preset").addEventListener("change", event => {
+  get("dispatch-use-preset").disabled = !event.target.value;
+});
+get("dispatch-use-preset").addEventListener("click", () => {
+  applyIncidentDraft(incidentPresets[get("dispatch-preset").value]);
+});
+get("dispatch-import-apply").addEventListener("click", () => {
+  const status = get("dispatch-import-status");
+  status.textContent = "";
+  try {
+    if (applyIncidentDraft(parseIncidentText(get("dispatch-source").value))) {
+      status.textContent = "فرم تکمیل شد. متن و تنظیمات پیشنهادی قابل ویرایش‌اند.";
+    }
+  } catch (error) {
+    status.textContent = error.message;
+  }
+});
 function editIncident(incident = null) {
   incidentEditing = incident;
   incidentForm.reset();
+  get("dispatch-import").open = false;
+  get("dispatch-import-status").textContent = "";
+  get("dispatch-use-preset").disabled = true;
   if (incident) {
     for (const name of ["title","body","guidance","scope","status","priority","action"]) {
       if (incident[name] != null) incidentField(name).value = incident[name];

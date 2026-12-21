@@ -505,11 +505,39 @@
     <header class="dialog-head"><h2 id="incident-title">اطلاعیهٔ سرویس</h2><form method="dialog"><button class="button subtle">بستن</button></form></header>
     <form id="incident-form" class="switcher">
       <div class="dispatch-compose">
-        <div class="dispatch-tools">
-          <span>متن آماده</span>
-          <button type="button" class="button subtle" data-preset="outage">اختلال شبکه</button>
-          <button type="button" class="button subtle" data-preset="update">نسخهٔ جدید</button>
-          <button type="button" class="button subtle" data-preset="promo">پیشنهاد ویژه</button>
+        <div class="dispatch-authoring">
+          <label class="field" for="dispatch-preset">متن آماده</label>
+          <div class="dispatch-template">
+            <select id="dispatch-preset">
+              <option value="">انتخاب الگو</option>
+              <optgroup label="سرورها و اتصال">
+                <option value="hourly">معرفی سرورهای ساعتی</option>
+                <option value="hourlyLive">آغاز دسترسی به سرورهای ساعتی</option>
+                <option value="maintenance">تعمیرات برنامه‌ریزی‌شده</option>
+                <option value="outage">اختلال شبکه</option>
+                <option value="recovery">بازگشت سرویس</option>
+              </optgroup>
+              <optgroup label="برنامه و اشتراک">
+                <option value="update">نسخهٔ جدید</option>
+                <option value="promo">پیشنهاد ویژه</option>
+                <option value="renewal">یادآوری تمدید</option>
+                <option value="payment">اختلال پرداخت</option>
+                <option value="newPlans">پلن‌های تازه</option>
+              </optgroup>
+            </select>
+            <button type="button" id="dispatch-use-preset" class="button subtle" disabled>استفاده از الگو</button>
+          </div>
+          <details id="dispatch-import">
+            <summary>چسباندن و تشخیص متن</summary>
+            <div class="dispatch-import-fields">
+              <label class="field">متن آماده یا پیام خام
+                <textarea id="dispatch-source" rows="5" maxlength="4000" placeholder="عنوان: سرورهای ساعتی به‌زودی اضافه می‌شوند&#10;متن: …&#10;راهنما: …&#10;بخش: اخبار&#10;اولویت: عادی&#10;دکمه: انتخاب سرور"></textarea>
+              </label>
+              <p class="dispatch-hint">متن معمولی هم پذیرفته می‌شود. بخش و دکمهٔ پیشنهادی را پیش از انتشار بررسی کنید.</p>
+              <button type="button" id="dispatch-import-apply" class="button subtle">تشخیص و تکمیل فرم</button>
+              <p id="dispatch-import-status" class="dispatch-hint" role="status"></p>
+            </div>
+          </details>
         </div>
         <label class="field">عنوان<input name="title" required maxlength="140" placeholder="عنوان کوتاه اطلاعیه" autofocus></label>
         <label class="field">متن پیام<textarea name="body" required maxlength="2000" rows="4" placeholder="جزئیات پیام را بنویسید"></textarea></label>
