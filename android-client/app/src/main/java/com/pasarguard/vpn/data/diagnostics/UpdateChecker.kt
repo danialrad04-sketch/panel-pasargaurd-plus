@@ -131,7 +131,14 @@ class UpdateChecker @Inject constructor(
         }
         ensureActive()
         if (info != null && !valid(info)) throw InvalidUpdate("Invalid APK release metadata")
-        prefs.edit().putLong("checked_at", System.currentTimeMillis()).apply()
+        val edit = prefs.edit().putLong("checked_at", System.currentTimeMillis())
+        if (info != null) {
+            if (savedUpdate()?.sha256 != info.sha256) edit.remove("work_id")
+            edit.putString("candidate", json.encodeToString(AppUpdateInfo.serializer(), info))
+        } else {
+            edit.remove("candidate").remove("work_id")
+        }
+        edit.apply()
         info
     }
 

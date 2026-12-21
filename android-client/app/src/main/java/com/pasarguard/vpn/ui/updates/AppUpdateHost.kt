@@ -41,6 +41,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.work.WorkInfo
+import com.pasarguard.vpn.BuildConfig
 import com.pasarguard.vpn.R
 import com.pasarguard.vpn.data.diagnostics.UPDATE_BYTES
 import com.pasarguard.vpn.data.diagnostics.UPDATE_ERROR
@@ -206,22 +207,39 @@ fun AppUpdateHost(checker: UpdateChecker, content: @Composable () -> Unit) {
                             color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                         )
                     }
-                    val changes = update?.changelog?.trim().orEmpty()
-                    if (changes.isNotBlank()) {
+                    val context = LocalContext.current
+                    val changes = update?.changelog?.trim() ?: remember {
+                        runCatching {
+                            context.assets.open("releases/${BuildConfig.VERSION_NAME}.txt")
+                                .bufferedReader().use { it.readText().trim() }
+                        }.getOrDefault("")
+                    }
+                    if (changes.isNotBlank() && (!checking || update != null)) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                stringResource(R.string.update_atlas_changes),
+                                stringResource(R.string.update_atlas_changes) + "  ·  " +
+                                    (update?.latestVersion ?: BuildConfig.VERSION_NAME),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary
                             )
-                            Text(changes, style = MaterialTheme.typography.bodyMedium)
+                            changes.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.forEach { line ->
+                                Text(
+                                    line,
+                                    modifier = Modifier.fillMaxWidth()
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = .06f), RoundedCornerShape(12.dp))
+                                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
                         }
                     }
                 }
             },
             confirmButton = {
                 val info = update
-                if (info != null) {
+                if (!checking && message == R.string.update_check_failed && !ready) {
+                    Button(onClick = { check(manual = true) }) { Text(stringResource(R.string.action_retry)) }
+                } else if (info != null) {
                     if (downloading) {
                         TextButton(onClick = checker::cancelDownload) {
                             Text(stringResource(R.string.update_pause_download))

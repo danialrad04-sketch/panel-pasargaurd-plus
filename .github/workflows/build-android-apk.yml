@@ -219,6 +219,10 @@ jobs:
       VERSION_CODE: ${{ inputs.app_version_code }}
       VERSION_NAME: ${{ inputs.app_version_name }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: android-client/app/src/main/assets/releases
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           pattern: DoninoVpn-release-*
@@ -236,6 +240,9 @@ jobs:
           version = os.environ["VERSION_NAME"]
           tag = f"android-v{version}"
           release = Path("release-assets")
+          notes = (Path("android-client/app/src/main/assets/releases") / f"{version}.txt").read_text().strip()
+          if not notes or len(notes.encode("utf-16-le")) // 2 > 2000:
+              raise ValueError("Release notes must be 1–2000 UTF-16 units")
           assets = []
           for abi in ("arm64-v8a", "armeabi-v7a", "x86_64"):
               file = release / f"app-{abi}-release.apk"
@@ -248,7 +255,10 @@ jobs:
               "latest_version_code": int(os.environ["VERSION_CODE"]),
               "package_name": "com.pasarguard.vpn",
               "visible": True,
+              "changelog": notes,
               "assets": assets,
           }))
           PYTHON
-          gh release create "android-v$VERSION_NAME" release-assets/* --repo "$GITHUB_REPOSITORY"             --target "$GITHUB_SHA" --title "Donino Vpn Android $VERSION_NAME" --generate-notes --latest
+          gh release create "android-v$VERSION_NAME" release-assets/* --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "Donino Android $VERSION_NAME" \
+            --notes-file "android-client/app/src/main/assets/releases/$VERSION_NAME.txt" --latest
