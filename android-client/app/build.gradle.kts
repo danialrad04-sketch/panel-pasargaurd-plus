@@ -28,6 +28,8 @@ val releaseStorePassword = System.getenv("PASARGUARD_RELEASE_STORE_PASSWORD")
 val releaseKeyAlias = System.getenv("PASARGUARD_RELEASE_KEY_ALIAS")
 val releaseKeyPassword = System.getenv("PASARGUARD_RELEASE_KEY_PASSWORD")
 
+val aetherBundle = providers.gradleProperty("pasarguardAetherBundle")
+
 android {
     namespace = "com.pasarguard.vpn"
     compileSdk = 35
@@ -44,6 +46,7 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
+        buildConfigField("boolean", "AETHER_PREVIEW", "false")
 
         val baseUrl = resolveConfig("PASARGUARD_BASE_URL", "https://panel.example.com")
         val billingUrl = resolveConfig("PASARGUARD_BILLING_URL", "")
@@ -112,6 +115,7 @@ android {
         }
         debug {
             applicationIdSuffix = ".debug"
+            buildConfigField("boolean", "AETHER_PREVIEW", aetherBundle.isPresent.toString())
             isMinifyEnabled = optimizeDebugApks
             isShrinkResources = optimizeDebugApks
             if (optimizeDebugApks) {
@@ -147,12 +151,22 @@ android {
         buildConfig = true
     }
 
+    aetherBundle.orNull?.let { directory ->
+        val bundle = file(directory)
+        require(bundle.resolve("jniLibs").isDirectory) { "Aether bundle is missing jniLibs. Run prepare-aether.py first." }
+        sourceSets.getByName("debug") {
+            jniLibs.srcDir(bundle.resolve("jniLibs"))
+            assets.srcDir(bundle.resolve("assets"))
+        }
+    }
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
         jniLibs {
             useLegacyPackaging = true
+            keepDebugSymbols += "**/libdonino_aether.so"
         }
     }
 }

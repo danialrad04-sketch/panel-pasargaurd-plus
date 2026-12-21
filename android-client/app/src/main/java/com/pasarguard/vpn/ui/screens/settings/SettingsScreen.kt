@@ -1,5 +1,10 @@
 package com.pasarguard.vpn.ui.screens.settings
 
+import com.pasarguard.vpn.vpn.core.AetherProbe
+import com.pasarguard.vpn.vpn.core.AetherRuntime
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
 import com.pasarguard.vpn.vpn.core.SingBoxCore
 import com.pasarguard.vpn.ui.components.MotionCheck
 
@@ -149,7 +154,8 @@ class SettingsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val logoutUseCase: LogoutUseCase,
     private val xrayCore: XrayCore,
-    private val singBoxCore: SingBoxCore
+    private val singBoxCore: SingBoxCore,
+    private val aetherRuntime: AetherRuntime
 ) : ViewModel() {
 
     val settings: StateFlow<AppSettings> = settingsRepository.settings.stateIn(
@@ -160,6 +166,15 @@ class SettingsViewModel @Inject constructor(
 
     val xrayVersion: String by lazy { xrayCore.versionInfo() }
     val singBoxAvailable: Boolean by lazy { singBoxCore.isAvailable() }
+
+    private val _aetherProbe = MutableStateFlow<AetherProbe>(AetherProbe.NotChecked)
+    val aetherProbe = _aetherProbe.asStateFlow()
+
+    fun checkAether() {
+        if (_aetherProbe.value == AetherProbe.Checking) return
+        _aetherProbe.value = AetherProbe.Checking
+        viewModelScope.launch { _aetherProbe.value = aetherRuntime.probe() }
+    }
 
     fun setLanguage(language: AppLanguage) {
         viewModelScope.launch {
@@ -575,6 +590,27 @@ fun SettingsScreen(
                 if (!viewModel.singBoxAvailable) {
                     Text(stringResource(R.string.route_singbox_unavailable),
                         style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                }
+
+                if (BuildConfig.AETHER_PREVIEW) {
+                    HorizontalDivider(modifier = Modifier.padding(vertical = Spacing.sm))
+                    val probe by viewModel.aetherProbe.collectAsStateWithLifecycle()
+                    Text(stringResource(R.string.aether_preview_title), style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        when (val state = probe) {
+                            AetherProbe.NotChecked -> stringResource(R.string.aether_probe_intro)
+                            AetherProbe.Checking -> stringResource(R.string.aether_probe_running)
+                            AetherProbe.UnsupportedDevice -> stringResource(R.string.aether_probe_android)
+                            AetherProbe.MissingBinary -> stringResource(R.string.aether_probe_missing)
+                            AetherProbe.Failed -> stringResource(R.string.aether_probe_failed)
+                            is AetherProbe.Ready -> stringResource(R.string.aether_probe_ready, state.version)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary
+                    )
+                    TextButton(onClick = viewModel::checkAether, enabled = probe != AetherProbe.Checking) {
+                        Text(stringResource(R.string.aether_probe_action))
+                    }
                 }
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = Spacing.sm), color = colors.glassBorderTop)

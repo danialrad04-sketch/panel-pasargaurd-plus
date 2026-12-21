@@ -1,0 +1,10 @@
+<resources>
+    <string name="aether_preview_title">Aether preview</string>
+    <string name="aether_probe_intro">Checks whether the bundled core starts on this device. VPN routing is pending.</string>
+    <string name="aether_probe_running">Checking Aether…</string>
+    <string name="aether_probe_android">This preview needs Android 10 or later.</string>
+    <string name="aether_probe_missing">The Aether executable for this device is missing.</string>
+    <string name="aether_probe_failed">The Aether executable could not start.</string>
+    <string name="aether_probe_ready">Aether %1$s responded. No tunnel was started.</string>
+    <string name="aether_probe_action">Check Aether</string>
+</resources>

@@ -1,0 +1,10 @@
+<resources>
+    <string name="aether_preview_title">نسخهٔ آزمایشی Aether</string>
+    <string name="aether_probe_intro">اجرای هستهٔ همراه برنامه روی این دستگاه بررسی می‌شود. اتصال تونل هنوز آماده نیست.</string>
+    <string name="aether_probe_running">در حال بررسی Aether…</string>
+    <string name="aether_probe_android">این نسخهٔ آزمایشی به اندروید ۱۰ یا بالاتر نیاز دارد.</string>
+    <string name="aether_probe_missing">فایل اجرایی Aether برای این دستگاه موجود نیست.</string>
+    <string name="aether_probe_failed">اجرای فایل Aether ممکن نشد.</string>
+    <string name="aether_probe_ready">Aether %1$s پاسخ داد. تونلی برقرار نشد.</string>
+    <string name="aether_probe_action">بررسی Aether</string>
+</resources>
