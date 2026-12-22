@@ -108,7 +108,8 @@ class PasarGuardWidgetProvider : AppWidgetProvider() {
             views.setTextColor(R.id.widget_status, statusColor)
             views.setTextViewText(
                 R.id.widget_server,
-                server.ifBlank { subtitle.ifBlank { context.getString(R.string.auto_best_server) } }
+                if (context.getSharedPreferences("studio", Context.MODE_PRIVATE).getBoolean("privateWidget", false))
+                    BrandConfig.appName else server.ifBlank { subtitle.ifBlank { context.getString(R.string.auto_best_server) } }
             )
             views.setTextViewText(R.id.widget_toggle_btn, actionLabel)
 

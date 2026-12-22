@@ -115,6 +115,7 @@ import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -134,6 +135,7 @@ data class HomeUiState(
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
+    private val studioApi: com.pasarguard.vpn.data.api.CustomerApi,
     subscriptionRepository: SubscriptionRepository,
     private val serverRepository: ServerRepository,
     private val settingsRepository: SettingsRepository,
@@ -204,7 +206,20 @@ class HomeViewModel @Inject constructor(
 
     private var lastRefresh = android.os.SystemClock.elapsedRealtime()
 
+    private val remote = MutableStateFlow(com.pasarguard.vpn.data.api.Studio())
+    val studio: StateFlow<com.pasarguard.vpn.data.api.Studio> = remote
+    private var nextStudio = 0L
+
     fun refreshOnReturn() {
+        val elapsed = android.os.SystemClock.elapsedRealtime()
+        if (elapsed >= nextStudio) {
+            nextStudio = elapsed + 60_000
+            viewModelScope.launch {
+                try { remote.value = studioApi.studio() }
+                catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+                catch (_: Exception) { /* Connectivity and local controls remain available offline. */ }
+            }
+        }
         if (android.os.SystemClock.elapsedRealtime() - lastRefresh >= 60_000L) refreshSubscription()
     }
 
@@ -312,10 +327,11 @@ fun HomeScreen(
         }
     }
 
+    val studio by viewModel.studio.collectAsStateWithLifecycle()
     HomeContent(
         state, permissionDenied, handleConnectTap, onOpenServers,
         onOpenRenewal, onOpenDiagnostics, onOpenProfiles, onOpenStatistics,
-        viewModel::refreshSubscription, viewModel::dismissAnnouncement, viewModel::dismissCoachTip
+        viewModel::refreshSubscription, viewModel::dismissAnnouncement, viewModel::dismissCoachTip, studio
     )
 }
 
@@ -331,7 +347,8 @@ internal fun HomeContent(
     onOpenStatistics: () -> Unit,
     onRefresh: () -> Unit,
     onDismissAnnouncement: (String) -> Unit,
-    onDismissTip: () -> Unit
+    onDismissTip: () -> Unit,
+    studio: com.pasarguard.vpn.data.api.Studio
 ) {
     val colors = PasarGuardTheme.colors
     val scheme = MaterialTheme.colorScheme
@@ -478,9 +495,11 @@ internal fun HomeContent(
 
                 Spacer(Modifier.height(12.dp))
 
+                StudioStrip(studio, isPersian, onOpenServers, onOpenRenewal, onOpenStatistics, onOpenDiagnostics)
                 ServiceIncidentBanner("connection", state.session.activeServer
                     ?: state.servers.firstOrNull { it.id == state.settings.selectedServerId })
 
+                if (studio.radar) RouteRadar(state.servers, isPersian, onOpenServers)
                 // Adaptive Layout: 2-pane on wide tablets, single column on phones
                 if (isWide) {
                     Row(
@@ -503,6 +522,7 @@ internal fun HomeContent(
                             modifier = Modifier.weight(1.2f)
                         ) {
                             HomeDashboardBody(
+                    studio = studio,
                                 state = state,
                                 persianDigits = persianDigits,
                                 calendarSystem = calendarSystem,
@@ -522,6 +542,7 @@ internal fun HomeContent(
                         onConnectTap = handleConnectTap
                     )
                     HomeDashboardBody(
+                    studio = studio,
                         state = state,
                         persianDigits = persianDigits,
                         calendarSystem = calendarSystem,
@@ -623,6 +644,7 @@ private fun SessionTimer(startedAt: Long) {
 
 @Composable
 private fun HomeDashboardBody(
+    studio: com.pasarguard.vpn.data.api.Studio,
     state: HomeUiState,
     persianDigits: Boolean,
     calendarSystem: com.pasarguard.vpn.domain.model.CalendarSystem,
@@ -765,7 +787,7 @@ private fun HomeDashboardBody(
                 LinearProgressIndicator(progress = { trafficFraction.coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp).height(6.dp),
                     color = color, trackColor = color.copy(.13f))
-                UsagePlanner(sub, persianDigits, onOpenStatistics)
+                if (studio.planner) UsagePlanner(sub, persianDigits, onOpenStatistics)
             }
         }
         Spacer(Modifier.height(10.dp))

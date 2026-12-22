@@ -41,6 +41,13 @@ class CustomerApi @Inject constructor(private val store: SecureTokenStore, priva
 
     val signedIn: Boolean get() = store.customerToken() != null
 
+    suspend fun studio() = json.decodeFromJsonElement(Studio.serializer(), request("/v1/studio"))
+
+    suspend fun club(action: String = "", value: String = "") = json.decodeFromJsonElement(
+        Club.serializer(), request("/v1/customer/club", if (action.isEmpty()) null else
+            mapOf("action" to action, "value" to value), auth = true)
+    )
+
     suspend fun sendCode(email: String) = request("/v1/customer/code", mapOf("email" to email))
 
     suspend fun login(email: String, password: String, code: String?) {

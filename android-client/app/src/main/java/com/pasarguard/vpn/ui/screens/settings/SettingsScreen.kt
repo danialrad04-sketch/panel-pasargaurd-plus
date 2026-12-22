@@ -507,6 +507,32 @@ fun SettingsScreen(
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = Spacing.sm), color = colors.glassBorderTop)
                 GraphicsQualityPicker(settings.graphicsQuality, viewModel::setGraphicsQuality)
+                val faMode = settings.language == AppLanguage.PERSIAN
+                val widgetContext = LocalContext.current
+                val widgetPrefs = remember { widgetContext.getSharedPreferences("studio", 0) }
+                var privateWidget by remember { mutableStateOf(widgetPrefs.getBoolean("privateWidget", false)) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (faMode) "پنهان کردن نام سرور در ویجت" else "Hide server name on widget", Modifier.weight(1f))
+                    androidx.compose.material3.Switch(checked = privateWidget, onCheckedChange = {
+                        privateWidget = it
+                        widgetPrefs.edit().putBoolean("privateWidget", it).apply()
+                        com.pasarguard.vpn.widget.PasarGuardWidgetProvider.requestUpdate(widgetContext)
+                    })
+                }
+                Text(if (faMode) "پروفایل سریع" else "Quick presets", style = MaterialTheme.typography.titleMedium)
+                listOf(GraphicsQuality.ULTRA, GraphicsQuality.AUTO, GraphicsQuality.LITE).forEachIndexed { index, quality ->
+                    val game = index == 0
+                    val labels = if (faMode) listOf("بازی · تست هنگام ورود و جایگزینی خودکار", "روزمره · اتصال مجدد", "کم‌مصرف · جلوه‌های سبک، بدون تست خودکار")
+                        else listOf("Gaming · test on open and failover", "Daily · reconnect", "Eco · lite effects, no auto tests")
+                    val selected = settings.graphicsQuality == quality && settings.autoReconnect &&
+                        settings.autoFailover == game && settings.autoTestOnAppOpen == game
+                    TextButton(onClick = {
+                        viewModel.setGraphicsQuality(quality)
+                        viewModel.setAutoReconnect(true)
+                        viewModel.setAutoFailover(game)
+                        viewModel.setAutoTestOnAppOpen(game)
+                    }) { Text((if (selected) "✓ " else "") + labels[index]) }
+                }
                 HorizontalDivider(modifier = Modifier.padding(vertical = Spacing.sm), color = colors.glassBorderTop)
                 Text(stringResource(R.string.settings_palette), style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(Spacing.xs))

@@ -149,6 +149,23 @@ fun StatisticsScreen(
             }
             item {
                 TrafficOverview(totalDownload, totalUpload, totalDurationMs, sessions.size, persianDigits)
+                if (window == 30 && sessions.isNotEmpty()) {
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    val fa = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+                    val summary = buildString {
+                        appendLine(if (fa) "دونینو · ۳۰ روز من" else "Donino · My last 30 days")
+                        appendLine("↓ " + Formatters.formatBytes(totalDownload, persianDigits) + "   ↑ " +
+                            Formatters.formatBytes(totalUpload, persianDigits))
+                        appendLine("◷ " + Formatters.formatDuration(totalDurationMs, persianDigits))
+                        append(sessions.map { it.dayKey }.distinct().size)
+                        append(if (fa) " روز فعال" else " active days")
+                    }
+                    TextButton(onClick = {
+                        val share = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                            .putExtra(android.content.Intent.EXTRA_TEXT, summary)
+                        ctx.startActivity(android.content.Intent.createChooser(share, null))
+                    }) { Text(if (fa) "اشتراک گزارش ۳۰ روزه بدون نام سرورها" else "Share 30-day report without server names") }
+                }
             }
 
             if (sessions.isEmpty()) {

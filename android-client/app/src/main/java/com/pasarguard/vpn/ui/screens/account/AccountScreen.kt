@@ -75,7 +75,7 @@ import kotlinx.coroutines.launch
 
 @HiltViewModel
 class AccountViewModel @Inject constructor(
-    private val api: CustomerApi,
+    internal val api: CustomerApi,
     private val validate: ValidateAndLoginUseCase
 ) : ViewModel() {
     var email by mutableStateOf<String?>(null)
@@ -233,6 +233,7 @@ fun AccountScreen(
                     }
                 }
             } else {
+                item { ClubCard(viewModel.api, isPersian, viewModel.email.orEmpty()) }
                 item {
                     AuroraPass(art = com.pasarguard.vpn.ui.screens.billing.PassArt.WALLET) {
                         Row(
