@@ -1506,7 +1506,53 @@ get("promo-export").onclick = () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 };
 
+get("reward-random").onclick = () => {
+  get("reward-code").value = Array.from(crypto.getRandomValues(new Uint8Array(8)),
+    n => n.toString(16).padStart(2, "0")).join("").toUpperCase();
+};
+
+async function writeReward(path, button, body) {
+  button.disabled = true;
+  try {
+    await request("/api/rewards" + path, { method: "POST", headers: {"Content-Type":"application/json"},
+      body: JSON.stringify(body) });
+    if (body) get("reward-form").reset();
+    if (active === "promotions") await load();
+    setNotice(body ? "کد ثبت شد." : "کد متوقف شد.", false, get("reward-notice"));
+  } catch (e) {
+    setNotice("تغییر ثبت نشد. اتصال و تکراری نبودن کد را بررسی کنید.", true, get("reward-notice"));
+  } finally { button.disabled = false; }
+}
+
+get("reward-form").onsubmit = event => {
+  event.preventDefault();
+  writeReward("", event.currentTarget.querySelector(".primary"), {
+    code:get("reward-code").value.toUpperCase(), percent:Number(get("reward-percent").value),
+    min_orders:Number(get("reward-min").value), max_uses:Number(get("reward-cap").value)
+  });
+};
+
+function renderRewards(rules) {
+  const box = get("reward-list");
+  box.replaceChildren();
+  if (!rules.length) box.append(node("small","هنوز کدی نساخته‌اید."));
+  for (const rule of rules) {
+    const row = node("div", "", "section-head");
+    const stop = node("button", "توقف", "button subtle");
+    stop.onclick = () => {
+      if (confirm("کد " + rule.code + " برای سفارش‌های جدید غیرفعال شود؟")) {
+        writeReward("/" + rule.code + "/stop", stop);
+      }
+    };
+    row.append(node("bdi", rule.code), node("small", fa.format(rule.percent) + "٪ · سقف " +
+      fa.format(rule.max_uses) + " · حداقل خرید قبلی " + fa.format(rule.min_orders)), stop);
+    box.append(row);
+  }
+}
+
 async function loadPromotions(signal) {
+  const rules = await request("/api/rewards", {signal});
+  if (!signal.aborted) renderRewards(rules);
   get("promo-submit").disabled = get("promo-export").disabled = true;
   const data = await request("/api/promotions?days=" + get("promo-window").value, {signal});
   if (signal.aborted) return;

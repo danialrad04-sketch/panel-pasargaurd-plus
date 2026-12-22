@@ -232,6 +232,20 @@
             <a class="button subtle" href="#catalog">مدیریت پلن‌ها</a>
           </div>
           <div class="settings-grid">
+            <form class="surface settings-form" id="reward-form">
+              <h2>کد هدیه و وفاداری · دونینو ۳</h2>
+              <label class="field">کد انگلیسی (۶ تا ۳۲ نویسه)<input required id="reward-code" dir="ltr" pattern="[A-Za-z0-9_\-]{6,32}" maxlength="32" autocomplete="off"></label>
+              <button type="button" class="button subtle" id="reward-random">ساخت کد تصادفی</button>
+              <div class="field-pair">
+                <label class="field">درصد تخفیف<input required id="reward-percent" type="number" min="1" max="80" value="10"></label>
+                <label class="field">سقف استفاده در کل<input required id="reward-cap" type="number" min="1" max="100000" value="1"></label>
+              </div>
+              <label class="field">حداقل خرید موفق قبلی<input required id="reward-min" type="number" min="0" max="1000" value="0"></label>
+              <small>هر شناسهٔ خرید یک بار، روی پلن‌های بدون کمپین. صدور لینک درگاه حتی در صورت انقضا یک سهم مصرف می‌کند. تخفیف و قیمت نهایی هر کدام باید دست‌کم ۱۰۰۰ تومان باشند. برای هدیهٔ شخصی از کد تصادفی با سقف یک استفاده کنید.</small>
+              <button class="button primary">ثبت کد</button>
+              <div id="reward-notice" class="notice" role="status" hidden></div>
+            </form>
+            <div class="surface"><h2>کدهای فعال</h2><div id="reward-list"></div></div>
             <form class="surface settings-form" id="promo-form">
               <h2>پیشنهاد جدید</h2>
               <label class="field">پلن قابل فروش<select id="promo-plan" required></select></label>

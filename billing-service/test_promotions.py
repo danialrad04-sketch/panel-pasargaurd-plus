@@ -143,3 +143,29 @@ def test_report_excludes_sandbox_and_credited_renewals(service):
     sales = client.get(API + "?days=90").json()["sales"]
     assert len(sales) == 1
     assert (sales[0]["orders"], sales[0]["refunded"], sales[0]["paid"], sales[0]["value_toman"]) == (3, 2, 1, 2000)
+
+
+def test_reward_quote_reservation_and_replay(service):
+    client, _ = service
+    api = "/admin/api/rewards"
+    quote = "/v1/billing/discounts/validate"
+    orders = "/v1/billing/orders"
+    assert client.get(api).status_code == 401
+    login(client)
+    rule = dict(code="SUMMIT76", percent=20, min_orders=0, max_uses=1)
+    assert client.post(api, json=rule).status_code == 403
+    assert client.post(api, json=rule, headers=ORIGIN).status_code == 201
+    plan = client.get("/v1/billing/plans", headers=TOKEN).json()["plans"][0]
+    query = dict(plan_id=plan["id"], code="summit76")
+    amount = client.post(quote, headers=TOKEN, json=query).json()["discount_amount_toman"]
+    assert amount == plan["price_toman"] // 5
+    headers = {**TOKEN, "Idempotency-Key": str(uuid4())}
+    order = dict(plan_id=plan["id"], discount_code=rule["code"], expected_price_toman=1)
+    assert client.post(orders, headers=headers, json=order).status_code == 409
+    order["expected_price_toman"] = plan["price_toman"] - amount
+    first = client.post(orders, headers=headers, json=order)
+    assert first.status_code == 200
+    assert client.post(orders, headers=headers, json=order).json() == first.json()
+    assert not client.post(quote, headers=TOKEN, json=query).json()["valid"]
+    assert client.post(api + "/SUMMIT76/stop", headers=ORIGIN).status_code == 204
+    assert client.get(api).json() == []

@@ -327,6 +327,12 @@ def initialize():
         )""")
         payment_checks.initialize(db, now())
         promotions.initialize(db)
+        db.execute("""CREATE TABLE IF NOT EXISTS reward_codes (
+            code TEXT PRIMARY KEY, percent INTEGER NOT NULL, min_orders INTEGER NOT NULL,
+            max_uses INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 1)""")
+        db.execute("""CREATE INDEX IF NOT EXISTS reward_orders
+                      ON orders(json_extract(details,'$.discount_code'))
+                      WHERE json_extract(details,'$.discount_code') IS NOT NULL""")
         operations.initialize(db)
         repair_uploaded_release_version(db)
 
@@ -900,10 +906,58 @@ def offer_revision(plan):
     return hashlib.sha256(json.dumps(terms, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
 
 
+class RewardQuery(BaseModel):
+    plan_id: str = Field(max_length=100)
+    code: str = Field(pattern=r"^[a-zA-Z0-9_-]{6,32}$")
+
+
+class RewardRule(BaseModel):
+    code: str = Field(pattern=r"^[A-Z0-9_-]{6,32}$")
+    percent: int = Field(ge=1, le=80)
+    min_orders: int = Field(ge=0, le=1000)
+    max_uses: int = Field(ge=1, le=100000)
+
+
+def reward_quote(db, owner, plan, code):
+    # Recheck inside the same immediate transaction that reserves the order.
+    invalid = {"valid": False, "code": code}
+    rule = db.execute("SELECT * FROM reward_codes WHERE active=1 AND code=?", (code,)).fetchone()
+    if not rule or not plan or plan["category"] != "RENEW" or plan.get("campaign_id"):
+        return invalid
+    amount = plan["price_toman"] * rule["percent"] // 100
+    if amount < 1000 or plan["price_toman"] - amount < 1000:
+        return invalid
+    # An issued gateway link can still settle after expiration. Keep its slot reserved.
+    used, mine = db.execute("""SELECT count(*), max(owner=?) FROM orders
+        WHERE json_extract(details,'$.discount_code')=? AND
+        (status IN ('APPROVED','PENDING_REVIEW') OR (status='AWAITING_RECEIPT' AND expires>?)
+         OR EXISTS (SELECT 1 FROM tetrapay_payments t WHERE t.order_id=orders.id AND (t.token IS NOT NULL OR t.start_after>?)))""",
+        (owner, code, now(), now() - 60000)).fetchone()
+    if mine or used >= rule["max_uses"]:
+        return invalid
+    if rule["min_orders"]:
+        paid = db.execute("""SELECT count(*) FROM orders o WHERE owner=? AND status='APPROVED'
+            AND NOT COALESCE(json_extract(details,'$.gateway_sandbox'),0)
+            AND NOT EXISTS (SELECT 1 FROM customer_refunds r WHERE r.order_id=o.id
+                OR 'pg_' || substr(r.order_id,1,28)=json_extract(o.details,'$.renewal_target'))""",
+            (owner,)).fetchone()[0]
+        if paid < rule["min_orders"]:
+            return invalid
+    return {"valid": True, "code": code, "discount_amount_toman": amount, "discount_percent": rule["percent"]}
+
+
+@app.post("/v1/billing/discounts/validate")
+def validate_reward(body: RewardQuery, actor=Depends(billing_actor)):
+    with transaction(write=False) as db:
+        plans = sale_plans(db, catalog(db, require_card=False))
+        plan = next((p for p in plans if p["id"] == body.plan_id), None)
+        return reward_quote(db, actor.owner, plan, body.code.upper())
+
+
 class OrderRequest(BaseModel):
     plan_id: str = Field(max_length=100)
     payment_method: str = "CARD_TO_CARD"
-    discount_code: str | None = None
+    discount_code: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{6,32}$")
     expected_price_toman: int | None = None
     expected_offer_revision: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
 
@@ -913,6 +967,8 @@ def replay_order(db, actor, key, body):
     if previous is None:
         return None
     details = json.loads(previous["details"])
+    if details.get("discount_code", "") != (body.discount_code or "").upper():
+        raise HTTPException(409, "ORDER_IDEMPOTENCY_CONFLICT")
     target = details.get("renewal_target")
     if target is None and not details.get("new_subscription"):
         target = details.get("subscriber")  # Compatibility with older renewal rows.
@@ -925,7 +981,7 @@ def replay_order(db, actor, key, body):
 def create_order(body: OrderRequest, idempotency_key: Annotated[UUID, Header()], request: IncomingRequest,
                  actor=Depends(billing_actor)):
     owner = actor.owner
-    if body.payment_method not in ("CARD_TO_CARD", "WALLET", "ONLINE_GATEWAY") or body.discount_code:
+    if body.payment_method not in ("CARD_TO_CARD", "WALLET", "ONLINE_GATEWAY") or (body.discount_code and body.expected_price_toman is None):
         raise HTTPException(422, "Unsupported payment method or discount")
     with_wallet = body.payment_method == "WALLET"
     with_gateway = body.payment_method == "ONLINE_GATEWAY"
@@ -983,6 +1039,11 @@ def create_order(body: OrderRequest, idempotency_key: Annotated[UUID, Header()],
         if plan["category"] != "RENEW":
             raise HTTPException(422)
         price = plan["price_toman"]
+        if body.discount_code:
+            quote = reward_quote(db, owner, plan, body.discount_code.upper())
+            if not quote["valid"] or (with_gateway and gateway.mode == "sandbox"):
+                raise HTTPException(409, "DISCOUNT_UNAVAILABLE")
+            price -= quote["discount_amount_toman"]
         if body.expected_price_toman is not None and body.expected_price_toman != price:
             raise HTTPException(409, "PRICE_CHANGED")
         if body.expected_offer_revision is not None and body.expected_offer_revision != offer_revision(plan):
@@ -1016,6 +1077,8 @@ def create_order(body: OrderRequest, idempotency_key: Annotated[UUID, Header()],
             "destination_card": config["destination_card"],
             "subscriber": actor.subscriber or "خرید اشتراک جدید",
         }
+        if body.discount_code:
+            details.update(discount_code=quote["code"], discount_toman=quote["discount_amount_toman"])
         if plan.get("campaign_id"):
             details.update(campaign_id=plan["campaign_id"], discount_toman=plan["old_price_toman"] - price)
         details["purchased_plan"] = {key: plan[key] for key in ("duration_days", "data_limit_gb", "max_devices")}
@@ -2575,6 +2638,34 @@ class BillingPlanUpdate(BaseModel):
     features_en: list[Annotated[str, Field(min_length=1, max_length=120)]] = Field(default_factory=list, max_length=8)
     visible: bool = True
     sort_order: int = Field(default=0, ge=0, le=100_000)
+
+
+@admin.get("/api/rewards")
+def active_rewards():
+    with transaction(write=False) as db:
+        return [dict(row) for row in db.execute(
+            "SELECT * FROM reward_codes WHERE active=1 ORDER BY rowid DESC")]
+
+
+@admin.post("/api/rewards", status_code=201)
+def add_reward(body: RewardRule, request: IncomingRequest):
+    verify_admin_origin(request)
+    with transaction() as db:
+        created = db.execute("""INSERT OR IGNORE INTO reward_codes(code, percent, min_orders, max_uses)
+            VALUES (?,?,?,?)""", (body.code, body.percent, body.min_orders, body.max_uses))
+        if not created.rowcount:
+            raise HTTPException(409, "CODE_EXISTS")
+        log_admin_activity(db, "REWARD_CREATED", now())
+        return {"code": body.code}
+
+
+@admin.post("/api/rewards/{code}/stop", status_code=204)
+def stop_reward(code: str, request: IncomingRequest):
+    verify_admin_origin(request)
+    with transaction() as db:
+        db.execute("UPDATE reward_codes SET active=0 WHERE code=?", (code,))
+        log_admin_activity(db, "REWARD_STOPPED", now())
+    return Response(status_code=204)
 
 
 @admin.get("/api/promotions")
