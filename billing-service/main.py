@@ -154,7 +154,9 @@ class AdminResponsePolicy:
                 headers.update({
                     "Cache-Control": "no-store",
                     "Cross-Origin-Resource-Policy": "same-origin",
-                    "Referrer-Policy": "no-referrer",
+                    # A no-referrer document sends Origin: null on native form POSTs.
+                    # Preserve the origin for login/logout while suppressing cross-site referrers.
+                    "Referrer-Policy": "same-origin" if path in ("/admin", "/admin/login") else "no-referrer",
                     "X-Content-Type-Options": "nosniff",
                     "X-Frame-Options": "DENY",
                     "X-Robots-Tag": "noindex, nofollow",
