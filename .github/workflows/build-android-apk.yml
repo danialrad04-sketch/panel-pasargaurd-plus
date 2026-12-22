@@ -31,6 +31,10 @@ on:
         description: 'Android release version, e.g. 1.4.0'
         required: false
         type: string
+      verify_run:
+        description: 'Optional existing workflow run ID. Verify signed output only, without building or publishing.'
+        required: false
+        type: string
       sign_release:
         description: 'Sign release APKs for testing without publishing a GitHub Release'
         default: false
@@ -44,7 +48,41 @@ permissions:
   contents: read
 
 jobs:
+  verify-existing:
+    if: inputs.verify_run != ''
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.verify_run }}
+          pattern: DoninoVpn-release-*
+          path: candidate
+          merge-multiple: true
+      - name: Compare release certificates with Android 4.0.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download android-v4.0.0 --repo "$GITHUB_REPOSITORY" -p app-arm64-v8a-release.apk -D baseline
+          signer=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          cert() {
+            "$signer" verify --print-certs "$1" | grep '^Signer #1 certificate SHA-256 digest:'
+          }
+          reference=$(cert baseline/app-arm64-v8a-release.apk)
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            file="candidate/app-$abi-release.apk"
+            actual=$(cert "$file")
+            test -n "$reference" && test "$actual" = "$reference"
+            echo "$abi verified $actual"
+            sha256sum "$file"
+          done
+
   build-apk:
+    if: inputs.verify_run == ''
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -209,7 +247,7 @@ jobs:
 
 
   publish:
-    if: inputs.publish_release
+    if: inputs.publish_release && inputs.verify_run == ''
     needs: build-apk
     runs-on: ubuntu-latest
     permissions:
