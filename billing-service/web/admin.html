@@ -35,6 +35,7 @@
         <nav class="navigation" aria-label="مدیریت سرویس">
           <a href="#promotions" data-tab="promotions"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19 21 5M3 6a3 3 0 1 0 6 0 3 3 0 1 0-6 0m12 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg>فروش و تخفیف</a>
           <a href="#catalog" data-tab="catalog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2Z M2 10h20 M6 15h4"/></svg>پلن‌ها</a>
+          <a href="#studio" data-tab="studio"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3z M9 4v16 M9 11h12"/></svg>استودیوی دونینو</a>
           <a href="#operations" data-tab="operations"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v-4a8 8 0 0 1 16 0v6q0 4-5 4h-3 M4 11h3v6H4a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2 M20 11h-3v6h3a2 2 0 0 0 2-2v-2a2 2 0 0 0-2-2"/></svg>عملیات و پشتیبانی</a>
           <a href="#activity" data-tab="activity"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2-6L3 8m0-5v5h5 M12 7v5l3 2"/></svg>فعالیت‌ها</a>
           <a href="#verification" data-tab="verification"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6Z M8 12l3 3 5-6"/></svg>تأیید هوشمند</a>
@@ -158,6 +159,7 @@
         </section>
         <section id="orders" class="orders-workspace" data-view hidden>
           <div class="page-heading page-heading-row"><div><h1>سفارش‌ها</h1><p>پرداخت، بررسی فیش و وضعیت فعال‌سازی را پیگیری کنید.</p></div>
+            <button type="button" class="button subtle" id="export-xlsx">Excel</button>
             <button type="button" id="export-orders" class="button subtle"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v12 M7 9l5 5 5-5 M4 14v4q0 2 2 2h12q2 0 2-2v-4"/></svg>خروجی CSV</button>
           </div>
           <article class="surface listing">
@@ -182,6 +184,70 @@
             <div id="orders-table" class="table-area reui-data-grid"><p class="empty" role="status">در حال دریافت سفارش‌ها…</p></div>
             <div id="orders-pages" class="pagination"></div>
           </article>
+        </section>
+        <section id="studio" data-view hidden>
+          <div class="page-heading page-heading-row"><div><h1>استودیوی دونینو</h1>
+            <p>خانهٔ برنامه، باشگاه مشتریان و دسترسی‌ها · اندروید ۵</p></div>
+            <button type="button" class="button subtle" id="studio-end">خروج سایر مدیران</button>
+          </div>
+          <div class="studio-numbers" id="studio-numbers"></div>
+          <p id="studio-builds"></p>
+          <form id="studio-form" class="settings-grid">
+            <div class="surface settings-form">
+              <div class="section-head"><h2>داستان‌های خانه</h2><button type="button" id="studio-add" class="button subtle">＋ داستان</button></div>
+              <small>تا شش داستان به ترتیب نمایش. تاریخ پایان به وقت دستگاه مدیر است.</small>
+              <div id="studio-stories"></div>
+              <label class="field">پیام تعمیرات<textarea id="studio-maintenance" rows="2" maxlength="160"></textarea></label>
+              <label class="field">تم اولیه برای کاربران بدون انتخاب شخصی<select id="studio-palette">
+                <option value="">پیش‌فرض دستگاه</option><option>OCEAN</option><option>JADE</option><option>DUSK</option><option>OBSIDIAN</option>
+                <option>AURORA</option><option>PLUM</option><option>MIDNIGHT</option><option>AMOLED</option>
+              </select></label>
+              <label class="field">هدیهٔ حجم در هر نوبت تمدید تعیین‌شده (گیگابایت، صفر یعنی خاموش)<input id="studio-bonus_gb" type="number" min="0" max="500" required></label>
+              <label class="field">تخفیف یادآوری سه روز مانده (درصد، صفر یعنی خاموش)<input id="studio-expiry_discount" type="number" min="0" max="50" required></label>
+              <small>کد یک‌بارمصرف در باشگاه برای افرادی صادر می‌شود که «فقط یادآوری» را فعال کرده‌اند. هدیهٔ حجم به هر چندمین تمدید پلن حجمی روی همان اشتراک افزوده می‌شود.</small>
+              <label class="field">فاصلهٔ گردونه و هدیهٔ تمدید<input type="number" id="studio-milestone" required min="2" max="100"></label>
+              <label class="field">حداقل کد نسخه برای پیشنهاد به‌روزرسانی<input required type="number" id="studio-minimum" min="0" max="1000000"></label>
+              <label class="field">درصد پیشنهاد آپدیت (نسخه‌های قبل از ۵ فقط در حالت ۱۰۰ درصد)<input required type="number" id="studio-rollout" min="0" max="100"></label>
+              <label class="field">اولویت پلن‌ها با شناسه، جداشده با ویرگول<input dir="ltr" id="studio-order" maxlength="1800"></label>
+            </div>
+            <div class="surface settings-form">
+              <h2>پیش‌نمایش خانه</h2>
+              <div id="studio-preview"></div>
+              <h2>امکانات و فروش</h2>
+              <div id="studio-flags"></div>
+              <div class="field-pair">
+                <label class="field">هزینهٔ کد به امتیاز<input id="studio-cost" type="number" min="100" max="100000" required></label>
+                <label class="field">درصد تخفیف باشگاه<input id="studio-percent" type="number" min="1" max="50" required></label>
+              </div>
+              <small>هر خرید تأییدشدهٔ حساب ۱۰۰ و اولین خرید هر دوست ۵۰ امتیاز دارد. محاسبه بر اساس سفارش‌های معتبر و غیرآزمایشی است. توقف فروش فقط سفارش جدید را می‌بندد.</small>
+              <label class="field">بازگردانی در پیش‌نمایش<select id="studio-history"></select></label>
+              <button type="submit" class="button primary" id="studio-save" disabled>انتشار تنظیمات</button>
+              <div id="studio-feedback" class="notice" role="status" hidden></div>
+            </div>
+          </form>
+          <div class="surface settings-form">
+            <div class="section-head"><h2>باشگاه و ارتباط با مشتری</h2></div>
+            <form id="studio-search" class="field-pair">
+              <label class="field">جست‌وجوی ایمیل · ۲۵ نتیجهٔ اخیر<input type="search" dir="ltr" id="studio-query"></label>
+              <button class="button subtle">جست‌وجو</button>
+            </form>
+            <details><summary>کمپین بازگشت اعضای باشگاه</summary>
+              <form id="studio-campaign" class="settings-form">
+                <label class="field">حداقل روز از آخرین خرید موفق<input type="number" id="studio-days" min="7" max="365" value="60" required></label>
+                <label class="field">پیام داخل حساب<textarea id="studio-return" minlength="10" maxlength="500" required></textarea></label>
+                <button class="button subtle">بررسی مخاطبان و تأیید ارسال</button>
+              </form>
+            </details>
+            <div id="studio-clients"></div>
+            <form id="studio-note" class="settings-form" hidden>
+              <h3 id="studio-target"></h3>
+              <details><summary>خریدها، تمدیدها، نشست‌ها و پیام‌ها</summary><div id="studio-profile"></div></details>
+              <label class="field">افزایش موجودی کیف پول به تومان<input type="number" id="studio-credit" min="0" max="10000000" value="0" required></label>
+              <label class="field">پیام خصوصی در صفحهٔ حساب<textarea id="studio-message" rows="3" maxlength="600" required></textarea></label>
+              <label class="field">امتیاز هدیه<input type="number" required id="studio-bonus" min="0" max="5000" value="0"></label>
+              <button class="button primary">ارسال به همین مشتری</button>
+            </form>
+          </div>
         </section>
         <section id="operations" data-view hidden>
           <div class="page-heading"><h1>عملیات و پشتیبانی</h1><p>رسیدگی به پرداخت‌ها، پیام‌های مشتریان و اطلاعیه‌ها</p></div>
@@ -377,6 +443,7 @@
             <article class="surface" id="setting-card">
               <div class="section-head"><div><h2>اطلاعات کارت مقصد</h2><p>تغییرات برای سفارش‌های بعدی اعمال می‌شوند.</p></div></div>
               <form id="card-form" class="settings-form">
+                <label class="field">انتخاب از ده کارت اخیر<select id="saved-cards"></select></label>
                 <label class="field">شماره کارت<input id="card-number" name="card-number" type="text" dir="ltr" inputmode="numeric" autocomplete="off" maxlength="32" required></label>
                 <div class="field-pair">
                   <label class="field">نام دارنده<input id="card-holder" name="card-holder" autocomplete="off" maxlength="100" required></label>

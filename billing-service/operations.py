@@ -28,6 +28,10 @@ def initialize(db):
         request_id TEXT NOT NULL, sender TEXT NOT NULL, body TEXT NOT NULL,
         diagnostic TEXT, created INTEGER NOT NULL, UNIQUE(thread_id, sender, request_id)
     );
+    CREATE TABLE IF NOT EXISTS support_images (
+        sequence INTEGER PRIMARY KEY REFERENCES support_messages(sequence) ON DELETE CASCADE,
+        image BLOB NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS support_reads (
         thread_id TEXT PRIMARY KEY REFERENCES support_threads(id), sequence INTEGER NOT NULL
     );
@@ -195,7 +199,8 @@ class Operations:
 
     @staticmethod
     def messages(db, thread_id, before, limit):
-        rows = db.execute("""SELECT sequence, sender, body, diagnostic, created FROM support_messages
+        rows = db.execute("""SELECT sequence, sender, body, diagnostic, created,
+            EXISTS(SELECT 1 FROM support_images i WHERE i.sequence=support_messages.sequence) AS has_image FROM support_messages
             WHERE thread_id=? AND sequence<? ORDER BY sequence DESC LIMIT ?""", (thread_id, before, limit))
         result = [dict(row) for row in rows]
         for row in result:
@@ -257,7 +262,7 @@ class Operations:
         self.verify_origin(request)
         return self.reply(thread_id, body, "staff")
 
-    def reply(self, thread_id, body, sender, customer=None):
+    def reply(self, thread_id, body, sender, customer=None, photo=None):
         current = self.now()
         with self.transaction() as db:
             thread = self.thread(db, thread_id, customer)
@@ -266,6 +271,8 @@ class Operations:
                 (thread_id, str(body.request_id), sender, body.body, current)).fetchone()
             if not row:
                 return {"ok": True}
+            if photo is not None:
+                db.execute("INSERT INTO support_images VALUES(?,?)", (row[0],photo))
             db.execute("UPDATE support_threads SET status=?, updated=? WHERE id=?",
                        ("waiting" if sender == "customer" else "investigating", current, thread_id))
             if sender == "staff":

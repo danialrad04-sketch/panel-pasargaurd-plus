@@ -38,6 +38,8 @@ class AppUpdateTest(unittest.TestCase):
         settings = patch("main.setting", side_effect=config.__getitem__)
         settings.start()
         self.addCleanup(settings.stop)
+        with main.transaction() as db:
+            main.studio.initialize(db)
         release = patch("main.current_app_release", return_value=self.release)
         release.start()
         self.addCleanup(release.stop)

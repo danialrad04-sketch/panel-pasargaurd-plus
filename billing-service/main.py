@@ -33,6 +33,8 @@ from starlette.datastructures import MutableHeaders
 import apk_metadata
 import customer_accounts
 import operations
+import studio
+import safeguards
 import panel_updates
 import payment_checks
 import community_feed
@@ -112,7 +114,7 @@ class ReceiptBodyLimit:
 
     async def __call__(self, scope, receive, send):
         if (scope["type"] != "http" or scope["method"] != "POST"
-                or not re.fullmatch(r"/v1/billing/orders/[^/]+/receipt", scope["path"])):
+                or not re.fullmatch(r"/(?:v1/billing/orders/[^/]+/receipt|v1/customer/support/[^/]+/image|admin/api/studio/images)", scope["path"])):
             await self.app(scope, receive, send)
             return
         size = dict(scope["headers"]).get(b"content-length", b"0")
@@ -334,6 +336,8 @@ def initialize():
                       ON orders(json_extract(details,'$.discount_code'))
                       WHERE json_extract(details,'$.discount_code') IS NOT NULL""")
         operations.initialize(db)
+        db.execute("CREATE INDEX IF NOT EXISTS order_owner_status ON orders(owner,status)")
+        studio.initialize(db)
         repair_uploaded_release_version(db)
 
 
@@ -523,9 +527,40 @@ async def start_provisioning_worker():
 
     app.state.verification_worker = asyncio.create_task(monitor_payments())
 
+    async def renewals():
+        while True:
+            try:
+                for _ in range(10):
+                    if not await asyncio.to_thread(monitor_renewal):
+                        break
+            except Exception:
+                logging.getLogger(__name__).warning("Renewal check postponed")
+            await asyncio.sleep(30)
+
+    app.state.renewal_worker = asyncio.create_task(renewals())
+
+    async def backups():
+        while True:
+            try:
+                await asyncio.to_thread(safeguards.daily_backup, setting("BILLING_DB"), setting("BILLING_BACKUP_KEY"))
+            except Exception:
+                logging.getLogger(__name__).error("Encrypted backup failed")
+            await asyncio.sleep(3600)
+
+    if os.getenv("BILLING_BACKUP_KEY"):
+        app.state.backup_worker = asyncio.create_task(backups())
+
 
 @app.on_event("shutdown")
 async def stop_provisioning_worker():
+    renewal = getattr(app.state, "renewal_worker", None)
+    if renewal:
+        renewal.cancel()
+        await asyncio.gather(renewal, return_exceptions=True)
+    backup = getattr(app.state, "backup_worker", None)
+    if backup:
+        backup.cancel()
+        await asyncio.gather(backup, return_exceptions=True)
     checks = getattr(app.state, "verification_worker", None)
     if checks:
         checks.cancel()
@@ -581,6 +616,18 @@ def store_card(plan, featured):
       <strong>{fa_number(price)}</strong> تومان</div>
       <a class="btn" href="/customer?plan={quote(plan['id'], safe='')}">انتخاب و خرید <span>←</span></a>
     </article>"""
+
+
+@app.get("/invite/{invite}")
+def invitation(invite: str):
+    if not re.fullmatch(r"[A-F0-9]{12}", invite):
+        raise HTTPException(404)
+    return HTMLResponse(f"""<!doctype html><html dir="rtl" lang="fa"><meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1"><title>دعوت به دونینو</title>
+        <link rel="stylesheet" href="/store.css"><main><section class="hero"><div>
+        <h1>دعوت به دونینو</h1><p>پیش از اولین سفارش، این کد را در باشگاه داخل حساب برنامه وارد کنید.</p>
+        <h2 dir="ltr">{invite}</h2><a href="/download/android.apk">دریافت اندروید ۶۴ بیتی</a>
+        <p><a href="/">مشاهدهٔ فروشگاه</a></p></div></section></main></html>""", headers=CHECKOUT_HEADERS)
 
 
 @app.get("/")
@@ -838,7 +885,12 @@ def list_plans(actor=Depends(billing_actor)):
         if not any(plan["id"] == storefront.featured_plan_id for plan in result["plans"]):
             storefront.featured_plan_id = None
         result["storefront"] = storefront.model_dump()
+        program = studio.latest(db)[1]
+        result["wallet_enabled"] = studio.allowed(program, "WALLET")
         result["payment_methods"] = ["CARD_TO_CARD"] if result["destination_card"]["card_number"] else []
+        if not studio.allowed(program, "CARD_TO_CARD"):
+            result["payment_methods"] = []
+        gateway_enabled = gateway_enabled and studio.allowed(program, "ONLINE_GATEWAY")
         result["gateway_sandbox"] = bool(gateway_enabled and gateway.mode == "sandbox")
         if gateway_enabled:
             result["payment_methods"].append("ONLINE_GATEWAY")
@@ -884,6 +936,8 @@ def display_limit(db):
 
 def eligible_plans(db, config):
     eligible = [plan for plan in config["plans"] if plan["category"] == "RENEW"]
+    priority = {key: i for i, key in enumerate(studio.latest(db)[1].order)}
+    eligible.sort(key=lambda plan: priority.get(plan["id"], len(priority)))
     return eligible[:display_limit(db) or None]
 
 
@@ -922,7 +976,7 @@ def reward_quote(db, owner, plan, code):
     # Recheck inside the same immediate transaction that reserves the order.
     invalid = {"valid": False, "code": code}
     rule = db.execute("SELECT * FROM reward_codes WHERE active=1 AND code=?", (code,)).fetchone()
-    if not rule or not plan or plan["category"] != "RENEW" or plan.get("campaign_id"):
+    if not rule or not studio.owned(db, code, owner) or not plan or plan["category"] != "RENEW" or plan.get("campaign_id"):
         return invalid
     amount = plan["price_toman"] * rule["percent"] // 100
     if amount < 1000 or plan["price_toman"] - amount < 1000:
@@ -962,6 +1016,114 @@ class OrderRequest(BaseModel):
     expected_offer_revision: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
 
 
+class RenewalConsent(BaseModel):
+    # The customer confirms the exact amount and offer revision shown on their device.
+    revision: str = Field(max_length=64)
+    price: str = Field(pattern=r"^[0-9]{1,14}$")
+    mode: Literal["off", "reminder", "wallet"]
+
+
+def renewal_source(db, uid, order_id):
+    row = db.execute("""SELECT o.details FROM orders o JOIN provisioning_jobs j ON o.id=j.order_id
+        WHERE o.id=? AND o.owner=? AND o.status='APPROVED' AND j.ready=1
+        AND NOT EXISTS(SELECT 1 FROM customer_refunds WHERE order_id=o.id)""",
+        (order_id, account_owner(uid))).fetchone()
+    if not row:
+        raise HTTPException(404)
+    details = json.loads(row[0])
+    if not details.get("new_subscription") or details.get("gateway_sandbox"):
+        raise HTTPException(404)
+    return details
+
+
+def renewal_options(db, uid, order_id):
+    source = renewal_source(db, uid, order_id)
+    program = studio.latest(db)[1]
+    plan = next((p for p in sale_plans(db, catalog(db, require_card=False))
+                 if p["id"] == source["plan_id"] and p["duration_days"] >= 2), None)
+    row = db.execute("SELECT mode,price FROM renewal_rules WHERE original=? AND customer=?",
+                     (order_id, uid)).fetchone()
+    return dict(mode=row[0] if row else "off", consented=row[1] if row else 0,
+                revision=offer_revision(plan) if plan else "", price=plan["price_toman"] if plan else 0,
+                title=plan["title_fa"] if plan else "", wallet=program.autopay and studio.allowed(program, "WALLET"))
+
+
+@app.get("/v1/customer/renewals/{order_id}")
+def options(request: IncomingRequest, order_id: str):
+    uid = customers.require(request)["id"]
+    with transaction(write=False) as db:
+        return renewal_options(db, uid, order_id)
+
+
+@app.post("/v1/customer/renewals/{order_id}")
+def configure_renewal(request: IncomingRequest, order_id: str, body: RenewalConsent):
+    customers.protect(request)
+    uid = customers.require(request)["id"]
+    with transaction() as db:
+        if body.mode == "off":
+            db.execute("DELETE FROM renewal_rules WHERE customer=? AND original=?", (uid, order_id))
+            return {"mode": "off"}
+        quote = renewal_options(db, uid, order_id)
+        if body.mode == "wallet" and (not quote["wallet"] or not quote["price"] or
+                quote["price"] != int(body.price) or quote["revision"] != body.revision):
+            raise HTTPException(409, "OFFER_CHANGED")
+        db.execute("""INSERT INTO renewal_rules VALUES(?,?,?,?,?,?,?) ON CONFLICT(original)
+            DO UPDATE SET mode=excluded.mode,price=excluded.price,revision=excluded.revision,
+            nonce=excluded.nonce,scheduled=excluded.scheduled""",
+            (order_id,uid,body.mode,int(body.price),body.revision,uuid4().hex,now()))
+        return renewal_options(db, uid, order_id)
+
+
+def monitor_renewal():
+    current = now()
+    with transaction() as db:
+        rule = db.execute("SELECT * FROM renewal_rules WHERE scheduled<=? ORDER BY scheduled LIMIT 1",
+                          (current,)).fetchone()
+        if not rule:
+            return False
+        uid, original = rule["customer"], rule["original"]
+        db.execute("UPDATE renewal_rules SET scheduled=? WHERE original=?", (current + 3600000, original))
+        try:
+            source = renewal_source(db, uid, original)
+        except HTTPException:
+            db.execute("DELETE FROM renewal_rules WHERE original=?", (original,))
+            return True
+    target = provisioning.panel_username(original)
+    account = provisioning.renewal_account(target, provision_config())
+    if account.get("note") != "PasarGuard Plus order " + original or not account.get("expire"):
+        return True
+    expiry = provisioning.expiration_ms(account["expire"])
+    key = f"renew:{original}:{expiry}"
+    with transaction() as db:
+        if not db.execute("SELECT 1 FROM renewal_rules WHERE nonce=?", (rule["nonce"],)).fetchone():
+            return True
+        db.execute("INSERT OR REPLACE INTO renewal_snapshot VALUES(?,?,?)",(original,current,expiry))
+        if account.get("status") != "active" or not current < expiry <= current + 3*studio.DAY:
+            return True
+        notice = db.execute("INSERT OR IGNORE INTO club_notes VALUES(?,?,?,?,?)", (
+            key, uid, "کمتر از سه روز از اشتراک " + source["plan_title_fa"] + " باقی مانده است.", 0, current))
+        if notice.rowcount and rule["mode"] == "reminder":
+            studio.expiry_offer(db,uid,key,current)
+    if rule["mode"] != "wallet" or expiry > current + studio.DAY:
+        return True
+    body = OrderRequest(plan_id=source["plan_id"], payment_method="WALLET", expected_price_toman=rule["price"],
+                        expected_offer_revision=rule["revision"])
+    try:
+        # Reuse the production debit, replay and provisioning path, even after a worker restart.
+        result = submit_order(body, key, None, BillingActor(account_owner(uid), target, uid),
+                              (original, rule["nonce"], expiry))
+        suffix = ":ok"
+        message = "تمدید از کیف پول ثبت شد. شناسهٔ سفارش " + result["id"]
+    except HTTPException as error:
+        if error.status_code != 409:
+            raise
+        suffix = ":failed"
+        message = "تمدید خودکار انجام نشد. قیمت پلن، موجودی و وضعیت اشتراک را بررسی کنید."
+    with transaction() as db:
+        db.execute("INSERT OR IGNORE INTO club_notes VALUES(?,?,?,?,?)", (key+suffix,uid,message,0,now()))
+    return True
+
+
 def replay_order(db, actor, key, body):
     previous = db.execute("SELECT * FROM orders WHERE owner=? AND request_key=?", (actor.owner, key)).fetchone()
     if previous is None:
@@ -980,7 +1142,49 @@ def replay_order(db, actor, key, body):
 @app.post("/v1/billing/orders")
 def create_order(body: OrderRequest, idempotency_key: Annotated[UUID, Header()], request: IncomingRequest,
                  actor=Depends(billing_actor)):
+    return submit_order(body, str(idempotency_key), request, actor)
+
+
+class GiftRequest(BaseModel):
+    recipient: str = Field(pattern=r"^[0-9A-F]{12}$")
+    plan: str = Field(max_length=100)
+    price: str = Field(pattern=r"^[0-9]{1,14}$")
+    revision: str = Field(pattern=r"^[a-f0-9]{64}$")
+    key: str = Field(pattern=r"^[a-f0-9-]{36}$")
+
+
+@app.get("/v1/customer/gifts")
+def gift_options(request: IncomingRequest):
+    uid = customers.require(request)["id"]
+    with transaction(write=False) as db:
+        program = studio.latest(db)[1]
+        if not program.gifts or not studio.allowed(program, "WALLET"):
+            raise HTTPException(409)
+        plans = sale_plans(db, catalog(db, require_card=False))
+        return {"balance":wallet_balance(db, uid),"offers":[dict(id=p["id"], title=p["title_fa"],
+            price=p["price_toman"], revision=offer_revision(p)) for p in plans[:100]]}
+
+
+@app.post("/v1/customer/gifts")
+def buy_gift(request: IncomingRequest, body: GiftRequest):
+    customers.protect(request)
+    payer = customers.require(request)
+    customers.rate(request, "gift", payer["email"], source_limit=30, email_limit=8, window=3600000)
+    with transaction(write=False) as db:
+        recipient = db.execute("SELECT customer FROM club WHERE invite=?", (body.recipient,)).fetchone()
+        if not recipient or recipient[0] == payer["id"]:
+            raise HTTPException(409)
+    key = "gift:" + secret_digest(payer["id"] + ":" + body.key)
+    order = OrderRequest(plan_id=body.plan,payment_method="WALLET",expected_price_toman=int(body.price),
+                         expected_offer_revision=body.revision)
+    target = BillingActor(account_owner(recipient[0]), None, recipient[0])
+    submit_order(order, key, request, target, gift=(payer["id"], body.recipient))
+    return {"ok":True}
+
+
+def submit_order(body, idempotency_key, request, actor, consent=None, gift=None):
     owner = actor.owner
+    payer = gift[0] if gift else actor.account_id
     if body.payment_method not in ("CARD_TO_CARD", "WALLET", "ONLINE_GATEWAY") or (body.discount_code and body.expected_price_toman is None):
         raise HTTPException(422, "Unsupported payment method or discount")
     with_wallet = body.payment_method == "WALLET"
@@ -1006,6 +1210,26 @@ def create_order(body: OrderRequest, idempotency_key: Annotated[UUID, Header()],
     with transaction() as db:
         if previous := replay_order(db, actor, key, body):
             return previous
+        if gift:
+            if not studio.latest(db)[1].gifts or db.execute(
+                    "SELECT 1 FROM gift_log WHERE payer=? AND (request_key=? OR (recipient=? AND created>?))",
+                    (payer,key,owner,now()-studio.DAY)).fetchone():
+                raise HTTPException(409, "GIFT_UNAVAILABLE")
+        if consent:
+            original, nonce, expiry = consent
+            if (not studio.latest(db)[1].autopay or
+                    not db.execute("SELECT 1 FROM renewal_rules WHERE original=? AND nonce=? AND mode='wallet'",
+                               (original, nonce)).fetchone() or account.get("status") != "active" or
+                    account.get("note") != "PasarGuard Plus order " + original or not account.get("expire") or
+                    provisioning.expiration_ms(account["expire"]) != expiry or now() >= expiry):
+                raise HTTPException(409, "CONSENT_CHANGED")
+            renewal_source(db, actor.account_id, original)
+            if db.execute("""SELECT 1 FROM orders WHERE json_extract(details,'$.renewal_target')=?
+                AND ((status='APPROVED' AND created>=?) OR status='PENDING_REVIEW'
+                    OR (status='AWAITING_RECEIPT' AND expires>?))""", (actor.subscriber, now()-studio.DAY, now())).fetchone():
+                raise HTTPException(409, "RECENT_RENEWAL")
+        if not studio.allowed(studio.latest(db)[1], body.payment_method):
+            raise HTTPException(409, "SALES_PAUSED")
         if with_gateway and gateway_config(db) != gateway:
             raise HTTPException(409, "GATEWAY_UNAVAILABLE")
         current = now()
@@ -1056,7 +1280,7 @@ def create_order(body: OrderRequest, idempotency_key: Annotated[UUID, Header()],
             if not any(account.get(key) != value for key, value in changes.items()):
                 raise HTTPException(409, "RENEWAL_NOT_APPLICABLE")
         if with_gateway or with_wallet:
-            if with_wallet and wallet_balance(db, actor.account_id) < price:
+            if with_wallet and wallet_balance(db, payer) < price:
                 raise HTTPException(409, "INSUFFICIENT_WALLET")
             # These orders must not match incoming bank deposits. The unique amount
             # column holds a negative marker; the public amount comes from the order.
@@ -1107,8 +1331,13 @@ def create_order(body: OrderRequest, idempotency_key: Annotated[UUID, Header()],
         if with_gateway:
             db.execute("INSERT INTO tetrapay_payments (order_id, mode) VALUES (?, ?)", (order_id, gateway.mode))
         if with_wallet:
-            db.execute("INSERT INTO wallet_debits VALUES (?, ?, ?, ?)", (order_id, actor.account_id, price, current))
+            db.execute("INSERT INTO wallet_debits VALUES (?, ?, ?, ?)", (order_id, payer, price, current))
             decide(db, order_id, "APPROVED", "WALLET_PAID")
+            if gift:
+                db.execute("INSERT INTO gift_log VALUES (?,?,?,?,?)", (payer,key,owner,order_id,current))
+                for uid, text in [(payer, f"هدیه به {gift[1]} · {price:,} تومان از کیف پول · {order_id}"),
+                                  (actor.account_id, "یک اشتراک هدیه گرفتید. از بخش سفارش‌ها آن را باز کنید.")]:
+                    db.execute("INSERT INTO club_notes VALUES(?,?,?,?,?)",(uuid4().hex,uid,text,0,current))
         return present(db.execute("SELECT * FROM orders WHERE id=?", (order_id,)).fetchone())
 
 
@@ -1500,6 +1729,7 @@ def decide(db, order_id, status, audit, reason=None, *, provision=True):
     if audit == "ADMIN_REJECTED" and reason:
         details["rejection_reason_fa"] = reason
     if provision and status == "APPROVED" and (details.get("new_subscription") or details.get("renewal_target")):
+        studio.milestone_bonus(db,order_id,details)
         details["activation_status"] = "PENDING"
         db.execute("INSERT OR IGNORE INTO provisioning_jobs (order_id, next_run) VALUES (?, ?)", (order_id, timestamp))
     db.execute("UPDATE orders SET status=?, details=? WHERE id=?", (status, json.dumps(details), order_id))
@@ -1596,9 +1826,10 @@ def account_owner(account_id):
 
 def wallet_balance(db, account_id):
     return db.execute("""SELECT
+        (SELECT COALESCE(SUM(amount), 0) FROM manual_credit WHERE customer_id=?) +
         (SELECT COALESCE(SUM(amount), 0) FROM wallet_entries WHERE customer_id=?) -
         (SELECT COALESCE(SUM(amount), 0) FROM wallet_debits WHERE customer_id=?)
-    """, (account_id, account_id)).fetchone()[0]
+    """, (account_id, account_id, account_id)).fetchone()[0]
 
 
 @app.get("/v1/customer/wallet")
@@ -1760,7 +1991,9 @@ def cancel_customer_subscription(order_id: str, request: IncomingRequest, body: 
 
 
 def admin_session_digest(token):
-    return secret_digest("admin-session:" + setting("ADMIN_PASSWORD") + ":" + token)
+    factors = [os.getenv(name, "") for name in ("ADMIN_TOTP_SECRET","ANALYST_PASSWORD","ANALYST_TOTP_SECRET")]
+    extra = json.dumps(factors) if any(factors) else ""
+    return secret_digest("admin-session:" + setting("ADMIN_PASSWORD") + extra + ":" + token)
 
 
 def active_admin_session(request):
@@ -1770,15 +2003,23 @@ def active_admin_session(request):
     digest = admin_session_digest(token)
     with transaction(write=False) as db:
         session = db.execute(
-            "SELECT 1 FROM admin_sessions WHERE digest=? AND expires>?", (digest, now()),
+            """SELECT coalesce(i.name,'admin') FROM admin_sessions s
+               LEFT JOIN admin_identity i USING(digest)
+               WHERE digest=? AND expires>?""", (digest, now()),
         ).fetchone()
-        return digest if session else None
+        if session:
+            request.state.admin_role = session[0]
+            return digest
+        return None
 
 
 def administrator(request: IncomingRequest):
     digest = active_admin_session(request)
     if digest is None:
         raise HTTPException(401)
+    if request.state.admin_role != "admin" and not (
+            request.method == "GET" and request.url.path == "/admin/api/overview"):
+        raise HTTPException(403)
     return digest
 
 
@@ -1822,12 +2063,14 @@ def admin_login(request: IncomingRequest):
 
 @app.post("/admin/login")
 def create_admin_session(request: IncomingRequest, username: str = Form(max_length=128),
-                         password: str = Form(max_length=4096)):
+                         password: str = Form(max_length=4096), otp: str = Form("", max_length=12)):
     verify_admin_origin(request)
     source = reservation_source(request)
     current = now()
     valid = hmac.compare_digest(password.encode(), setting("ADMIN_PASSWORD").encode())
-    valid = hmac.compare_digest(username.encode(), b"admin") and valid
+    analyst = os.getenv("ANALYST_PASSWORD", "")
+    valid = (username == "admin" and valid) or (
+        username == "analyst" and len(analyst) >= 24 and hmac.compare_digest(analyst.encode(), password.encode()))
     with transaction() as db:
         db.execute("DELETE FROM admin_login_attempts WHERE expires<=?", (current,))
         attempt = db.execute(
@@ -1837,7 +2080,7 @@ def create_admin_session(request: IncomingRequest, username: str = Form(max_leng
             retry = (attempt["expires"] - current + 999) // 1000
             return login_page("تعداد تلاش‌ها زیاد بود. پس از چند دقیقه دوباره امتحان کنید.", 429,
                               {"Retry-After": str(retry)})
-        if not valid:
+        if not valid or not safeguards.verify(db, otp, current, username):
             db.execute(
                 """INSERT INTO admin_login_attempts VALUES (?, 1, ?) ON CONFLICT(source)
                    DO UPDATE SET failures=failures+1""",
@@ -1852,7 +2095,8 @@ def create_admin_session(request: IncomingRequest, username: str = Form(max_leng
         db.execute("DELETE FROM admin_sessions WHERE expires<=?", (current,))
         db.execute("INSERT INTO admin_sessions VALUES (?, ?)",
                    (admin_session_digest(token), current + ADMIN_SESSION_SECONDS * 1000))
-        log_admin_activity(db, "LOGIN", current)
+        db.execute("INSERT INTO admin_identity VALUES(?,?)", (admin_session_digest(token),username))
+        log_admin_activity(db, "LOGIN" if username=="admin" else "ANALYST_LOGIN", current)
     response = RedirectResponse("/admin", status_code=303)
     response.set_cookie(ADMIN_COOKIE, token, max_age=ADMIN_SESSION_SECONDS, secure=True, httponly=True,
                         samesite="strict", path="/")
@@ -1942,7 +2186,7 @@ def request_panel_update(request: IncomingRequest, body: PanelUpdateRequest):
 
 
 @admin.get("/api/overview")
-def admin_overview(days: int = 7):
+def admin_overview(request: IncomingRequest, days: int = 7):
     if days not in (7, 30):
         raise HTTPException(422)
     current = now()
@@ -1993,7 +2237,9 @@ def admin_overview(days: int = 7):
     for start, end in pairwise(boundaries):
         amounts = [row["amount"] for row in approved if start <= row["timestamp"] < end]
         series.append({"start": start, "amount": sum(amounts), "count": len(amounts)})
+    analyst = request.state.admin_role != "admin"
     return {
+        "analyst": analyst,
         "series": series,
         "approved_amount": sum(row["amount"] for row in approved),
         "approved_count": len(approved),
@@ -2001,13 +2247,13 @@ def admin_overview(days: int = 7):
         "pending_count": pending,
         "activating_count": activating,
         "unmatched_count": unmatched,
-        "orders": recent_orders,
-        "review_queue": review_queue,
+        "orders": [] if analyst else recent_orders,
+        "review_queue": [] if analyst else review_queue,
         "oldest_pending_ms": oldest,
         "oldest_activation_ms": oldest_activation,
         "awaiting_count": awaiting,
-        "card_last4": card["number"][-4:],
-        "bank": card["bank"],
+        "card_last4": "" if analyst else card["number"][-4:],
+        "bank": "" if analyst else card["bank"],
         "sms_format": os.getenv("SMS_FORMAT", "account"),
         "sms_account_configured": bool(os.getenv("SMS_ACCOUNT", "")),
     }
@@ -2058,7 +2304,7 @@ def admin_orders(status: str = "", q: str = Query(default="", max_length=100), r
 
 
 @admin.get("/api/exports/orders")
-def export_orders(status: str = "", q: str = Query(default="", max_length=100), receipt: str = "",
+def export_orders(kind: Literal["csv","xlsx"]="csv", status: str = "", q: str = Query(default="", max_length=100), receipt: str = "",
                   activation: str = "", payment_method: str = "", sort: Literal["", "newest", "oldest"] = ""):
     query, values = filtered_orders(status, q, receipt, activation, payment_method)
     ordering = order_chronology(sort, activation=activation)
@@ -2080,6 +2326,10 @@ def export_orders(status: str = "", q: str = Query(default="", max_length=100), 
             exported_id = row["id"] if re.fullmatch(r"[0-9a-f]{32}", row["id"]) else ""
             stamp = datetime.fromtimestamp(row["created"] / 1000, ZoneInfo("UTC")).isoformat()
             writer.writerow((exported_id, row["amount"], row["shown_status"], stamp, int(bool(row["image"]))))
+    if kind == "xlsx":
+        return Response(studio.xlsx(output.getvalue()),
+                        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        headers={"Content-Disposition": 'attachment; filename="donino-orders.xlsx"'})
     return Response("\ufeff" + output.getvalue(), media_type="text/csv", headers={
         "Content-Disposition": 'attachment; filename="pasarguard-orders.csv"',
         "X-Content-Type-Options": "nosniff",
@@ -2317,7 +2567,8 @@ def admin_card():
         history = db.execute(
             "SELECT previous_last4, current_last4, timestamp FROM card_changes ORDER BY id DESC LIMIT 20"
         )
-        return {"card": destination_card(db), "history": [dict(item) for item in history]}
+        return {"card": destination_card(db), "saved": [dict(row) for row in
+            db.execute("SELECT number,holder,bank FROM saved_cards ORDER BY updated DESC LIMIT 10")], "history": [dict(item) for item in history]}
 
 
 APK_LIMIT = 150 * 1024 * 1024
@@ -2585,8 +2836,14 @@ def current_app_release(platform):
 
 @app.get("/v1/app/config")
 def published_app_release(response: Response, platform: Literal["android", "ios"], version_code: int = Query(ge=0),
+                          cohort: int | None = Query(None, ge=0, le=99),
                           package_name: str = Query(max_length=160), abi: str = Query(default="", max_length=30)):
     response.headers["Cache-Control"] = "no-store"
+    with transaction(write=False) as db:
+        program = studio.latest(db)[1]
+        if platform == "android" and (program.pause_updates or
+                (program.rollout < 100 and (cohort is None or cohort >= program.rollout))):
+            return Response(status_code=204, headers={"Cache-Control": "no-store"})
     release = current_app_release(platform)
     if (not release or not release["visible"] or release["package_name"] != package_name
             or release["latest_version_code"] <= version_code):
@@ -2644,7 +2901,7 @@ class BillingPlanUpdate(BaseModel):
 def active_rewards():
     with transaction(write=False) as db:
         return [dict(row) for row in db.execute(
-            "SELECT * FROM reward_codes WHERE active=1 ORDER BY rowid DESC")]
+            "SELECT * FROM reward_codes WHERE active=1 AND code NOT IN (SELECT code FROM club_codes) ORDER BY rowid DESC")]
 
 
 @admin.post("/api/rewards", status_code=201)
@@ -2663,7 +2920,7 @@ def add_reward(body: RewardRule, request: IncomingRequest):
 def stop_reward(code: str, request: IncomingRequest):
     verify_admin_origin(request)
     with transaction() as db:
-        db.execute("UPDATE reward_codes SET active=0 WHERE code=?", (code,))
+        db.execute("UPDATE reward_codes SET active=0 WHERE code=? AND code NOT IN (SELECT code FROM club_codes)", (code,))
         log_admin_activity(db, "REWARD_STOPPED", now())
     return Response(status_code=204)
 
@@ -2833,6 +3090,8 @@ def update_admin_card(body: CardUpdate, request: IncomingRequest):
         raise HTTPException(422)
     with transaction() as db:
         previous = destination_card(db)
+        db.execute("INSERT OR REPLACE INTO saved_cards VALUES (?,?,?,?)", (number,holder,bank,now()))
+        db.execute("DELETE FROM saved_cards WHERE number NOT IN (SELECT number FROM saved_cards ORDER BY updated DESC LIMIT 10)")
         if (previous["number"], previous["holder"], previous["bank"]) == (number, holder, bank):
             return Response(status_code=204)
         current = now()
@@ -2872,5 +3131,70 @@ def review(order_id: str, request: IncomingRequest, decision: str = Form(),
 
 
 operations_service = operations.Operations(transaction, now, customers, account_owner, verify_admin_origin, log_admin_activity)
+@admin.post("/api/studio/images")
+def upload_poster(request: IncomingRequest, image: Annotated[UploadFile, File()]):
+    verify_admin_origin(request)
+    data, _ = receipt_jpeg(image)
+    poster = hashlib.sha256(data).hexdigest()
+    with transaction() as db:
+        db.execute("""DELETE FROM studio_images WHERE created<? AND NOT EXISTS (
+            SELECT 1 FROM (SELECT program FROM studio_history ORDER BY revision DESC LIMIT 10)
+            WHERE instr(program,studio_images.id)>0)""", (now()-studio.DAY,))
+        if db.execute("SELECT count(*) FROM studio_images").fetchone()[0] >= 100:
+            raise HTTPException(429)
+        db.execute("INSERT OR IGNORE INTO studio_images VALUES(?,?,?)",(poster,data,now()))
+    return {"poster":poster}
+
+
+@admin.get("/api/studio/images/{poster}")
+def preview_poster(poster: str):
+    with transaction(write=False) as db:
+        item = db.execute("SELECT image FROM studio_images WHERE id=?", (poster,)).fetchone()
+        if not item:
+            raise HTTPException(404)
+        return Response(item[0], media_type="image/jpeg", headers=ADMIN_HEADERS)
+
+
+@app.get("/v1/studio/images/{poster}")
+def published_poster(poster: str):
+    with transaction(write=False) as db:
+        if not poster or not any(story.poster == poster and (not story.until or story.until>now())
+                                 for story in studio.latest(db)[1].stories):
+            raise HTTPException(404)
+        item = db.execute("SELECT image FROM studio_images WHERE id=?", (poster,)).fetchone()
+        if not item:
+            raise HTTPException(404)
+        return Response(item[0], media_type="image/jpeg", headers={"X-Content-Type-Options": "nosniff"})
+
+
+@app.post("/v1/customer/support/{thread_id}/image")
+def post_support_image(request: IncomingRequest, thread_id: str, request_id: Annotated[UUID, Form()],
+                       body: Annotated[str, Form(min_length=1, max_length=4000)],
+                       image: Annotated[UploadFile, File()]):
+    customers.protect(request)
+    account = customers.require(request)
+    if not body.strip():
+        raise HTTPException(422)
+    customers.rate(request, "image", account["email"], source_limit=50, email_limit=10, window=studio.DAY)
+    with transaction(write=False) as db:
+        operations_service.thread(db, thread_id, account["id"])
+    photo, _ = receipt_jpeg(image)
+    operations_service.reply(thread_id, operations.Message(request_id=request_id, body=body),
+                             "customer", account["id"], photo)
+    return {"ok": True}
+
+
+@admin.get("/api/operations/support/{thread_id}/image/{sequence}")
+def read_support_image(thread_id: str, sequence: int):
+    with transaction(write=False) as db:
+        row = db.execute("""SELECT image FROM support_images JOIN support_messages USING(sequence)
+                         WHERE thread_id=? AND sequence=?""", (thread_id, sequence)).fetchone()
+        if not row:
+            raise HTTPException(404)
+        return Response(row[0], media_type="image/jpeg", headers=ADMIN_HEADERS)
+
+
 operations.mount(app, admin, operations_service)
+studio.mount(app, admin, transaction, now, customers, account_owner, verify_admin_origin,
+             log_admin_activity, active_admin_session, setting)
 app.include_router(admin)

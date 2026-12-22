@@ -7,7 +7,7 @@ const fullDate = new Intl.DateTimeFormat("fa-IR", { timeZone: "Asia/Tehran", dat
 const dayLabel = new Intl.DateTimeFormat("fa-IR", { timeZone: "Asia/Tehran", month: "numeric", day: "numeric" });
 const localClock = new Intl.DateTimeFormat("fa-IR", { timeZone: "Asia/Tehran", timeStyle: "short" });
 const today = new Intl.DateTimeFormat("fa-IR", { timeZone: "Asia/Tehran", dateStyle: "full" });
-const titles = { verification: "تأیید هوشمند", promotions: "فروش و تخفیف", tetrapay: "درگاه تتراپی", operations: "عملیات و پشتیبانی", overview: "نمای کلی", orders: "سفارش‌ها", receipts: "صف فیش‌ها", deposits: "واریزی‌ها", activity: "فعالیت‌ها", catalog: "پلن‌ها", settings: "تنظیمات" };
+const titles = { studio:"استودیوی دونینو", verification: "تأیید هوشمند", promotions: "فروش و تخفیف", tetrapay: "درگاه تتراپی", operations: "عملیات و پشتیبانی", overview: "نمای کلی", orders: "سفارش‌ها", receipts: "صف فیش‌ها", deposits: "واریزی‌ها", activity: "فعالیت‌ها", catalog: "پلن‌ها", settings: "تنظیمات" };
 const statusLabels = {
   AWAITING_RECEIPT: "در انتظار واریز", PENDING_REVIEW: "در انتظار بررسی",
   APPROVED: "تأییدشده", REJECTED: "ردشده", EXPIRED: "منقضی",
@@ -298,7 +298,11 @@ async function overview(signal) {
   renderReviewQueue(data.review_queue);
   chartSeries = data.series;
   renderChart();
-  await recentDeposits(signal);
+  if (data.analyst) {
+    for (const link of document.querySelectorAll('a[href^="#"]:not([href="#overview"])')) link.hidden=true;
+    get("recent-deposits").textContent="دسترسی تحلیلگر فقط به گزارش کلی است.";
+    get("global-search-form").hidden=true;
+  } else await recentDeposits(signal);
 }
 
 async function recentDeposits(signal) {
@@ -857,6 +861,15 @@ async function settings(signal) {
   get("provision-key").value = "";
   get("provision-key").placeholder = provision.configured ? "خالی بگذارید تا کلید فعلی استفاده شود" : "";
   resetGroupOptions();
+  const cards = get("saved-cards");
+  cards.replaceChildren(new Option("کارت جاری",""),...(data.saved || []).map((c,i)=>new Option(c.bank + " · " + c.number.slice(-4),i)));
+  cards.onchange = () => {
+    const card = cards.value === "" ? data.card : data.saved[Number(cards.value)];
+    get("card-number").value = card.number;
+    get("card-holder").value = card.holder;
+    get("card-bank").value = card.bank;
+    get("same-account").checked = false;
+  };
   get("card-number").value = data.card.number.replace(/(.{4})(?=.)/g, "$1 ");
   get("card-holder").value = data.card.holder;
   get("card-bank").value = data.card.bank;
@@ -1151,6 +1164,11 @@ async function showSupport(id) {
       const row = node("article", null, "panel");
       row.append(node("strong", (message.sender === "staff" ? "پشتیبان" : "کاربر") + " · " + date(message.created)),
         node("p", message.body));
+      if (message.has_image) {
+        const link=node("a","مشاهدهٔ تصویر پیوست","button subtle");
+        link.href="/admin"+path+"/image/"+message.sequence;
+        link.target="_blank";link.rel="noopener noreferrer";row.append(link);
+      }
       if (message.diagnostic) row.append(node("p", Object.values(message.diagnostic).join(" · ")));
       return row;
     };
@@ -1190,6 +1208,21 @@ async function showSupport(id) {
         } catch (error) { report(error); }
         finally { input.disabled = send.disabled = false; }
       }, kind === "messages" ? "primary" : "subtle");
+      if (kind === "messages") {
+        const canned = node("select");
+        canned.setAttribute("aria-label","پاسخ‌های آماده");
+        canned.add(new Option("پاسخ آماده…",""));
+        for (const [title,value] of [
+          ["تأخیر پرداخت","سلام، وضعیت سفارش شما را بررسی می‌کنیم. لطفاً تا مشخص شدن نتیجه، دوباره پرداخت نکنید."],
+          ["عیب‌یابی","لطفاً زمان بروز مشکل و نوع اینترنت را بفرستید. نیازی به ارسال لینک اشتراک یا رمز عبور نیست."],
+          ["به‌روزرسانی","از تنظیمات برنامه، بررسی به‌روزرسانی را بزنید و نتیجه را همین‌جا اطلاع دهید."],
+          ["پایان بررسی","بررسی انجام شد. لطفاً یک بار دیگر امتحان کنید و اگر مشکل ادامه داشت همین گفتگو را باز کنید."]
+        ]) canned.add(new Option(title,value));
+        canned.onchange=()=>{ if (canned.value) {
+          input.value=(input.value+" "+canned.value).trim().slice(0,4000); input.oninput(); input.focus(); canned.value="";
+        } };
+        return [canned,input,send];
+      }
       return [input, send];
     };
     const notes = node("details");
@@ -1689,7 +1722,194 @@ async function loadChecks(signal) {
   drawChecks();
 }
 
-const loaders = { verification: loadChecks, promotions: loadPromotions, tetrapay: loadTetrapayStatus, operations: operationsPage, overview, orders: orderList, receipts: receiptList, deposits: depositList, activity: activityList, catalog: catalogList, settings };
+const studioFlags = {autopay:"تمدید خودکار کیف پول",wheel:"گردونهٔ باشگاه", gifts:"خرید هدیه", planner:"بودجهٔ مصرف", radar:"رادار مسیرها", club:"باشگاه و دعوت", card:"کارت به کارت",
+  gateway:"درگاه آنلاین", wallet:"کیف پول", pause_updates:"توقف پیشنهاد آپدیت", stop_sales:"توقف سفارش جدید"};
+let studioData, studioDraft = [], noteRecipient, noteKey;
+const studioField = key => get("studio-" + key);
+for (const [key,label] of Object.entries(studioFlags)) {
+  const box = node("input");
+  box.type = "checkbox"; box.id = "studio-" + key;
+  const line = node("label");
+  line.append(box, label);
+  studioField("flags").append(line);
+}
+function studioPreview() {
+  studioField("preview").replaceChildren(...studioDraft.map(s => {
+    const card = node("article",null,s.art);
+    if(s.poster) {
+      const poster=node("img");
+      poster.alt=s.title;poster.src="/admin/api/studio/images/"+s.poster;card.append(poster);
+    }
+    card.append(node("strong",s.title),node("p",s.body),node("small",s.label));
+    return card;
+  }));
+  if (!studioDraft.length) studioField("preview").append(node("small","خانه بدون داستان نمایش داده می‌شود."));
+}
+function studioEditors() {
+  studioField("stories").replaceChildren(...studioDraft.map((story,i) => {
+    const row = node("div");
+    for (const [key,label,limit] of [["title","عنوان",70],["body","توضیح",240],["label","متن دکمه",26],
+        ["action","مقصد",{store:"فروشگاه",servers:"سرورها",stats:"آمار",diagnostics:"عیب‌یابی"}],
+        ["art","تصویر",{ocean:"اقیانوس",violet:"بنفش",sunset:"غروب"}],["until","پایان نمایش",0]]) {
+      const field = node("label",label,"field");
+      const input = node(typeof limit === "object" ? "select" : key==="body" ? "textarea" : "input");
+      if (typeof limit === "object") for (const [k,v] of Object.entries(limit)) input.add(new Option(v,k));
+      else if (limit) input.maxLength = limit;
+      input.required = key !== "until";
+      if (key === "until") {
+        input.type = "datetime-local";
+        if (story.until) input.value = new Date(story.until-new Date(story.until).getTimezoneOffset()*60000).toISOString().slice(0,16);
+      } else input.value = story[key];
+      input.oninput = () => {
+        story[key] = key==="until" ? (input.value ? new Date(input.value).getTime() : 0) : input.value;
+        studioPreview();
+      };
+      field.append(input); row.append(field);
+    }
+    const media=node("label","پوستر عمومی اختیاری · JPEG، PNG یا WebP","field");
+    const file=node("input");file.type="file";file.accept="image/png,image/webp,image/jpeg";
+    file.onchange=async()=>{
+      if (!file.files.length) return;
+      file.disabled=true;
+      studioField("save").disabled=true;
+      try {
+        const bitmap=await createImageBitmap(file.files[0]);
+        const canvas=node("canvas");
+        const scale=Math.min(1,1200/bitmap.width,800/bitmap.height);
+        canvas.width=Math.max(1,Math.round(bitmap.width*scale)); canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+        canvas.getContext("2d").drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
+        const jpeg=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.79));
+        if(!jpeg || jpeg.size>512*1024) throw Error("حجم پوستر بالاست. تصویر کوچک‌تری انتخاب کنید.");
+        const form=new FormData();form.append("image",jpeg,"poster.jpg");
+        story.poster=(await request("/api/studio/images",{method:"POST",body:form})).poster;
+        studioEditors();
+      } catch(e){setNotice(e.message,true,studioField("feedback"));}
+      finally {file.disabled=false;studioField("save").disabled=false;}
+    };
+    media.append(file);row.append(media);
+    if(story.poster) row.append(button("بازگشت به منظرهٔ برنامه",()=>{story.poster="";studioEditors();}));
+    const remove = node("button","حذف از پیش‌نویس","button subtle");
+    remove.type="button"; remove.onclick=()=>{ studioDraft.splice(i,1); studioEditors(); };
+    row.append(remove); return row;
+  }));
+  studioField("add").disabled = studioDraft.length>=6;
+  studioPreview();
+}
+studioField("add").onclick = () => {
+  studioDraft.push({title:"پیشنهاد ویژهٔ دونینو",body:"پلن‌های اشتراک را با هم مقایسه کنید.",label:"دیدن پلن‌ها",art:"ocean",action:"store",until:0});
+  studioEditors();
+};
+function showProgram(p) {
+  studioDraft = p.stories.map(s => ({...s}));
+  for (const k of Object.keys(studioFlags)) studioField(k).checked = p[k];
+  for (const k of ["cost","percent","maintenance","minimum","rollout","palette","milestone","bonus_gb","expiry_discount"]) studioField(k).value=p[k];
+  studioField("order").value=p.order.join(", ");
+  studioEditors();
+}
+async function studioProfile(customer) {
+  const box=studioField("profile");
+  box.replaceChildren();
+  const url="/api/studio/customer/"+encodeURIComponent(customer.id);
+  try {
+    const data=await request(url);
+    if(noteRecipient!==customer) return;
+    const history=node("div");
+    table(history,[["زمان"],["پلن"],["مبلغ"],["وضعیت"]],data.orders.map(order=>[
+      date(order.created),order.title,money(order.price),status(order.status)]),"بدون خرید");
+    box.append(history);
+    for(const entry of data.messages) box.append(node("p",date(entry.created)+" · "+entry.message+
+        " · "+fa.format(entry.bonus)+" امتیاز · "+money(entry.credit)));
+    for(const rule of data.rules) box.append(node("p",rule.original.slice(0,8)+" · "+(rule.expires ? "انقضا "+date(rule.expires)+" · " : "")+
+        (rule.mode==="wallet" ? "تمدید خودکار "+money(rule.price) : "فقط یادآوری")));
+    for(const expiry of data.sessions) box.append(node("p","اعتبار نشست تا "+date(expiry)));
+    box.append(button("خروج همهٔ دستگاه‌های این کاربر",async()=>{
+      if (!confirm("همهٔ نشست‌های "+customer.email+" بسته شود؟")) return;
+      try {await operationWrite(url+"/revoke","POST",{});await studioProfile(customer);}
+      catch(e){setNotice(e.message,true);}
+    }));
+  }catch(e){setNotice(e.message,true);}
+}
+studioField("campaign").onsubmit=async e=>{
+  e.preventDefault();
+  const body={days:Number(studioField("days").value),message:studioField("return").value,preview:true};
+  const url="/api/studio/campaign";
+  try {
+    const result=await operationWrite(url,"POST",body);
+    if(!result.audience || result.audience>500) return setNotice("گروه باید بین ۱ تا ۵۰۰ نفر باشد.",true);
+    if(confirm("ثبت پیام در حساب "+fa.format(result.audience)+" عضو؟\n"+body.message)){
+      await operationWrite(url,"POST",{...body,preview:false,signature:result.signature});
+      setNotice("پیام در حساب اعضا ثبت شد.");
+    }
+  }catch(e){setNotice(e.message,true);}
+};
+function studioClients(data) {
+  table(studioField("clients"),[["حساب"],["خرید"],["ارزش پلن‌ها"],["دعوت موفق"],["امتیاز"],["آخرین خرید"],["نشست"],["اقدام"]],
+    data.clients.map(c=>{
+      const btn = node("button","پیام و هدیه","button subtle");
+      btn.onclick=()=>{
+        noteRecipient=c; noteKey=crypto.randomUUID(); studioProfile(c);
+        studioField("note").reset(); studioField("note").hidden=false;
+        studioField("target").textContent=c.email; studioField("message").focus();
+      };
+      return [c.email,fa.format(c.paid),money(c.total),fa.format(c.invited),fa.format(c.points),c.activity ? date(c.activity) : "—",fa.format(c.sessions),btn];
+    }),"حسابی پیدا نشد.");
+}
+async function loadStudio(signal) {
+  const data = await request("/api/studio?q="+encodeURIComponent(studioField("query").value),{signal});
+  if (signal.aborted) return;
+  studioData=data;
+  studioField("builds").textContent="نسخه‌های گزارش‌شده با رضایت کاربران · " +
+      (Object.entries(data.builds).map(([v,n])=>"ساخت "+v+" ("+fa.format(n)+")").join("  /  ") || "بدون گزارش");
+  studioField("numbers").replaceChildren(...[["حساب‌ها",fa.format(data.customers)],["خرید ۳۰ روز",fa.format(data.sales)],
+      ["ارزش پلن‌ها · ۳۰ روز",money(data.revenue)],["اشتراک پایش‌شده · ۲ ساعت",fa.format(data.tracked)],["تا ۳ روز مانده",fa.format(data.expiring)],
+      ["منقضی در پایش",fa.format(data.expired)],["خریداران باشگاه",data.visitors ? fa.format(100*data.buyers/data.visitors)+"٪" : "—"],
+      ["برآورد ۷ روز با میانگین ۳۰ روز",money(Math.round(data.revenue*7/30))],["نشست مدیریت",fa.format(data.sessions)]].map(([label,v])=>{
+        const tile=node("div",label,"surface");tile.append(node("b",v));return tile;
+      }));
+  studioField("history").replaceChildren(new Option("نسخهٔ جاری",""), ...data.versions.map((v,i)=>new Option(date(v.created)+" · "+v.revision,i)));
+  showProgram(data.program); studioClients(data); studioField("save").disabled=false;
+}
+studioField("history").onchange = e => showProgram(e.target.value==="" ? studioData.program : studioData.versions[Number(e.target.value)].program);
+studioField("form").onsubmit = async e => {
+  e.preventDefault();
+  const program = {palette:studioField("palette").value,stories:studioDraft,maintenance:studioField("maintenance").value,
+    order:studioField("order").value.split(/[,،]/).map(s=>s.trim()).filter(Boolean)};
+  for(const key of Object.keys(studioFlags)) program[key]=studioField(key).checked;
+  for(const key of ["cost","percent","minimum","rollout","milestone","bonus_gb","expiry_discount"]) program[key]=Number(studioField(key).value);
+  if(studioData.program.autopay && !program.autopay &&
+     !confirm("تمدیدهای خودکار کاربران لغو می‌شوند. فعال‌سازی مجدد به رضایت تازه نیاز دارد. ادامه می‌دهید؟")) return;
+  if (!confirm(program.stop_sales ? "ثبت سفارش جدید متوقف شود؟" : "تنظیمات برای کاربران منتشر شود؟")) return;
+  studioField("save").disabled=true;
+  try {
+    await operationWrite("/api/studio","POST",{revision:studioData.revision,program});
+    await load(); setNotice("تنظیمات منتشر شد.",false,studioField("feedback"));
+  } catch(e) {setNotice(e.message,true,studioField("feedback"));}
+  finally {studioField("save").disabled=false;}
+};
+studioField("search").onsubmit = async e => {
+  e.preventDefault();
+  try {studioClients(await request("/api/studio?q="+encodeURIComponent(studioField("query").value)));}
+  catch(e) {setNotice(e.message,true);}
+};
+studioField("note").onsubmit = async e => {
+  e.preventDefault();
+  const form=e.currentTarget, btn=e.submitter || form.querySelector("button");
+  if (!noteRecipient || !confirm("ارسال به "+noteRecipient.email+" با اعتبار "+money(Number(studioField("credit").value))+"؟")) return;
+  btn.disabled=true;
+  try {
+    await operationWrite("/api/studio/note","POST",{customer:noteRecipient.id,message:studioField("message").value,
+      credit:Number(studioField("credit").value),bonus:Number(studioField("bonus").value),key:noteKey});
+    form.hidden=true; studioField("search").requestSubmit();setNotice("پیام در حساب مشتری ثبت شد.");
+  } catch(e) {setNotice(e.message,true);}
+  finally {btn.disabled=false;}
+};
+studioField("end").onclick=async()=>{
+  if (!confirm("همهٔ نشست‌های دیگر مدیریت بسته شوند؟")) return;
+  try {await operationWrite("/api/studio/signout","POST",{});await load();}
+  catch(e) {setNotice(e.message,true);}
+};
+
+const loaders = { studio:loadStudio, verification: loadChecks, promotions: loadPromotions, tetrapay: loadTetrapayStatus, operations: operationsPage, overview, orders: orderList, receipts: receiptList, deposits: depositList, activity: activityList, catalog: catalogList, settings };
 
 async function load() {
   activeLoad?.abort();
@@ -2070,16 +2290,16 @@ for (const id of ["pending-link", "review-metric-link"]) {
 }
 get("paid-link").addEventListener("click", () => applyStatus("APPROVED"));
 get("awaiting-link").addEventListener("click", () => applyStatus("AWAITING_RECEIPT"));
-get("export-orders").addEventListener("click", async (event) => {
+for (const kind of ["csv","xlsx"]) get(kind==="csv" ? "export-orders" : "export-xlsx").addEventListener("click", async (event) => {
   const trigger = event.currentTarget;
   trigger.disabled = true;
   setNotice();
   try {
-    const response = await request("/api/exports/orders?" + orderFilters(), { raw: true });
+    const response = await request("/api/exports/orders?kind="+kind+"&" + orderFilters(), { raw: true });
     const download = node("a");
     const url = URL.createObjectURL(await response.blob());
     download.href = url;
-    download.download = "pasarguard-orders.csv";
+    download.download = "pasarguard-orders."+kind;
     document.body.append(download);
     download.click();
     download.remove();

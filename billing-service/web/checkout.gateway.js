@@ -15,7 +15,7 @@ const WebGateway = (() => {
     const options = [];
     if (allowed.includes("ONLINE_GATEWAY")) options.push(new Option(label(catalog.gateway_sandbox), "ONLINE_GATEWAY"));
     if (allowed.includes("CARD_TO_CARD")) options.push(new Option("کارت‌به‌کارت", "CARD_TO_CARD"));
-    if (wallet && options.length) options.push(new Option("کیف پول", "WALLET"));
+    if (wallet && (catalog.wallet_enabled ?? (options.length > 0))) options.push(new Option("کیف پول", "WALLET"));
     select.replaceChildren(...options);
     return options.length > 0;
   }
