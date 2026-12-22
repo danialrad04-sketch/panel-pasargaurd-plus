@@ -7,6 +7,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -17,9 +19,13 @@ import com.pasarguard.vpn.ui.screens.billing.PlanLandscape
 @Composable
 internal fun StudioStrip(feed: Studio, fa: Boolean, servers: () -> Unit, store: () -> Unit,
                          stats: () -> Unit, diagnostics: () -> Unit) {
+    val update = com.pasarguard.vpn.ui.updates.LocalCheckForUpdates.current
     if (feed.minimum > BuildConfig.VERSION_CODE) {
         Text(if (fa) "برای استفاده از امکانات جدید، برنامه را از تنظیمات به‌روز کنید." else
             "Update from Settings for the latest features.", color = MaterialTheme.colorScheme.primary)
+    }
+    if (feed.minimum > BuildConfig.VERSION_CODE && update != null) {
+        TextButton(onClick = update) { Text(if (fa) "بررسی نسخهٔ جدید" else "Check for updates") }
     }
     if (feed.maintenance.isNotBlank()) Text(feed.maintenance, color = MaterialTheme.colorScheme.error)
     if (feed.stories.isEmpty()) return
@@ -49,7 +55,19 @@ internal fun StudioStrip(feed: Studio, fa: Boolean, servers: () -> Unit, store: 
                 Box(Modifier.weight(1f).height(3.dp).background(Color.White.copy(if (it == index) .95f else .24f)))
             }
         }
-        PlanLandscape(story.title, when (story.art) { "violet" -> 120; "sunset" -> 60; else -> 10 })
+        val poster by produceState<android.graphics.Bitmap?>(null, story.poster) {
+            value = null
+            if (story.poster.matches(Regex("[a-f0-9]{64}"))) {
+                value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { StudioImages.get(story.poster) }.getOrNull()
+                }
+            }
+        }
+        val cover = poster
+        if (cover != null) androidx.compose.foundation.Image(cover.asImageBitmap(), null,
+            Modifier.fillMaxWidth().aspectRatio(2.4f).clip(RoundedCornerShape(16.dp)),
+            contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+        else PlanLandscape(story.title, when (story.art) { "violet" -> 120; "sunset" -> 60; else -> 10 })
         Text(story.title, style = MaterialTheme.typography.titleLarge, color = Color.White)
         Text(story.body, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFE0EAF5))
         if (story.until > now) {
@@ -87,5 +105,28 @@ internal fun RouteRadar(routes: List<com.pasarguard.vpn.domain.model.VpnServer>,
                 style = MaterialTheme.typography.labelLarge)
             LinearProgressIndicator(progress = { result.first.toFloat() / result.second }, modifier = Modifier.fillMaxWidth())
         }
+    }
+}
+
+private object StudioImages {
+    private val cache = android.util.LruCache<String, android.graphics.Bitmap>(3)
+    private val client = okhttp3.OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+        .callTimeout(10, java.util.concurrent.TimeUnit.SECONDS).build()
+
+    fun get(id: String): android.graphics.Bitmap {
+        cache.get(id)?.let { return it }
+        val origin = BuildConfig.BILLING_BASE_URL.trimEnd('/')
+        require(origin.startsWith("https://"))
+        val request = okhttp3.Request.Builder().url("$origin/v1/studio/images/$id").build()
+        val bytes = client.newCall(request).execute().use {
+            check(it.isSuccessful)
+            val source = checkNotNull(it.body).source()
+            check(!source.request(524289))
+            source.readByteArray()
+        }
+        val limits = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, limits)
+        require(limits.outWidth in 1..1600 && limits.outHeight in 1..1600)
+        return checkNotNull(android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)).also { cache.put(id, it) }
     }
 }

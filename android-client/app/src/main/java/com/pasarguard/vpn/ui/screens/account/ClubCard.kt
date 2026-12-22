@@ -93,6 +93,7 @@ internal fun ClubCard(api: CustomerApi, fa: Boolean, email: String, updateWallet
             }
             if (member.gifts) GiftShop(api, fa) { load(); updateWallet() }
             if (member.wheel && member.milestone > 0) {
+                RewardDial(member.prize, member.spins)
                 val turn = member.paid / member.milestone > member.spins
                 Text(t("هر ${member.milestone} خرید یک شانس رایگان · ۱۰، ۲۰، ۳۰ یا ۴۰ امتیاز با احتمال برابر",
                     "Every ${member.milestone} purchases earns one free draw · equal odds of 10, 20, 30 or 40 points"))

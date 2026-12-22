@@ -746,6 +746,19 @@ private fun HomeDashboardBody(
     }
     if (sub != null) {
         val remDays = sub.remainingDays()
+        val low = !sub.isUnlimitedTraffic && sub.remainingTrafficFraction <= .15f
+        val expiring = sub.remainingSeconds()?.let { it <= 3 * 86400L } == true
+        if (sub.status == SubscriptionStatus.ACTIVE && (low || expiring)) {
+            GlassCard(modifier = Modifier.fillMaxWidth(), onClick = onOpenRenewal) {
+                Text(when {
+                    low && expiring -> if (isPersian) "حجم و زمان اشتراک رو به پایان است" else "Low data and time remaining"
+                    low -> if (isPersian) "۱۵٪ یا کمتر از حجم باقی مانده" else "15% or less data remaining"
+                    else -> if (isPersian) "تا پایان اشتراک سه روز یا کمتر مانده" else "Three days or less left"
+                }, color = colors.statusWarning)
+                Text(stringResource(R.string.home_renew_now), style = MaterialTheme.typography.labelLarge)
+            }
+            Spacer(Modifier.height(8.dp))
+        }
         val timeValue = when {
             sub.status == SubscriptionStatus.ON_HOLD -> stringResource(R.string.home_on_hold)
             sub.status == SubscriptionStatus.EXPIRED -> stringResource(R.string.home_expired)
