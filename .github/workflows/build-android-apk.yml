@@ -68,9 +68,10 @@ jobs:
         run: |
           set -euo pipefail
           gh release download android-v4.0.0 --repo "$GITHUB_REPOSITORY" -p app-arm64-v8a-release.apk -D baseline
+          export JAVA_HOME="$JAVA_HOME_17_X64"
           signer=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
           cert() {
-            "$signer" verify --print-certs "$1" | grep '^Signer #1 certificate SHA-256 digest:'
+            "$signer" verify --print-certs "$1" | tee /dev/stderr | grep -i 'certificate SHA-256 digest:' | awk '{print $NF}'
           }
           reference=$(cert baseline/app-arm64-v8a-release.apk)
           for abi in arm64-v8a armeabi-v7a x86_64; do
