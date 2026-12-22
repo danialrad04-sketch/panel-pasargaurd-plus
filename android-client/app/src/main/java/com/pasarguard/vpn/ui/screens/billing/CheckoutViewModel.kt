@@ -43,6 +43,9 @@ enum class CheckoutStep {
 }
 
 data class CheckoutUiState(
+    val coupon: String = "",
+    val checkingCoupon: Boolean = false,
+    val applied: com.pasarguard.vpn.domain.model.DiscountValidationResult? = null,
     val isLoading: Boolean = true,
     val step: CheckoutStep = CheckoutStep.SUMMARY,
     val language: AppLanguage = AppLanguage.PERSIAN,
@@ -224,6 +227,32 @@ class CheckoutViewModel @Inject constructor(
         }
     }
 
+    fun editCoupon(text: String) {
+        _uiState.update {
+            if (it.isCreatingOrder || it.checkingCoupon) it
+            else it.copy(coupon = text.trim().take(32), applied = null, errorMessage = null)
+        }
+    }
+
+    fun checkCoupon() {
+        val state = _uiState.value
+        val plan = state.plan ?: return
+        if (state.isCreatingOrder || state.checkingCoupon || state.coupon.isBlank()) return
+        _uiState.update { it.copy(checkingCoupon = true, errorMessage = null) }
+        viewModelScope.launch {
+            val result = paymentRepository.validateDiscountCode(plan.id, state.coupon)
+            val quote = result.getOrNull()?.takeIf {
+                it.isValid && it.code.equals(state.coupon, true) && it.discountAmountToman in 1L until plan.priceToman
+            }
+            _uiState.update {
+                if (it.plan != plan || it.coupon != state.coupon) it.copy(checkingCoupon = false)
+                else it.copy(checkingCoupon = false, applied = quote, errorMessage =
+                    if (quote != null) null else result.exceptionOrNull()?.displayBillingError(R.string.v3_invalid)
+                        ?: appContext.getString(R.string.v3_invalid))
+            }
+        }
+    }
+
     fun payWithWallet() = createOrder(PaymentMethodType.WALLET)
 
     fun proceedToPayment() {
@@ -234,15 +263,17 @@ class CheckoutViewModel @Inject constructor(
     private fun createOrder(method: PaymentMethodType) {
         val state = _uiState.value
         val plan = state.plan ?: return
-        if (state.isCreatingOrder) return
+        if (state.isCreatingOrder || state.checkingCoupon || (state.coupon.isNotEmpty() && state.applied == null)) return
 
         viewModelScope.launch {
             _uiState.update { it.copy(isCreatingOrder = true, errorMessage = null) }
             paymentRepository.createOrder(
-                plan = plan,
+                plan = plan.copy(priceToman = plan.priceToman - (state.applied?.discountAmountToman ?: 0L)),
                 paymentMethod = method,
-                discountCode = null,
-                idempotencyKey = when (method) {
+                discountCode = state.applied?.code,
+                idempotencyKey = state.applied?.let {
+                    UUID.nameUUIDFromBytes((idempotencyKey + ":" + method.name + ":" + it.code).toByteArray()).toString()
+                } ?: when (method) {
                     PaymentMethodType.WALLET ->
                         UUID.nameUUIDFromBytes((idempotencyKey + ":wallet").toByteArray(Charsets.UTF_8)).toString()
                     PaymentMethodType.ONLINE_GATEWAY ->

@@ -512,6 +512,8 @@ fun SettingsScreen(
                 Spacer(Modifier.height(Spacing.xs))
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                     listOf(
+                        ThemePalette.MIDNIGHT to R.string.v3_midnight,
+                        ThemePalette.AMOLED to R.string.v3_amoled,
                         ThemePalette.OBSIDIAN to R.string.settings_palette_obsidian,
                         ThemePalette.AURORA to R.string.settings_palette_aurora,
                         ThemePalette.PLUM to R.string.settings_palette_plum,

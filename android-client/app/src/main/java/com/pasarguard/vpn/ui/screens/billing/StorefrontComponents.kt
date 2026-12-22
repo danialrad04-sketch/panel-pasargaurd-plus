@@ -172,6 +172,7 @@ internal fun StorefrontPlanCard(
     val discount = plan.discountPercent?.takeIf { it > 0 }
     val features = if (isPersian) plan.featuresFa.ifEmpty { plan.featuresEn } else plan.featuresEn.ifEmpty { plan.featuresFa }
     val content: @Composable ColumnScope.() -> Unit = {
+        PlanLandscape(plan.id, plan.durationDays.toInt())
         val featureLabel = when {
             featured && recommended -> R.string.plans_recommended_for_you
             featured -> R.string.storefront_featured

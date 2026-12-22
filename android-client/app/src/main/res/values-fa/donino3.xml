@@ -1,0 +1,12 @@
+<resources>
+    <string name="atlas_heading">نقشهٔ مسیرها · %1$d</string>
+    <string name="atlas_best">پیشنهاد ما · %1$s · %2$d ms</string>
+    <string name="atlas_search">جست‌وجوی سرور یا کد کشور</string>
+    <string name="atlas_reset">حذف فیلترها</string>
+    <string name="v3_midnight">نیمه‌شب</string>
+    <string name="v3_amoled">مشکی عمیق</string>
+    <string name="v3_code">کد هدیه یا وفاداری</string>
+    <string name="v3_apply">اعمال</string>
+    <string name="v3_total">قابل پرداخت</string>
+    <string name="v3_invalid">این کد برای این خرید قابل استفاده نیست</string>
+</resources>

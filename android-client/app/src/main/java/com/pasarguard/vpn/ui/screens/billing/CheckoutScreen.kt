@@ -233,6 +233,7 @@ fun CheckoutScreen(
                     isPersian = isPersian,
                     persianDigits = persianDigits,
                     currency = currency,
+                    onEdit = viewModel::editCoupon, onApply = viewModel::checkCoupon,
                     onSelectMethod = viewModel::selectPaymentMethod,
                     onContinue = viewModel::proceedToPayment,
                     onWallet = viewModel::payWithWallet
@@ -339,6 +340,7 @@ private fun CheckoutStageProgress(step: CheckoutStep, persianDigits: Boolean) {
 
 @Composable
 private fun SummaryAndMethodStep(
+    onEdit: (String) -> Unit, onApply: () -> Unit,
     state: CheckoutUiState,
     isPersian: Boolean,
     persianDigits: Boolean,
@@ -350,13 +352,15 @@ private fun SummaryAndMethodStep(
     val colors = PasarGuardTheme.colors
     val plan = state.plan ?: return
 
+    val total = plan.priceToman - (state.applied?.discountAmountToman ?: 0L)
+    val ready = !state.isCreatingOrder && !state.checkingCoupon && (state.coupon.isBlank() || state.applied != null)
     val paymentAction: @Composable () -> Unit = {
         val selected = state.paymentMethod
         if (selected in state.paymentMethods) {
             val online = selected == PaymentMethodType.ONLINE_GATEWAY
             BillingButton(
                 text = stringResource(if (online) R.string.gateway_open else R.string.checkout_continue_card),
-                onClick = onContinue,
+                onClick = onContinue, enabled = ready,
                 isLoading = state.isCreatingOrder,
                 leadingIcon = if (online) Icons.Rounded.Language else Icons.Rounded.CreditCard,
                 modifier = Modifier.fillMaxWidth()
@@ -389,6 +393,22 @@ private fun SummaryAndMethodStep(
                         label = stringResource(R.string.checkout_base_price),
                         value = "${Formatters.formatNumber(plan.priceToman, persianDigits)} $currency"
                     )
+                    androidx.compose.material3.OutlinedTextField(
+                        value = state.coupon, onValueChange = onEdit, singleLine = true,
+                        enabled = !state.isCreatingOrder && !state.checkingCoupon,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(stringResource(R.string.v3_code)) },
+                        trailingIcon = {
+                            if (state.coupon.isNotEmpty()) androidx.compose.material3.TextButton(
+                                enabled = !state.isCreatingOrder && !state.checkingCoupon,
+                                onClick = { if (state.applied == null) onApply() else onEdit("") }
+                            ) { Text(if (state.checkingCoupon) "…" else if (state.applied == null)
+                                stringResource(R.string.v3_apply) else "×") }
+                        })
+                    state.applied?.let {
+                        PriceLineRow("✓ " + it.code, "−" + Formatters.formatNumber(it.discountAmountToman, persianDigits) + " " + currency)
+                        PriceLineRow(stringResource(R.string.v3_total), Formatters.formatNumber(total, persianDigits) + " " + currency)
+                    }
                     planDuration(plan)?.let { PriceLineRow(stringResource(R.string.compare_duration), it) }
                     planData(plan)?.let { PriceLineRow(stringResource(R.string.compare_data), it) }
                     planDevices(plan)?.let { PriceLineRow(stringResource(R.string.compare_devices), it) }
@@ -439,8 +459,8 @@ private fun SummaryAndMethodStep(
                     BillingError(state.errorMessage)
                 }
 
-                if ((state.walletBalance ?: 0L) >= plan.priceToman) {
-                    OutlinedButton(onClick = onWallet, enabled = !state.isCreatingOrder, modifier = Modifier.fillMaxWidth()) {
+                if ((state.walletBalance ?: 0L) >= total) {
+                    OutlinedButton(onClick = onWallet, enabled = ready, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.account_wallet_pay))
                     }
                 }
@@ -860,7 +880,7 @@ private fun SuccessCelebrationStep(
         if (awaitingApplication) {
             StatusDial(colors.statusWarning, Modifier.size(82.dp))
         } else {
-            MotionCheck(true, colors.statusConnected, Modifier.size(82.dp), showOutline = false)
+            SuccessSeal(colors.statusConnected)
         }
         Spacer(Modifier.height(Spacing.lg))
         Text(
@@ -1141,7 +1161,7 @@ private fun SandboxPaymentSuccess(onOpenOrders: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(Spacing.md, Alignment.CenterVertically)
     ) {
-        MotionCheck(true, colors.statusConnected, Modifier.size(82.dp), showOutline = false)
+        SuccessSeal(colors.statusConnected)
         Text(stringResource(R.string.gateway_test_paid), style = MaterialTheme.typography.headlineSmall)
         Text(
             text = stringResource(R.string.gateway_test_notice),

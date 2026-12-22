@@ -175,10 +175,12 @@ class RemotePaymentRepository @Inject constructor(
     override suspend fun createCheckoutSession(planId: String, subscriptionToken: String, callbackUrl: String):
         Result<CheckoutSession> = Result.failure(UnsupportedOperationException("Open Plans for card-to-card checkout"))
 
-    override suspend fun validateDiscountCode(planId: String, code: String) = Result.success(
-        DiscountValidationResult(code, false, messageFa = "کد تخفیف در دسترس نیست.",
-            messageEn = "Discount codes are unavailable.")
-    )
+    override suspend fun validateDiscountCode(planId: String, code: String) = request { owner ->
+        val quote = api.validateDiscountCode(owner.headers(useSubscription = true),
+            com.pasarguard.vpn.data.api.ValidateDiscountRequestDto(planId, code))
+        DiscountValidationResult(quote.code, quote.valid, quote.discountAmountToman,
+            quote.discountPercent, quote.messageFa, quote.messageEn)
+    }
 
     override suspend fun createOrder(
         plan: CatalogPlan, paymentMethod: PaymentMethodType, discountCode: String?, idempotencyKey: String

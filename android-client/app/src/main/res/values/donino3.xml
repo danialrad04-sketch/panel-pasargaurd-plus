@@ -1,0 +1,12 @@
+<resources>
+    <string name="atlas_heading">Routes · %1$d</string>
+    <string name="atlas_best">Recommended · %1$s · %2$d ms</string>
+    <string name="atlas_search">Search servers or countries</string>
+    <string name="atlas_reset">Clear filters</string>
+    <string name="v3_midnight">Midnight</string>
+    <string name="v3_amoled">AMOLED</string>
+    <string name="v3_code">Gift or loyalty code</string>
+    <string name="v3_apply">Apply</string>
+    <string name="v3_total">Payable</string>
+    <string name="v3_invalid">Invalid or unavailable code</string>
+</resources>

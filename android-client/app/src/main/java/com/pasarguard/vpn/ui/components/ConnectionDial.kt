@@ -52,14 +52,30 @@ fun ConnectionDial(
         tween(if (reduceMotion) 0 else 130), label = "power press"
     )
     val connected = status == ConnectionStatus.CONNECTED
+    val hour by produceState(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)) {
+        while (true) {
+            kotlinx.coroutines.delay(60_000)
+            value = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        }
+    }
+    val night = hour < 6 || hour >= 20
     val sky by animateColorAsState(
-        if (connected) Color(0xFF05444E) else Color(0xFF213E63),
+        when {
+            connected -> Color(0xFF05444E)
+            night -> Color(0xFF0C1033)
+            hour in 9..16 -> Color(0xFF236298)
+            else -> Color(0xFF403861)
+        },
         tween(if (reduceMotion) 0 else 700), label = "sky")
     val horizon by animateColorAsState(
         when (status) {
             ConnectionStatus.CONNECTED -> Color(0xFF92F0CB)
             ConnectionStatus.ERROR -> Color(0xFFFF887C)
-            else -> Color(0xFFFFC38D)
+            else -> when {
+                night -> Color(0xFFC1B6FF)
+                hour in 9..16 -> Color(0xFFBFEAFF)
+                else -> Color(0xFFFFC38D)
+            }
         }, tween(if (reduceMotion) 0 else 700), label = "horizon")
     val quality = crystalQuality()
     val detailed = quality != GraphicsQuality.LITE
@@ -118,7 +134,10 @@ fun ConnectionDial(
             onDrawBehind {
                 drawRect(gradient)
                 drawCircle(halo,r*1.65f,center)
-                if (detailed) repeat(45) { i ->
+                val orb = Offset(w * (.14f + hour / 32f), h * .22f)
+                drawCircle(Color.White.copy(.12f), h * .12f, orb)
+                drawCircle(Color.White.copy(.88f), h * .056f, orb)
+                if (detailed && night) repeat(45) { i ->
                     drawCircle(Color.White.copy(.58f), (.45f + (i%4)*.17f).dp.toPx(),
                         Offset(w*((i*37+7)%101)/101f,h*((i*i*3+13)%39)/100f))
                 }
@@ -147,10 +166,17 @@ fun ConnectionDial(
         }.heightIn(min = 224.dp).padding(horizontal = 12.dp, vertical = 42.dp),
         contentAlignment = Alignment.Center
     ) {
-        Column(Modifier.offset(y = (-10).dp).graphicsLayer { scaleX = travel; scaleY = travel }
+        Column(Modifier.offset(y = (-10).dp).graphicsLayer {
+                scaleX = travel
+                scaleY = travel
+                rotationX = (1f - travel) * 145f
+                cameraDistance = 14f * density
+                shape = androidx.compose.foundation.shape.CircleShape
+                shadowElevation = 14.dp.toPx() * travel
+            }
             .widthIn(min = 128.dp).heightIn(min = 128.dp)
             .clip(RoundedCornerShape(66.dp))
-            .background(Brush.verticalGradient(listOf(Color(0xFFFFFAEA),horizon)))
+            .background(Brush.radialGradient(listOf(Color.White, horizon, lerp(horizon, ink, .18f)), center = Offset(110f, 60f), radius = 520f))
             .clickable(interactionSource = interaction, indication = null, enabled = actionLabel != null,
                 role = Role.Button, onClick = onClick)
             .padding(horizontal = 22.dp, vertical = 18.dp),

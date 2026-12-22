@@ -44,7 +44,7 @@ internal fun AuroraPass(
     val foil = Color(0xFFFFBD86)
     CompositionLocalProvider(LocalContentColor provides Color.White) {
         Column(
-            modifier.fillMaxWidth().clip(shape)
+            modifier.then(if (art == PassArt.SUBSCRIPTION) passTilt() else Modifier).fillMaxWidth().clip(shape)
                 .background(Brush.linearGradient(listOf(color, dark)))
                 .drawWithCache {
                     val w = size.width

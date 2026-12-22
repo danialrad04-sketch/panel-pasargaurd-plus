@@ -460,7 +460,7 @@ enum class AppLanguage(val code: String) {
 
 enum class GraphicsQuality { AUTO, ULTRA, BALANCED, LITE }
 
-enum class ThemePalette { OCEAN, JADE, DUSK, OBSIDIAN, AURORA, PLUM }
+enum class ThemePalette { OCEAN, JADE, DUSK, OBSIDIAN, AURORA, PLUM, MIDNIGHT, AMOLED }
 
 enum class ThemeMode {
     DARK,

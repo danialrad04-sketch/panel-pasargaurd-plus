@@ -34,7 +34,7 @@ interface BillingBackendApi {
 
     @POST("v1/billing/discounts/validate")
     suspend fun validateDiscountCode(
-        @Header("X-Subscription-Token") subscriptionToken: String,
+        @HeaderMap auth: Map<String, String>,
         @Body request: ValidateDiscountRequestDto
     ): ValidateDiscountResponseDto
 

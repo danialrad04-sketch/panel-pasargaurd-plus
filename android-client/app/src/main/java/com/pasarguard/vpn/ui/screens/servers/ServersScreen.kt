@@ -421,9 +421,20 @@ fun ServersScreen(
     val newServers = com.pasarguard.vpn.ui.screens.support.LocalNewServers.current
     var onlyNew by rememberSaveable { mutableStateOf(false) }
     val newCount = state.servers.count { it.id in newServers }
-    val routes = remember(state.servers, community, newServers, onlyNew) {
+    var query by rememberSaveable(community) { mutableStateOf("") }
+    var country by rememberSaveable(community) { mutableStateOf("") }
+    val candidates = remember(state.servers, community, newServers, onlyNew) {
         val matching = state.servers.filter { it.isCommunityRoute == community }
         if (onlyNew && !community && newCount > 0) matching.filter { it.id in newServers } else matching
+    }
+    val region = country.takeIf { code -> candidates.any { it.countryCode == code } }.orEmpty()
+    val routes = remember(candidates, query, region) {
+        val term = query.trim()
+        candidates.filter { server ->
+            (region.isEmpty() || server.countryCode == region) &&
+                listOf(server.name, server.countryCode, server.protocol.label, server.transportLabel, server.address)
+                    .any { it.contains(term, ignoreCase = true) }
+        }
     }
     var confirmCommunity by remember { mutableStateOf<VpnServer?>(null) }
     val colors = PasarGuardTheme.colors
@@ -501,6 +512,18 @@ fun ServersScreen(
                             onAuto = { viewModel.selectAutoBest(onServerChosen) }
                         )
                     }
+                }
+                if (candidates.isNotEmpty()) item(key = "atlas") {
+                    RouteAtlas(candidates, region, { country = it }, { inspectedServerId = it })
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(value = query, onValueChange = { query = it.take(100) },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(18.dp),
+                        label = { Text(stringResource(R.string.atlas_search)) },
+                        trailingIcon = {
+                            if (query.isNotEmpty()) IconButton(onClick = { query = "" }) {
+                                Icon(Icons.Rounded.Close, stringResource(R.string.action_close))
+                            }
+                        })
                 }
                 item(key = "route_filters") {
                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -603,6 +626,8 @@ fun ServersScreen(
                 }
                 if (!community && state.isRefreshing && routes.isEmpty()) {
                     items(4) { ShimmerPlaceholder(height = 76.dp) }
+                } else if (routes.isEmpty() && candidates.isNotEmpty()) {
+                    item { TextButton(onClick = { query = ""; country = "" }) { Text(stringResource(R.string.atlas_reset)) } }
                 } else if (routes.isEmpty()) {
                     item(key = "empty") {
                         EmptyStateView(

@@ -182,12 +182,13 @@ fun FloatingPillBottomDock(
     modifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(32.dp)
     val reduced = rememberReduceMotion()
     val duration = if (reduced) 0 else MotionSpec.FAST_MS
     val selectedIndex = destinations.indexOfFirst { it.route == currentRoute }
     val target = selectedIndex.coerceAtLeast(0).toFloat()
     val indicator = animateFloatAsState(target, MotionSpec.standardTween(reduced), label = "dock indicator")
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val gap = 4.dp
     Surface(
         modifier = modifier.widthIn(max = 530.dp).fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -202,12 +203,14 @@ fun FloatingPillBottomDock(
                 val step = (size.width + gap.toPx()) / count
                 val width = (step - gap.toPx()).coerceAtLeast(0f)
                 val rtl = layoutDirection == LayoutDirection.Rtl
-                val radius = CornerRadius(14.dp.toPx())
+                val radius = CornerRadius(26.dp.toPx())
                 onDrawBehind {
                     if (selectedIndex < 0 || width <= 0f) return@onDrawBehind
                     val x = indicator.value * step
                     val left = if (rtl) size.width - x - width else x
-                    drawRoundRect(scheme.secondaryContainer, Offset(left, 0f),
+                    val active = Brush.linearGradient(listOf(scheme.primaryContainer, scheme.primary.copy(.12f)),
+                        Offset(left, 0f), Offset(left + width, size.height))
+                    drawRoundRect(active, Offset(left, 0f),
                         Size(width, size.height), radius)
                     drawRoundRect(scheme.primary, Offset(left + width * .35f, 0f),
                         Size(width * .30f, 2.dp.toPx()), CornerRadius(1.dp.toPx()))
@@ -219,7 +222,7 @@ fun FloatingPillBottomDock(
             destinations.forEach { destination ->
                 val selected = currentRoute == destination.route
                 val tint by animateColorAsState(
-                    if (selected) scheme.onSecondaryContainer else scheme.onSurfaceVariant,
+                    if (selected) scheme.primary else scheme.onSurfaceVariant,
                     tween(duration), label = "tab tint"
                 )
                 val lift = animateFloatAsState(
@@ -229,13 +232,17 @@ fun FloatingPillBottomDock(
                 Column(
                     modifier = Modifier.weight(1f).heightIn(min = 54.dp)
                         .clip(RoundedCornerShape(24.dp))
-                        .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(destination.route) })
+                        .selectable(selected = selected, role = Role.Tab, onClick = {
+                            if (!selected && !reduced) haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                            onSelect(destination.route)
+                        })
                         .padding(horizontal = 1.dp, vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
                     Icon(destination.icon, contentDescription = null, tint = tint, modifier = Modifier.size(23.dp).graphicsLayer {
-                        translationY = -1.dp.toPx() * lift.value
+                        translationY = -2.dp.toPx() * lift.value
+                        rotationY = (1f - lift.value) * lift.value * 65f
                         scaleX = 1f + .07f * lift.value
                         scaleY = scaleX
                     })
