@@ -765,6 +765,7 @@ private fun HomeDashboardBody(
                 LinearProgressIndicator(progress = { trafficFraction.coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp).height(6.dp),
                     color = color, trackColor = color.copy(.13f))
+                UsagePlanner(sub, persianDigits, onOpenStatistics)
             }
         }
         Spacer(Modifier.height(10.dp))

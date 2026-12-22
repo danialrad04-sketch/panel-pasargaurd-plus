@@ -45,8 +45,13 @@ internal fun RouteAtlas(servers: List<VpnServer>, country: String, onCountry: (S
     }
     val groups = servers.groupBy { it.countryCode }
     val pins = groups.keys.mapNotNull { code -> atlas?.positions?.get(code)?.let { code to it } }
-    val best = servers.filter { it.pingMs != null && it.pingMs > 0 && (country.isEmpty() || it.countryCode == country) }
-        .sortedWith(compareByDescending<VpnServer> { it.stabilityScore }.thenBy { it.pingMs }).firstOrNull()
+    var compare by remember { mutableStateOf(false) }
+    val leaders = remember(servers, country) {
+        servers.filter { (it.pingMs ?: 0) > 0 && (country.isEmpty() || it.countryCode == country) }
+            .sortedWith(compareByDescending<VpnServer> { it.stabilityScore }.thenBy { it.pingMs })
+            .take(3)
+    }
+    val best = leaders.firstOrNull()
     val mint = Color(0xFF72F1CF)
     Column(Modifier.fillMaxWidth().background(
         Brush.linearGradient(listOf(Color(0xFF091C33), Color(0xFF143D53))), RoundedCornerShape(24.dp)
@@ -80,6 +85,32 @@ internal fun RouteAtlas(servers: List<VpnServer>, country: String, onCountry: (S
         if (best != null) {
             TextButton(onClick = { onInspect(best.id) }) {
                 Text(stringResource(R.string.atlas_best, best.name, best.pingMs ?: 0), color = mint)
+            }
+            if (leaders.size > 1) {
+                TextButton(onClick = { compare = !compare }) {
+                    Text(stringResource(if (compare) R.string.four_hide else R.string.four_compare), color = Color.White)
+                }
+                androidx.compose.animation.AnimatedVisibility(visible = compare) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.four_metrics), color = Color(0xFFCED8EB),
+                            style = MaterialTheme.typography.bodySmall)
+                        val slowest = leaders.maxOf { it.pingMs ?: 1 }
+                        leaders.forEach { server ->
+                            Surface(onClick = { onInspect(server.id) }, color = Color.White.copy(.08f),
+                                shape = RoundedCornerShape(14.dp)) {
+                                Column(Modifier.fillMaxWidth().padding(12.dp)) {
+                                    Text(server.flagEmoji + "  " + server.name, color = Color.White)
+                                    Text("\u2066${server.pingMs} ms   ·   ${server.jitterMs} ms   ·   ${server.packetLossPct}%\u2069",
+                                        color = mint, style = MaterialTheme.typography.labelLarge)
+                                    Spacer(Modifier.height(6.dp))
+                                    LinearProgressIndicator(
+                                        progress = { (server.pingMs ?: 0).toFloat() / slowest },
+                                        modifier = Modifier.fillMaxWidth(), color = mint, trackColor = Color.White.copy(.10f))
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

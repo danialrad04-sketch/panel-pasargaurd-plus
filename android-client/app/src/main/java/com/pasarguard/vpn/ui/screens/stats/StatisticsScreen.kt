@@ -87,7 +87,12 @@ fun StatisticsScreen(
     onBack: () -> Unit,
     viewModel: StatisticsViewModel = hiltViewModel()
 ) {
-    val sessions by viewModel.sessions.collectAsStateWithLifecycle()
+    val history by viewModel.sessions.collectAsStateWithLifecycle()
+    var window by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(7) }
+    val dates = usageDates(window)
+    val sessions = remember(history, dates) {
+        if (dates.isEmpty()) history else history.filter { it.dayKey in dates }
+    }
     val colors = PasarGuardTheme.colors
     val persianDigits = LocalPersianDigits.current
 
@@ -131,13 +136,16 @@ fun StatisticsScreen(
         ) {
             item {
                 NetworkHeader(stringResource(R.string.stats_title), onBack) {
-                    if (sessions.isNotEmpty()) {
+                    if (history.isNotEmpty()) {
                         IconButton(onClick = { confirmClear = true }) {
                             Icon(Icons.Rounded.DeleteSweep, stringResource(R.string.stats_clear_history),
                                 tint = colors.statusDanger)
                         }
                     }
                 }
+            }
+            item(key = "usage-window") {
+                UsageChart(window, dates, sessions, persianDigits) { window = it }
             }
             item {
                 TrafficOverview(totalDownload, totalUpload, totalDurationMs, sessions.size, persianDigits)

@@ -1,0 +1,15 @@
+<resources>
+    <string name="four_week">۷ روز</string>
+    <string name="four_month">۳۰ روز</string>
+    <string name="four_all">کل سابقه</string>
+    <string name="four_usage">گزارش مصرف</string>
+    <string name="four_five">هر ستون پنج روز است. برای جزئیات لمس کنید. مصرف هر اتصال در روز شروع آن ثبت می‌شود.</string>
+    <string name="four_day">برای جزئیات، ستون روز را لمس کنید. مصرف هر اتصال در روز شروع آن ثبت می‌شود.</string>
+    <string name="four_budget">پیشنهاد مصرف روزانه</string>
+    <string name="four_hide">بستن</string>
+    <string name="four_adjust">تنظیم ذخیره</string>
+    <string name="four_reserve">ذخیرهٔ پیشنهادی %1$s درصد · %2$s</string>
+    <string name="four_basis">برآورد برای %1$s روز تا پایان اشتراک بر اساس آخرین همگام‌سازی (%2$s قبل). این پیشنهاد مصرف را محدود نمی‌کند.</string>
+    <string name="four_compare">مقایسهٔ مسیرهای برتر</string>
+    <string name="four_metrics">پینگ · نوسان · افت بسته‌ها — نوار کوتاه‌تر یعنی پینگ کمتر. رتبه‌بندی ابتدا بر اساس پایداری است.</string>
+</resources>

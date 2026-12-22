@@ -1,0 +1,15 @@
+<resources>
+    <string name="four_week">7 days</string>
+    <string name="four_month">30 days</string>
+    <string name="four_all">All history</string>
+    <string name="four_usage">Traffic report</string>
+    <string name="four_five">Tap a five-day bar for details. Completed sessions count toward their start date.</string>
+    <string name="four_day">Tap a day for details. Completed sessions count toward their start date.</string>
+    <string name="four_budget">Suggested daily budget</string>
+    <string name="four_hide">Close</string>
+    <string name="four_adjust">Adjust reserve</string>
+    <string name="four_reserve">Reserve %1$s percent · %2$s</string>
+    <string name="four_basis">Estimate for %1$s days until expiry, synced %2$s ago. This does not limit traffic.</string>
+    <string name="four_compare">Compare top routes</string>
+    <string name="four_metrics">Ping · jitter · packet loss — Shorter bars mean lower ping. Ranked by stability first.</string>
+</resources>
