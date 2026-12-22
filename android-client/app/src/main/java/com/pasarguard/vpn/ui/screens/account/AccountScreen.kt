@@ -233,7 +233,7 @@ fun AccountScreen(
                     }
                 }
             } else {
-                item { ClubCard(viewModel.api, isPersian, viewModel.email.orEmpty()) }
+                item { ClubCard(viewModel.api, isPersian, viewModel.email.orEmpty(), viewModel::reload) }
                 item {
                     AuroraPass(art = com.pasarguard.vpn.ui.screens.billing.PassArt.WALLET) {
                         Row(
@@ -284,6 +284,7 @@ fun AccountScreen(
                                 }
                             }
                             order.newSubscription && order.activationStatus == "READY" -> {
+                                RenewalControl(viewModel.api, order.id, isPersian)
                                 TextButton(enabled = !viewModel.busy, onClick = { viewModel.connect(order.id, onConnect) }) {
                                     Text(stringResource(R.string.login_connect_cta))
                                 }

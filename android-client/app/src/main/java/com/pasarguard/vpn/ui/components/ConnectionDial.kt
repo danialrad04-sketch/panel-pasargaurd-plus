@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
@@ -90,6 +91,8 @@ fun ConnectionDial(
         }
         lastConnected = connected
     }
+    val lock by animateFloatAsState(if (connected) 1f else 0f,
+        tween(if (!motion || !detailed) 0 else 680), label = "orbital-lock")
     val angle = remember { Animatable(0f) }
     LaunchedEffect(busy, motion) {
         if (busy && motion) while (true) {
@@ -166,6 +169,22 @@ fun ConnectionDial(
         }.heightIn(min = 224.dp).padding(horizontal = 12.dp, vertical = 42.dp),
         contentAlignment = Alignment.Center
     ) {
+        if (detailed) Canvas(Modifier.matchParentSize().offset(y = (-10).dp)) {
+            val radius = minOf(size.width * .37f, 82.dp.toPx())
+            val travelAngle = if (busy && motion) angle.value else 0f
+            repeat(2) { track ->
+                val direction = if (track == 0) 1 else -1
+                val x = radius + track * 6.dp.toPx()
+                val y = x * (.59f + .41f * lock)
+                rotate(direction * (32f * (1f - lock) + travelAngle)) {
+                    drawOval(Color.White.copy(.42f), center - Offset(x,y),
+                        androidx.compose.ui.geometry.Size(2*x,2*y), style = Stroke(1.dp.toPx()))
+                    val star = center + Offset(direction*x,0f)
+                    drawCircle(horizon.copy(.27f), 8.dp.toPx(), star)
+                    drawCircle(Color.White, 2.8.dp.toPx(), star)
+                }
+            }
+        }
         Column(Modifier.offset(y = (-10).dp).graphicsLayer {
                 scaleX = travel
                 scaleY = travel
@@ -176,7 +195,17 @@ fun ConnectionDial(
             }
             .widthIn(min = 128.dp).heightIn(min = 128.dp)
             .clip(RoundedCornerShape(66.dp))
-            .background(Brush.radialGradient(listOf(Color.White, horizon, lerp(horizon, ink, .18f)), center = Offset(110f, 60f), radius = 520f))
+            .drawWithCache {
+                val lens = Brush.radialGradient(listOf(Color.White, horizon, lerp(horizon, ink, .21f)),
+                    center = Offset(size.width * .3f,size.height * .12f), radius = size.maxDimension * 1.05f)
+                val reflection = Brush.verticalGradient(listOf(Color.White.copy(.55f),Color.Transparent),
+                    endY = size.height * .47f)
+                onDrawBehind {
+                    drawRect(lens)
+                    drawOval(reflection, topLeft = Offset(size.width * .13f, size.height * .03f),
+                        size = androidx.compose.ui.geometry.Size(size.width * .74f, size.height * .42f))
+                }
+            }
             .clickable(interactionSource = interaction, indication = null, enabled = actionLabel != null,
                 role = Role.Button, onClick = onClick)
             .padding(horizontal = 22.dp, vertical = 18.dp),

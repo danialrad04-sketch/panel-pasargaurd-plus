@@ -459,7 +459,7 @@ private fun SummaryAndMethodStep(
                     BillingError(state.errorMessage)
                 }
 
-                if ((state.walletBalance ?: 0L) >= total) {
+                if (state.walletEnabled && (state.walletBalance ?: 0L) >= total) {
                     OutlinedButton(onClick = onWallet, enabled = ready, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.account_wallet_pay))
                     }

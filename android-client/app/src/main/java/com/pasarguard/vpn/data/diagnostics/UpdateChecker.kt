@@ -114,7 +114,10 @@ class UpdateChecker @Inject constructor(
 
     suspend fun checkForUpdate(): AppUpdateInfo? = withContext(Dispatchers.IO) {
         val origin = requireNotNull(secureUrl(BuildConfig.BILLING_BASE_URL))
+        val bucket = prefs.getInt("rollout", -1).takeIf { it in 0..99 }
+            ?: kotlin.random.Random.nextInt(100).also { prefs.edit().putInt("rollout", it).apply() }
         val endpoint = origin.newBuilder().addPathSegments("v1/app/config")
+            .addQueryParameter("cohort", bucket.toString())
             .addQueryParameter("platform", "android")
             .addQueryParameter("package_name", context.packageName)
             .addQueryParameter("version_code", BuildConfig.VERSION_CODE.toString())

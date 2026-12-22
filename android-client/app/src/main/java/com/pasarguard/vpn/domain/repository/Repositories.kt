@@ -136,6 +136,7 @@ interface SettingsRepository {
     suspend fun setCalendarSystem(system: CalendarSystem)
     suspend fun setGraphicsQuality(quality: GraphicsQuality)
     suspend fun setThemeMode(mode: ThemeMode)
+    suspend fun suggestPalette(value: String) {}
     suspend fun setThemePalette(palette: ThemePalette)
     suspend fun setDynamicColorEnabled(enabled: Boolean)
     suspend fun setCorePreference(preference: CorePreference)

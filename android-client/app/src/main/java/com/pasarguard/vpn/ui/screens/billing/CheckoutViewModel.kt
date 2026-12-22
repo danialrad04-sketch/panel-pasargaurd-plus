@@ -54,6 +54,7 @@ data class CheckoutUiState(
     val paymentMethods: Set<PaymentMethodType> = setOf(PaymentMethodType.CARD_TO_CARD),
     val gatewayUrl: String? = null,
     val isOpeningGateway: Boolean = false,
+    val walletEnabled: Boolean = true,
     val walletBalance: Long? = null,
     val order: PaymentOrder? = null,
     val isCreatingOrder: Boolean = false,
@@ -130,6 +131,7 @@ class CheckoutViewModel @Inject constructor(
                     step = CheckoutStep.SUMMARY,
                     plan = selectedPlan,
                     paymentMethods = catalog.paymentMethods,
+                    walletEnabled = catalog.walletEnabled,
                     paymentMethod = preferredMethod(catalog.paymentMethods)
                 )
             }
@@ -253,7 +255,7 @@ class CheckoutViewModel @Inject constructor(
         }
     }
 
-    fun payWithWallet() = createOrder(PaymentMethodType.WALLET)
+    fun payWithWallet() { if (_uiState.value.walletEnabled) createOrder(PaymentMethodType.WALLET) }
 
     fun proceedToPayment() {
         val state = _uiState.value

@@ -97,6 +97,19 @@ class SupportRepository @Inject constructor(
         json.decodeFromString(call("/v1/customer/support/$id?before=$before", authenticated = true))
     suspend fun create(body: SupportRequest): String =
         json.decodeFromString<Identifier>(call("/v1/customer/support", json.encodeToString(body), authenticated = true)).id
+    suspend fun replyImage(id: String, requestId: String, text: String, file: java.io.File) =
+        withContext(Dispatchers.IO) {
+            require(id.matches(Regex("[a-f0-9]{32}")) && configured)
+            val token = tokens.customerToken() ?: throw SupportHttpException(401)
+            val data = okhttp3.MultipartBody.Builder().setType(okhttp3.MultipartBody.FORM)
+                .addFormDataPart("request_id", requestId).addFormDataPart("body", text)
+                .addFormDataPart("image", "attachment.jpg", file.readBytes().toRequestBody("image/jpeg".toMediaType()))
+                .build()
+            val request = Request.Builder().url(BuildConfig.BILLING_BASE_URL.trimEnd('/') +
+                "/v1/customer/support/$id/image").header("Authorization", "Bearer $token").post(data).build()
+            client.newCall(request).execute().use { if (!it.isSuccessful) throw SupportHttpException(it.code) }
+        }
+
     suspend fun reply(id: String, requestId: String, text: String) {
         call("/v1/customer/support/$id/messages", json.encodeToString(Reply(requestId, text)), authenticated = true)
     }

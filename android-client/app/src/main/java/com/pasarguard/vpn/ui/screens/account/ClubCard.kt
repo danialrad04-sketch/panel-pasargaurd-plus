@@ -15,7 +15,7 @@ import com.pasarguard.vpn.ui.screens.billing.PassArt
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun ClubCard(api: CustomerApi, fa: Boolean, email: String) = key(email) {
+internal fun ClubCard(api: CustomerApi, fa: Boolean, email: String, updateWallet: () -> Unit) = key(email) {
     var data by remember { mutableStateOf<Club?>(null) }
     var busy by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf("") }
@@ -30,7 +30,12 @@ internal fun ClubCard(api: CustomerApi, fa: Boolean, email: String) = key(email)
         feedback = ""
         scope.launch {
             try {
-                data = api.club(action, entry.trim())
+                val payload = when (action) {
+                    "version" -> com.pasarguard.vpn.BuildConfig.VERSION_CODE.toString()
+                    "spin" -> data?.spins.toString()
+                    else -> entry.trim()
+                }
+                data = api.club(action, payload)
                 entry = ""
                 if (action.isNotEmpty()) feedback = t("انجام شد", "Done")
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
@@ -59,7 +64,7 @@ internal fun ClubCard(api: CustomerApi, fa: Boolean, email: String) = key(email)
                 if (member.enabled) {
                     Text(t("هر خرید موفق ۱۰۰ و اولین خرید دوست دعوت‌شده ۵۰ امتیاز دارد.",
                         "100 points per purchase and 50 per friend's first purchase."))
-                    Button(enabled = !busy && member.points >= member.cost, onClick = { confirm = true }) {
+                    Button(enabled = !busy && member.codes.isEmpty() && member.points >= member.cost, onClick = { confirm = true }) {
                         Text(t("کد تخفیف · ${member.cost} امتیاز", "Discount · ${member.cost} points"))
                     }
                 }
@@ -72,19 +77,32 @@ internal fun ClubCard(api: CustomerApi, fa: Boolean, email: String) = key(email)
             member.codes.forEach { code ->
                 SelectionContainer { Text(t("کد من · ", "My code · ") + code, style = MaterialTheme.typography.titleMedium) }
             }
-            if (member.enabled) {
+            if (member.enabled || member.gifts) {
                 OutlinedButton(enabled = !busy, onClick = {
                     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,
                         t("دعوت به دونینو · کد من ", "Join Donino · my code ") + member.invite + "\n" + member.share)
                     context.startActivity(Intent.createChooser(send, null))
                 }) { Text(t("دعوت دوستان · ", "Invite · ") + member.invite) }
-                if (member.canJoin) {
+                if (member.enabled && member.canJoin) {
                     OutlinedTextField(entry, { entry = it.take(24) }, singleLine = true,
                         label = { Text(t("کد معرف پیش از اولین خرید", "Referral before first purchase")) },
                         trailingIcon = { TextButton(enabled = !busy && entry.isNotBlank(), onClick = { load("join") }) {
                             Text(t("ثبت", "Join"))
                         } })
                 }
+            }
+            if (member.gifts) GiftShop(api, fa) { load(); updateWallet() }
+            if (member.wheel && member.milestone > 0) {
+                val turn = member.paid / member.milestone > member.spins
+                Text(t("هر ${member.milestone} خرید یک شانس رایگان · ۱۰، ۲۰، ۳۰ یا ۴۰ امتیاز با احتمال برابر",
+                    "Every ${member.milestone} purchases earns one free draw · equal odds of 10, 20, 30 or 40 points"))
+                Button(enabled = turn && !busy, onClick = { load("spin") }) {
+                    Text(t("دریافت جایزهٔ گردونه", "Claim draw"))
+                }
+            }
+            TextButton(enabled = !busy, onClick = { load(if (member.reported) "forget" else "version") }) {
+                Text(if (member.reported) t("حذف گزارش نسخهٔ من", "Delete my version report")
+                    else t("ارسال اختیاری شماره نسخه با حساب من", "Report app version with my account"))
             }
             if (member.sessions > 1) OutlinedButton(enabled = !busy, onClick = { load("logoutOthers") }) {
                 Text(t("خروج از سایر نشست‌ها (${member.sessions - 1})", "Sign out other sessions (${member.sessions - 1})"))
@@ -95,4 +113,117 @@ internal fun ClubCard(api: CustomerApi, fa: Boolean, email: String) = key(email)
     } else if (feedback.isNotBlank()) {
         TextButton(onClick = { load() }) { Text(feedback) }
     }
+}
+
+@Composable
+internal fun RenewalControl(api: CustomerApi, order: String, fa: Boolean) = key(order) {
+    var quote by remember { mutableStateOf<com.pasarguard.vpn.data.api.RenewalChoice?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    fun t(a: String, b: String) = if (fa) a else b
+    fun update(mode: String? = null) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            try {
+                val result = api.renewalChoice(order, mode, quote)
+                quote = if (mode == null) result else null
+                message = if (mode == null) "" else t("تنظیمات ذخیره شد.", "Saved.")
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) {
+                quote = null
+                message = t("نتیجه مشخص نیست. وضعیت را دوباره بررسی کنید.", "Please check your renewal settings again.")
+            } finally { busy = false }
+        }
+    }
+    TextButton(enabled = !busy, onClick = { update() }) {
+        Text(t("یادآوری و تمدید خودکار", "Reminders and auto-renewal"))
+    }
+    if (message.isNotBlank()) Text(message)
+    quote?.let { q ->
+        AlertDialog(onDismissRequest = { if (!busy) quote = null },
+            title = { Text(t("تمدید اشتراک", "Renewal")) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(when(q.mode) {
+                        "wallet" -> t("فعال · ${q.consented} تومان در هر دوره", "Active · ${q.consented} Toman per cycle")
+                        "reminder" -> t("فقط یادآوری", "Reminder only")
+                        else -> t("خاموش", "Off")
+                    })
+                    if (q.wallet && q.price > 0) {
+                        Text(t("در ۲۴ ساعت آخر هر دوره، فقط با همین قیمت و شرایط از کیف پول برداشت می‌شود. از همین‌جا لغو کنید. خروج از حساب آن را لغو نمی‌کند.",
+                            "Debited in the last 24 hours of each cycle only at these terms. Cancel here. Signing out does not cancel."))
+                        Button(enabled = !busy, onClick = { update("wallet") }) {
+                            Text(t("فعال‌سازی · ${q.title} · ${q.price} تومان", "Enable · ${q.title} · ${q.price} Toman"))
+                        }
+                    }
+                    OutlinedButton(enabled = !busy, onClick = { update("reminder") }) {
+                        Text(t("فقط پیام سه روز قبل در باشگاه", "Club reminder only · 3 days before"))
+                    }
+                }
+            },
+            confirmButton = { TextButton(enabled = !busy, onClick = { quote = null }) { Text(t("بستن","Close")) } },
+            dismissButton = { if (q.mode != "off") TextButton(enabled = !busy, onClick = { update("off") }) {
+                Text(t("لغو تمدید و یادآوری","Disable both"))
+            } })
+    }
+}
+
+@Composable
+private fun GiftShop(api: CustomerApi, fa: Boolean, reload: () -> Unit) {
+    var offers by remember { mutableStateOf<com.pasarguard.vpn.data.api.Gifts?>(null) }
+    var selected by remember { mutableStateOf<com.pasarguard.vpn.data.api.GiftPlan?>(null) }
+    var code by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    val key = remember(code, selected) { java.util.UUID.randomUUID().toString() }
+    fun t(a: String, b: String) = if (fa) a else b
+    fun runRequest(block: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        notice = ""
+        scope.launch {
+            try { block() }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) {
+                notice = t("نتیجه مشخص نیست. قبل از تلاش دوباره کیف پول و پیام‌های باشگاه را بررسی کنید.",
+                    "Check your balance and club messages before retrying.")
+            } finally { busy = false }
+        }
+    }
+    Button(enabled = !busy, onClick = {
+        if (offers != null) offers = null else runRequest { offers = api.gifts() }
+    }) { Text(t("خرید اشتراک هدیه", "Gift a subscription")) }
+    offers?.let { gifts ->
+        Text(t("هر روز یک هدیه برای هر گیرنده. کد دعوت گیرنده را از خودش بگیرید.",
+            "One gift per recipient per day. Ask them for their invitation code."))
+        OutlinedTextField(code, { code = it.trim().uppercase().take(12) }, singleLine = true,
+            label = { Text(t("کد گیرنده", "Recipient code")) })
+        gifts.offers.forEach { plan ->
+            OutlinedButton(enabled = !busy && gifts.balance >= plan.price && code.matches(Regex("[A-F0-9]{12}")),
+                onClick = { selected = plan }) {
+                Text(plan.title + " · " + plan.price + t(" تومان", " Toman"))
+            }
+        }
+    }
+    selected?.let { plan ->
+        AlertDialog(onDismissRequest = { if (!busy) selected = null },
+            title = { Text(t("تأیید هدیه", "Confirm gift")) },
+            text = { Text(t("برای ${plan.title} مبلغ ${plan.price} تومان از کیف پول شما کم می‌شود. مالک اشتراک و دریافت‌کنندهٔ هر بازپرداخت، حساب $code است. این انتقال برگشت‌پذیر نیست.",
+                "Charge ${plan.price} Toman for ${plan.title}. Account $code will own the subscription and any refund. This transfer cannot be undone.")) },
+            confirmButton = { Button(enabled = !busy, onClick = {
+                runRequest {
+                    try {
+                        api.gift(code, plan, key)
+                        offers = null
+                        notice = t("هدیه در حساب گیرنده ثبت شد.", "Gift delivered to the account.")
+                        reload()
+                    } finally { selected = null }
+                }
+            }) { Text(t("پرداخت و ارسال", "Pay and send")) } },
+            dismissButton = { TextButton(enabled = !busy, onClick = { selected = null }) { Text(t("انصراف", "Cancel")) } })
+    }
+    if (notice.isNotBlank()) Text(notice)
 }

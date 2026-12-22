@@ -81,7 +81,9 @@ fun DeepSpaceBackground(
 
 @Composable
 private fun glassEdge() = BorderStroke(
-    1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = .085f)
+    1.dp, Brush.linearGradient(listOf(
+        MaterialTheme.colorScheme.primary.copy(.29f), MaterialTheme.colorScheme.onSurface.copy(.055f),
+        MaterialTheme.colorScheme.secondary.copy(.14f)))
 )
 
 @Composable
@@ -94,9 +96,11 @@ fun GlassCard(
 ) {
     val scheme = MaterialTheme.colorScheme
     val colors = PasarGuardTheme.colors
-    val shape = RoundedCornerShape(cornerRadius.coerceAtMost(20.dp))
+    val shape = RoundedCornerShape(cornerRadius.coerceAtMost(28.dp))
     val panel: @Composable () -> Unit = {
-        Column(Modifier.padding(contentPadding), content = content)
+        Column(Modifier.background(Brush.linearGradient(listOf(
+            scheme.primary.copy(.058f), Color.Transparent, scheme.secondary.copy(.032f))))
+            .padding(contentPadding), content = content)
     }
     if (onClick == null) {
         Surface(modifier = modifier, shape = shape, color = colors.glassSurface,
@@ -212,6 +216,8 @@ fun FloatingPillBottomDock(
                         Offset(left, 0f), Offset(left + width, size.height))
                     drawRoundRect(active, Offset(left, 0f),
                         Size(width, size.height), radius)
+                    drawCircle(scheme.primary.copy(.09f), minOf(width * .36f, size.height * .44f),
+                        Offset(left + width * .5f, size.height * .45f))
                     drawRoundRect(scheme.primary, Offset(left + width * .35f, 0f),
                         Size(width * .30f, 2.dp.toPx()), CornerRadius(1.dp.toPx()))
                 }

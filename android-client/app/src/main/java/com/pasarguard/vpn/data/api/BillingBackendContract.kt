@@ -125,6 +125,7 @@ interface OrderPushEventReceiver {
 
 @Serializable
 data class PlansCatalogResponseDto(
+    @SerialName("wallet_enabled") val walletEnabled: Boolean = true,
     val currency: String = "TOMAN",
     @SerialName("payment_window_minutes") val paymentWindowMinutes: Int = 30,
     @SerialName("destination_card") val destinationCard: DestinationCardDto,

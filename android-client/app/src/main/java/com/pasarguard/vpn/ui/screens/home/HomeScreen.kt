@@ -215,7 +215,10 @@ class HomeViewModel @Inject constructor(
         if (elapsed >= nextStudio) {
             nextStudio = elapsed + 60_000
             viewModelScope.launch {
-                try { remote.value = studioApi.studio() }
+                try {
+                    remote.value = studioApi.studio()
+                    settingsRepository.suggestPalette(remote.value.palette)
+                }
                 catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
                 catch (_: Exception) { /* Connectivity and local controls remain available offline. */ }
             }

@@ -153,7 +153,7 @@ class RemotePaymentRepository @Inject constructor(
                         it.offerRevision)
                 }, catalog.storefront, catalog.paymentMethods.mapNotNull { name ->
                     PaymentMethodType.entries.firstOrNull { it.name == name }
-                }.toSet()))
+                }.toSet(), catalog.walletEnabled))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {

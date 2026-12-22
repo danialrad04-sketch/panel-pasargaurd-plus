@@ -197,6 +197,13 @@ class SettingsDataStore @Inject constructor(
     override suspend fun setGraphicsQuality(quality: GraphicsQuality) = edit { it[KEY_GRAPHICS_QUALITY] = quality.name }
     override suspend fun setThemeMode(mode: ThemeMode) = edit { it[KEY_THEME_MODE] = mode.name }
 
+    override suspend fun suggestPalette(value: String) {
+        val palette = ThemePalette.entries.firstOrNull { it.name == value } ?: return
+        edit { prefs ->
+            if (prefs[KEY_THEME_PALETTE] == null && prefs[KEY_DYNAMIC_COLOR] != true)
+                prefs[KEY_THEME_PALETTE] = palette.name
+        }
+    }
     override suspend fun setThemePalette(palette: ThemePalette) = edit {
         it[KEY_THEME_PALETTE] = palette.name
         it[KEY_DYNAMIC_COLOR] = false

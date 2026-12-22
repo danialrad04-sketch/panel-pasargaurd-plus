@@ -7,7 +7,7 @@ data class Story(val title: String, val body: String, val action: String, val la
                  val art: String, val until: Long = 0)
 
 @Serializable
-data class Studio(val revision: Long = 0, val stories: List<Story> = emptyList(),
+data class Studio(val palette: String = "", val revision: Long = 0, val stories: List<Story> = emptyList(),
                   val maintenance: String = "", val minimum: Int = 0,
                   val club: Boolean = false, val planner: Boolean = true, val radar: Boolean = true)
 
@@ -15,4 +15,15 @@ data class Studio(val revision: Long = 0, val stories: List<Story> = emptyList()
 data class Club(val tier: String, val paid: Int, val points: Int, val invited: Int,
                 val invite: String, val canJoin: Boolean, val cost: Int, val percent: Int,
                 val codes: List<String>, val messages: List<String>, val sessions: Int,
-                val share: String, val enabled: Boolean)
+                val share: String, val enabled: Boolean, val gifts: Boolean = false,
+                val wheel: Boolean = false, val spins: Int = 0, val milestone: Int = 3, val reported: Boolean = false)
+
+@Serializable
+data class RenewalChoice(val mode: String, val consented: Long = 0, val price: Long = 0,
+                         val title: String = "", val revision: String = "", val wallet: Boolean = false)
+
+@Serializable
+data class GiftPlan(val id: String, val title: String, val price: Long, val revision: String)
+
+@Serializable
+data class Gifts(val balance: Long, val offers: List<GiftPlan>)

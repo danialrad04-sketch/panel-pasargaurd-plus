@@ -41,6 +41,20 @@ class CustomerApi @Inject constructor(private val store: SecureTokenStore, priva
 
     val signedIn: Boolean get() = store.customerToken() != null
 
+    suspend fun renewalChoice(id: String, mode: String? = null, quote: RenewalChoice? = null): RenewalChoice {
+        require(id.matches(Regex("[a-f0-9]{32}")))
+        val fields = mode?.let { mapOf("mode" to it, "revision" to quote?.revision.orEmpty(),
+            "price" to (quote?.price ?: 0L).toString()) }
+        return json.decodeFromJsonElement(RenewalChoice.serializer(),
+            request("/v1/customer/renewals/$id", fields, auth = true))
+    }
+
+    suspend fun gifts() = json.decodeFromJsonElement(Gifts.serializer(), request("/v1/customer/gifts", auth = true))
+
+    suspend fun gift(recipient: String, plan: GiftPlan, key: String) = request("/v1/customer/gifts",
+        mapOf("recipient" to recipient, "plan" to plan.id, "revision" to plan.revision,
+            "price" to plan.price.toString(), "key" to key), auth = true)
+
     suspend fun studio() = json.decodeFromJsonElement(Studio.serializer(), request("/v1/studio"))
 
     suspend fun club(action: String = "", value: String = "") = json.decodeFromJsonElement(

@@ -76,7 +76,8 @@ data class PlansCatalogConfig(
     val destinationCard: DestinationCardInfo,
     val plans: List<CatalogPlan>,
     val storefront: StorefrontConfig = StorefrontConfig(),
-    val paymentMethods: Set<PaymentMethodType> = setOf(PaymentMethodType.CARD_TO_CARD)
+    val paymentMethods: Set<PaymentMethodType> = setOf(PaymentMethodType.CARD_TO_CARD),
+    val walletEnabled: Boolean = true
 )
 
 @Serializable

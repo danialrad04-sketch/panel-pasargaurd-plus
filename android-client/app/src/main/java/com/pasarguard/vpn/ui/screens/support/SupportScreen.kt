@@ -101,6 +101,12 @@ fun SupportScreen(
     }
 
     val accountVersion by repository.accountChanges.collectAsStateWithLifecycle()
+    val imageContext = androidx.compose.ui.platform.LocalContext.current
+    var image by remember(thread, accountVersion) { mutableStateOf<android.net.Uri?>(null) }
+    var selectedFor by remember { mutableStateOf<String?>(null) }
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent()
+    ) { uri -> if (thread == selectedFor && thread != null && uri?.scheme == "content") image = uri }
     var observedAccountVersion by remember { mutableStateOf(accountVersion) }
     LaunchedEffect(accountVersion) {
         if (observedAccountVersion != accountVersion) {
@@ -422,6 +428,13 @@ fun SupportScreen(
                             label = { Text(stringResource(R.string.support_message)) }, enabled = !busy,
                             minLines = 3, maxLines = 8, shape = MaterialTheme.shapes.large)
                         Spacer(Modifier.height(12.dp))
+                        if (!creating && recent != null) {
+                            val fa = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+                            TextButton(enabled = !busy, onClick = {
+                                if (image != null) image = null else { selectedFor = thread; picker.launch("image/*") }
+                            }) { Text(if (image != null) (if (fa) "حذف تصویر پیوست" else "Remove image")
+                                else (if (fa) "پیوست تصویر برای پشتیبانی" else "Attach image for support")) }
+                        }
                         val orderValid = order.isBlank() || order.matches(Regex("[a-f0-9]{32}"))
                         GradientButton(
                             text = stringResource(R.string.support_send),
@@ -441,7 +454,16 @@ fun SupportScreen(
                                             recent = null
                                         } else {
                                             val selected = checkNotNull(thread)
-                                            repository.reply(selected, key, body.trim())
+                                            val uri = image
+                                            if (uri == null) repository.reply(selected, key, body.trim())
+                                            else {
+                                                val prepared = com.pasarguard.vpn.util.ReceiptImageUtils
+                                                    .compressReceiptUri(imageContext, uri).getOrThrow()
+                                                val file = java.io.File(prepared.filePath)
+                                                try { repository.replyImage(selected, key, body.trim(), file) }
+                                                finally { file.delete() }
+                                                image = null
+                                            }
                                             repository.saveDraft(selected, null)
                                         }
                                         replyDraftAvailable = false
