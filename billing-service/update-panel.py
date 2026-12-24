@@ -59,8 +59,8 @@ def switch_image(service, image):
     check_health()
 
 
-def backup_database(container):
-    directory = ROOT / "backups"
+def backup_database(container, directory=None):
+    directory = directory or ROOT / "backups"
     directory.mkdir(mode=0o700, exist_ok=True)
     backup = directory / f"billing-{time.time_ns()}.sqlite3"
     script = """

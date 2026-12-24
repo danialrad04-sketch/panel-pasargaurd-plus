@@ -95,6 +95,34 @@ class OperationsTest(unittest.TestCase):
         item = self.client.get("/v1/service/incidents").json()[0]
         self.assertEqual((item["status"], item["revision"], item["server_ids"]), ("resolved", 2, [endpoint_key("example-server:443")]))
 
+    def test_scheduled_announcement_and_push_audience(self):
+        now = main.now()
+        path = "/admin/api/operations/incidents/" + "d" * 32
+        notice = {"title": "New version", "body": "Available", "scope": "news",
+                  "status": "investigating", "action": "update", "priority": "important",
+                  "start_ms": now + 5000, "end_ms": now + 10000, "push": True}
+        self.assertEqual(self.client.put(path, headers=self.admin, json=notice).status_code, 200)
+        with main.transaction() as db:
+            db.execute("INSERT INTO support_devices(installation_id,token,updated) VALUES (?,?,?)",
+                       ("device", "token", now))
+            main.operations_service.enqueue_due_incidents(db, now)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM service_push").fetchone()[0], 0)
+        self.assertEqual(self.client.get("/v1/service/incidents").json(), [])
+        with main.transaction() as db:
+            main.operations_service.enqueue_due_incidents(db, now + 6000)
+            main.operations_service.enqueue_due_incidents(db, now + 6000)
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM service_push").fetchone()[0], 1)
+        with patch.object(main.operations_service, "now", return_value=now + 6000):
+            item, = self.client.get("/v1/service/incidents").json()
+            self.assertEqual((item["action"], item["priority"]), ("update", "important"))
+            self.assertNotIn("sent", item)
+        with patch.object(main.operations_service, "now", return_value=now + 10000):
+            self.assertEqual(self.client.get("/v1/service/incidents").json(), [])
+        notice.update(status="resolved", expected_revision=1)
+        self.assertEqual(self.client.put(path, headers=self.admin, json=notice).status_code, 200)
+        with main.transaction() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM service_push").fetchone()[0], 0)
+
     def test_customer_close_reopen_and_private_staff_triage(self):
         thread = self.create().json()["id"]
         customer_path = "/v1/customer/support/" + thread

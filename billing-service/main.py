@@ -17,21 +17,30 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import lru_cache
+from html import escape
 from io import BytesIO, StringIO
 from itertools import pairwise
 from pathlib import Path
 from typing import Annotated, Literal
 from urllib.error import HTTPError as UpstreamHTTPError, URLError
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
+from starlette.datastructures import MutableHeaders
+
 import apk_metadata
 import customer_accounts
 import operations
+import studio
+import safeguards
 import panel_updates
+import payment_checks
+import community_feed
+import promotions
 import provisioning
+import tetrapay
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import (
     APIRouter,
@@ -48,18 +57,34 @@ from fastapi import (
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from jdatetime import datetime as JalaliDateTime
 from PIL import Image, ImageOps
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+app.add_api_route("/v1/service/community/{source}", community_feed.community_feed, methods=["GET"])
 WINDOW_MS = 30 * 60 * 1000
 MINUTE_MS = 60 * 1000
 DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "0123456789" * 2)
 SEPARATORS = str.maketrans("", "", ",٬،")
 RIAL_NUMBER = r"(?:[0-9]{1,3}(?:[,٬،][0-9]{3}){1,3}|[0-9]{1,12})"
 WEB = Path(__file__).with_name("web")
+# Keep each customer page paired with its own scripts and stylesheet on upgrades.
+WEB_REVISIONS = {
+    name: hashlib.sha256((WEB / name).read_bytes()).hexdigest()[:16]
+    for name in ("store.css", "store.js", "checkout.gateway.js", "checkout.css", "checkout.js", "customer.css", "customer.js")
+}
+
+
+def customer_html(filename):
+    html = (WEB / filename).read_text(encoding="utf-8")
+    for name, revision in WEB_REVISIONS.items():
+        html = html.replace(f'"/{name}"', f'"/{name}?v={revision}"')
+    return html
+
+
 CHECKOUT_HEADERS = {
+    "Cache-Control": "no-store",
     "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; "
-    "connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'",
+    "font-src 'self'; img-src 'self' blob: data:; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'",
     "Referrer-Policy": "no-referrer",
     "X-Content-Type-Options": "nosniff",
 }
@@ -89,7 +114,7 @@ class ReceiptBodyLimit:
 
     async def __call__(self, scope, receive, send):
         if (scope["type"] != "http" or scope["method"] != "POST"
-                or not re.fullmatch(r"/v1/billing/orders/[^/]+/receipt", scope["path"])):
+                or not re.fullmatch(r"/(?:v1/billing/orders/[^/]+/receipt|v1/customer/support/[^/]+/image|admin/api/studio/images)", scope["path"])):
             await self.app(scope, receive, send)
             return
         size = dict(scope["headers"]).get(b"content-length", b"0")
@@ -112,6 +137,38 @@ class ReceiptBodyLimit:
 
 
 app.add_middleware(ReceiptBodyLimit)
+
+
+class AdminResponsePolicy:
+    """Keep authenticated reads, exports and errors out of shared caches."""
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        path = scope.get("path", "")
+        if scope["type"] != "http" or not (path == "/admin" or path.startswith("/admin/")):
+            await self.app(scope, receive, send)
+            return
+
+        async def send_private(message):
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers.update({
+                    "Cache-Control": "no-store",
+                    "Cross-Origin-Resource-Policy": "same-origin",
+                    # A no-referrer document sends Origin: null on native form POSTs.
+                    # Preserve the origin for login/logout while suppressing cross-site referrers.
+                    "Referrer-Policy": "same-origin" if path in ("/admin", "/admin/login") else "no-referrer",
+                    "X-Content-Type-Options": "nosniff",
+                    "X-Frame-Options": "DENY",
+                    "X-Robots-Tag": "noindex, nofollow",
+                })
+            await send(message)
+
+        await self.app(scope, receive, send_private)
+
+
+app.add_middleware(AdminResponsePolicy)
 
 
 def setting(name):
@@ -166,6 +223,7 @@ def initialize():
             created INTEGER NOT NULL, expires INTEGER NOT NULL,
             details TEXT NOT NULL, UNIQUE(owner, request_key)
         )""")
+        db.execute("CREATE INDEX IF NOT EXISTS orders_created_id ON orders(created DESC, id DESC)")
         db.execute("""CREATE TABLE IF NOT EXISTS deposits (
             digest TEXT PRIMARY KEY, amount INTEGER NOT NULL, received INTEGER NOT NULL,
             order_id TEXT UNIQUE REFERENCES orders(id)
@@ -228,6 +286,7 @@ def initialize():
             id INTEGER PRIMARY KEY, action TEXT NOT NULL, timestamp INTEGER NOT NULL
         )""")
         db.execute("CREATE INDEX IF NOT EXISTS decisions_timestamp ON decisions(timestamp)")
+        db.execute("CREATE INDEX IF NOT EXISTS decisions_order_timestamp ON decisions(order_id, timestamp)")
         db.execute("CREATE INDEX IF NOT EXISTS admin_activity_timestamp ON admin_activity(timestamp)")
         db.execute("""CREATE TABLE IF NOT EXISTS customer_refunds (
             order_id TEXT PRIMARY KEY REFERENCES orders(id), customer_id TEXT NOT NULL REFERENCES customer_accounts(id),
@@ -256,7 +315,29 @@ def initialize():
         db.execute("""CREATE TABLE IF NOT EXISTS billing_plan_overrides (
             id TEXT PRIMARY KEY, config TEXT NOT NULL
         )""")
+        db.execute("""CREATE TABLE IF NOT EXISTS android_storefront (
+            id INTEGER PRIMARY KEY CHECK(id=1), config TEXT NOT NULL
+        )""")
+        db.execute("""CREATE TABLE IF NOT EXISTS tetrapay_payments (
+            order_id TEXT PRIMARY KEY REFERENCES orders(id),
+            mode TEXT NOT NULL CHECK(mode IN ('live','sandbox')),
+            token TEXT UNIQUE, payment_url TEXT, payable_rials INTEGER,
+            start_after INTEGER NOT NULL DEFAULT 0, verify_after INTEGER NOT NULL DEFAULT 0
+        )""")
+        db.execute("""CREATE TABLE IF NOT EXISTS tetrapay_settings (
+            id INTEGER PRIMARY KEY CHECK(id=1), payload BLOB NOT NULL
+        )""")
+        payment_checks.initialize(db, now())
+        promotions.initialize(db)
+        db.execute("""CREATE TABLE IF NOT EXISTS reward_codes (
+            code TEXT PRIMARY KEY, percent INTEGER NOT NULL, min_orders INTEGER NOT NULL,
+            max_uses INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 1)""")
+        db.execute("""CREATE INDEX IF NOT EXISTS reward_orders
+                      ON orders(json_extract(details,'$.discount_code'))
+                      WHERE json_extract(details,'$.discount_code') IS NOT NULL""")
         operations.initialize(db)
+        db.execute("CREATE INDEX IF NOT EXISTS order_owner_status ON orders(owner,status)")
+        studio.initialize(db)
         repair_uploaded_release_version(db)
 
 
@@ -352,9 +433,14 @@ def expiration_ms(panel_expire):
 def subscription_renewals(db, order_id):
     return db.execute(
         """SELECT o.owner,o.status,o.expires,o.details,
-                  COALESCE(json_extract(o.details,'$.wallet_paid_toman'), json_extract(o.details,'$.reconciled_amount'), o.amount) AS amount
-           FROM orders o WHERE json_extract(o.details,'$.renewal_target')=?""",
-        (provisioning.panel_username(order_id),),
+                  EXISTS(SELECT 1 FROM tetrapay_payments g WHERE g.order_id=o.id
+                         AND (g.token IS NOT NULL OR g.start_after > ?)) AS gateway_in_flight,
+                  COALESCE(CASE WHEN json_extract(o.details, '$.payment_method')='ONLINE_GATEWAY'
+                      THEN json_extract(o.details, '$.base_price_toman') END,
+                      json_extract(o.details, '$.wallet_paid_toman'), json_extract(o.details, '$.reconciled_amount'), o.amount) AS amount
+           FROM orders o WHERE json_extract(o.details,'$.renewal_target')=?
+           AND NOT COALESCE(json_extract(o.details,'$.gateway_sandbox'), 0)""",
+        (now(), provisioning.panel_username(order_id)),
     ).fetchall()
 
 
@@ -362,7 +448,9 @@ def process_refund_job():
     current = now()
     with transaction() as db:
         job = db.execute(
-            """SELECT r.*, COALESCE(json_extract(o.details, '$.wallet_paid_toman'), json_extract(o.details, '$.reconciled_amount'), o.amount) AS order_amount,
+            """SELECT r.*, COALESCE(CASE WHEN json_extract(o.details, '$.payment_method')='ONLINE_GATEWAY'
+                      THEN json_extract(o.details, '$.base_price_toman') END,
+                      json_extract(o.details, '$.wallet_paid_toman'), json_extract(o.details, '$.reconciled_amount'), o.amount) AS order_amount,
                o.details FROM customer_refunds r
                JOIN orders o ON o.id=r.order_id WHERE r.finished IS NULL AND r.next_run<=?
                ORDER BY r.next_run LIMIT 1""", (current,),
@@ -420,16 +508,63 @@ async def start_provisioning_worker():
     async def deliver_notifications():
         while True:
             try:
-                await asyncio.to_thread(operations_service.deliver_push)
+                for _ in range(12):
+                    if not await asyncio.to_thread(operations_service.deliver_push):
+                        break
             except Exception:
-                logging.getLogger(__name__).warning("Support notification delivery failed and will retry")
+                logging.getLogger(__name__).warning("Notification delivery failed and will retry")
             await asyncio.sleep(3)
 
     app.state.notification_worker = asyncio.create_task(deliver_notifications())
 
+    async def monitor_payments():
+        while True:
+            try:
+                await asyncio.to_thread(process_verification_job)
+            except Exception:
+                logging.getLogger(__name__).warning("Payment check delayed. Retrying.")
+            await asyncio.sleep(5)
+
+    app.state.verification_worker = asyncio.create_task(monitor_payments())
+
+    async def renewals():
+        while True:
+            try:
+                for _ in range(10):
+                    if not await asyncio.to_thread(monitor_renewal):
+                        break
+            except Exception:
+                logging.getLogger(__name__).warning("Renewal check postponed")
+            await asyncio.sleep(30)
+
+    app.state.renewal_worker = asyncio.create_task(renewals())
+
+    async def backups():
+        while True:
+            try:
+                await asyncio.to_thread(safeguards.daily_backup, setting("BILLING_DB"), setting("BILLING_BACKUP_KEY"))
+            except Exception:
+                logging.getLogger(__name__).error("Encrypted backup failed")
+            await asyncio.sleep(3600)
+
+    if os.getenv("BILLING_BACKUP_KEY"):
+        app.state.backup_worker = asyncio.create_task(backups())
+
 
 @app.on_event("shutdown")
 async def stop_provisioning_worker():
+    renewal = getattr(app.state, "renewal_worker", None)
+    if renewal:
+        renewal.cancel()
+        await asyncio.gather(renewal, return_exceptions=True)
+    backup = getattr(app.state, "backup_worker", None)
+    if backup:
+        backup.cancel()
+        await asyncio.gather(backup, return_exceptions=True)
+    checks = getattr(app.state, "verification_worker", None)
+    if checks:
+        checks.cancel()
+        await asyncio.gather(checks, return_exceptions=True)
     notification_worker = getattr(app.state, "notification_worker", None)
     if notification_worker:
         notification_worker.cancel()
@@ -453,9 +588,119 @@ def health():
     return {"status": "ok"}
 
 
+def fa_number(value):
+    return f"{value:,}".translate(str.maketrans("0123456789,", "۰۱۲۳۴۵۶۷۸۹٬"))
+
+
+def store_card(plan, featured):
+    volume = plan.get("data_limit_gb")
+    devices = plan.get("max_devices")
+    days = plan["duration_days"]
+    price = plan["price_toman"]
+    old = plan.get("old_price_toman")
+    end = plan.get("campaign_end_ms", 0)
+    badge = "پیشنهاد ویژه" if featured and not end else plan.get("tag_fa")
+    specs = [fa_number(volume) + " گیگابایت" if volume else "حجم نامحدود",
+             fa_number(days) + " روز" if days else "بدون محدودیت زمانی"]
+    if devices:
+        specs.append(f"{fa_number(devices)} دستگاه")
+    details = "".join(f"<li>{escape(item)}</li>" for item in plan.get("features_fa", []))
+    return f"""
+    <article class="{'featured' if featured else ''}" data-plan="{escape(plan['id'])}"
+             data-price="{price}" data-old="{old or price}" data-days="{days or 0}"
+             data-gb="{volume or 0}" data-devices="{devices or 0}" data-end="{end}">
+      <header><h3>{escape(plan["title_fa"])}</h3>{f'<b>{escape(badge)}</b>' if badge else ''}</header>
+      <div class="specs">{"".join(f"<span>{spec}</span>" for spec in specs)}</div>
+      <ul>{details}</ul>
+      <div class="price">{f'<del>{fa_number(old)}</del>' if old and old > price else ''}
+      <strong>{fa_number(price)}</strong> تومان</div>
+      <a class="btn" href="/customer?plan={quote(plan['id'], safe='')}">انتخاب و خرید <span>←</span></a>
+    </article>"""
+
+
+@app.get("/invite/{invite}")
+def invitation(invite: str):
+    if not re.fullmatch(r"[A-F0-9]{12}", invite):
+        raise HTTPException(404)
+    return HTMLResponse(f"""<!doctype html><html dir="rtl" lang="fa"><meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1"><title>دعوت به دونینو</title>
+        <link rel="stylesheet" href="/store.css"><main><section class="hero"><div>
+        <h1>دعوت به دونینو</h1><p>پیش از اولین سفارش، این کد را در باشگاه داخل حساب برنامه وارد کنید.</p>
+        <h2 dir="ltr">{invite}</h2><a href="/download/android.apk">دریافت اندروید ۶۴ بیتی</a>
+        <p><a href="/">مشاهدهٔ فروشگاه</a></p></div></section></main></html>""", headers=CHECKOUT_HEADERS)
+
+
 @app.get("/")
+def store():
+    with transaction(write=False) as db:
+        plans = sale_plans(db, {"plans": configured_plans(db)})
+        config = storefront_config(db)
+        featured = config.featured_plan_id
+    cards = "".join(store_card(p, p["id"] == featured) for p in plans)
+    banner = ""
+    if config.banner_title_fa or config.banner_body_fa:
+        banner = (f'<aside class="store-banner"><b>{escape(config.banner_title_fa)}</b>'
+                  f'<div>{escape(config.banner_body_fa)}</div></aside>')
+    questions = "".join(f"<details><summary>{escape(q.question_fa)}</summary>{escape(q.answer_fa)}</details>"
+                        for q in config.faq)
+    page = (customer_html("store.html")
+            .replace("<!--compare-->", str(int(config.show_compare)))
+            .replace("<!--unit-->", str(int(config.show_unit_prices)))
+            .replace("<!--banner-->", banner).replace("<!--questions-->", questions)
+            .replace("<!--plans-->", cards or "<p>در حال حاضر بسته‌ای برای فروش موجود نیست.</p>"))
+    return HTMLResponse(page, headers=CHECKOUT_HEADERS)
+
+
+@app.get("/checkout.gateway.js")
+def gateway_script():
+    return FileResponse(WEB / "checkout.gateway.js", media_type="text/javascript", headers=CHECKOUT_HEADERS)
+
+
+@app.get("/store.js")
+def store_script():
+    return FileResponse(WEB / "store.js", media_type="text/javascript", headers=CHECKOUT_HEADERS)
+
+
+@app.get("/store.css")
+def store_styles():
+    return FileResponse(WEB / "store.css", media_type="text/css", headers=CHECKOUT_HEADERS)
+
+
+@app.get("/renew")
 def checkout():
-    return FileResponse(WEB / "checkout.html", headers=CHECKOUT_HEADERS)
+    return HTMLResponse(customer_html("checkout.html"), headers=CHECKOUT_HEADERS)
+
+
+@app.get("/subscription")
+def embedded_checkout():
+    # Keep the normal checkout, customer pages and admin unframeable.
+    origin = os.getenv("PANEL_PUBLIC_URL") or setting("PANEL_URL")
+    if not re.fullmatch(r"https://[a-zA-Z0-9.-]+(?::[0-9]+)?", origin):
+        raise HTTPException(503)
+    origin = origin.lower().removesuffix(":443")
+    headers = {**CHECKOUT_HEADERS, "Cache-Control": "no-store"}
+    policy = headers["Content-Security-Policy"]
+    headers["Content-Security-Policy"] = policy.replace("frame-ancestors 'none'", f"frame-ancestors {origin}")
+    html = customer_html("checkout.html")
+    return HTMLResponse(html.replace("<head>", f'<head><meta name="panel-origin" content="{origin}">', 1),
+                        headers=headers)
+
+
+@app.get("/customer")
+def customer_page():
+    return HTMLResponse(customer_html("customer.html"), headers={
+        **CHECKOUT_HEADERS, "Cache-Control": "no-store", "Referrer-Policy": "same-origin",
+    })
+
+
+@app.get("/customer.js")
+def customer_script():
+    return FileResponse(WEB / "customer.js", media_type="text/javascript", headers=CHECKOUT_HEADERS)
+
+
+@app.get("/customer.css")
+def customer_styles():
+    return FileResponse(WEB / "customer.css", media_type="text/css", headers=CHECKOUT_HEADERS)
 
 
 @app.get("/checkout.js")
@@ -466,6 +711,12 @@ def checkout_script():
 @app.get("/checkout.css")
 def checkout_styles():
     return FileResponse(WEB / "checkout.css", media_type="text/css", headers=CHECKOUT_HEADERS)
+
+
+@app.get("/assets/summit.svg")
+def summit_art():
+    return FileResponse(WEB / "summit.svg", media_type="image/svg+xml",
+                        headers={"Cache-Control": "public, max-age=604800", "X-Content-Type-Options": "nosniff"})
 
 
 @app.get("/assets/fonts/{name}")
@@ -520,6 +771,8 @@ def billing_actor(request: IncomingRequest, x_subscription_token: str = Header(d
             customers.protect(request)
         subscriber = customer(x_subscription_token) if x_subscription_token else None
         return BillingActor(account_owner(account["id"]), subscriber, account["id"])
+    if request.headers.get("x-require-customer") == "1":
+        raise HTTPException(401)
     if x_purchase_token:
         if x_subscription_token or not re.fullmatch(r"[0-9a-f]{64}", x_purchase_token):
             raise HTTPException(401)
@@ -569,11 +822,11 @@ def configured_plans(db=None, *, include_hidden=False):
                   key=lambda item: (item["sort_order"], item["id"]))
 
 
-def catalog(db=None):
+def catalog(db=None, *, require_card=True):
     items = [{key: value for key, value in item.items() if key not in ("visible", "sort_order")}
              for item in configured_plans(db)]
     card = destination_card(db)
-    if db is not None and not card["number"]:
+    if db is not None and require_card and not card["number"]:
         raise HTTPException(503, "DESTINATION_CARD_NOT_CONFIGURED")
     return {
         "currency": "TOMAN", "payment_window_minutes": WINDOW_MS // 60_000,
@@ -588,13 +841,22 @@ def catalog(db=None):
     }
 
 
+def public_order_amount(details, amount):
+    if details.get("payment_method") == "ONLINE_GATEWAY":
+        return details["base_price_toman"]
+    return details.get("wallet_paid_toman", details.get("reconciled_amount", amount))
+
+
 def present(row, *, admin=False):
     data = json.loads(row["details"])
     data.pop("purchased_plan", None)
     data.pop("renewal_changes", None)
     data.pop("renewal_target", None)
     reconciled = data.pop("reconciled_amount", row["amount"])
-    amount = data.pop("wallet_paid_toman", reconciled)
+    amount = public_order_amount(data, reconciled)
+    data.pop("wallet_paid_toman", None)
+    if data.get("gateway_sandbox"):
+        data["new_subscription"] = False
     if admin:
         data.setdefault("receipt_revision", 0)
         data.pop("receipt_upload_sha256", None)
@@ -605,16 +867,66 @@ def present(row, *, admin=False):
     status = row["status"]
     if status == "AWAITING_RECEIPT" and row["expires"] <= now():
         status = "EXPIRED"
+    if (status in ("AWAITING_RECEIPT", "PENDING_REVIEW") and data.get("payment_method") == "CARD_TO_CARD"
+            and payment_checks.bank_configured() and row["expires"] > now()):
+        data["verification_state"] = "BANK_WAIT"
     return dict(data, id=row["id"], status=status, final_price_toman=amount,
                 created_at_ms=row["created"], expires_at_ms=row["expires"])
 
 
 @app.get("/v1/billing/plans")
 def list_plans(actor=Depends(billing_actor)):
+    gateway = gateway_config()
+    gateway_enabled = gateway is not None and gateway.enabled
     with transaction(write=False) as db:
-        result = catalog(db)
-        result["plans"] = sale_plans(db, result)
+        result = catalog(db, require_card=not gateway_enabled)
+        result["plans"] = [dict(plan, offer_revision=offer_revision(plan)) for plan in sale_plans(db, result)]
+        storefront = storefront_config(db)
+        if not any(plan["id"] == storefront.featured_plan_id for plan in result["plans"]):
+            storefront.featured_plan_id = None
+        result["storefront"] = storefront.model_dump()
+        program = studio.latest(db)[1]
+        result["wallet_enabled"] = studio.allowed(program, "WALLET")
+        result["payment_methods"] = ["CARD_TO_CARD"] if result["destination_card"]["card_number"] else []
+        if not studio.allowed(program, "CARD_TO_CARD"):
+            result["payment_methods"] = []
+        gateway_enabled = gateway_enabled and studio.allowed(program, "ONLINE_GATEWAY")
+        result["gateway_sandbox"] = bool(gateway_enabled and gateway.mode == "sandbox")
+        if gateway_enabled:
+            result["payment_methods"].append("ONLINE_GATEWAY")
         return result
+
+
+class StorefrontQuestion(BaseModel):
+    model_config = ConfigDict(strict=True, str_strip_whitespace=True, extra="forbid")
+
+    question_fa: str = Field(min_length=1, max_length=120)
+    question_en: str = Field(min_length=1, max_length=120)
+    answer_fa: str = Field(min_length=1, max_length=500)
+    answer_en: str = Field(min_length=1, max_length=500)
+
+
+class StorefrontConfig(BaseModel):
+    model_config = ConfigDict(strict=True, str_strip_whitespace=True, extra="forbid")
+
+    title_fa: str = Field(default="", max_length=100)
+    title_en: str = Field(default="", max_length=100)
+    subtitle_fa: str = Field(default="", max_length=280)
+    subtitle_en: str = Field(default="", max_length=280)
+    banner_title_fa: str = Field(default="", max_length=100)
+    banner_title_en: str = Field(default="", max_length=100)
+    banner_body_fa: str = Field(default="", max_length=280)
+    banner_body_en: str = Field(default="", max_length=280)
+    featured_plan_id: str | None = Field(default=None, min_length=1, max_length=100)
+    layout: Literal["LIST", "GRID"] = "LIST"
+    show_unit_prices: bool = True
+    show_compare: bool = True
+    faq: list[StorefrontQuestion] = Field(default_factory=list, max_length=8)
+
+
+def storefront_config(db):
+    row = db.execute("SELECT config FROM android_storefront WHERE id=1").fetchone()
+    return StorefrontConfig.model_validate_json(row["config"]) if row else StorefrontConfig()
 
 
 def display_limit(db):
@@ -622,10 +934,15 @@ def display_limit(db):
     return row["maximum"] if row else 0
 
 
-def sale_plans(db, config):
+def eligible_plans(db, config):
     eligible = [plan for plan in config["plans"] if plan["category"] == "RENEW"]
+    priority = {key: i for i, key in enumerate(studio.latest(db)[1].order)}
+    eligible.sort(key=lambda plan: priority.get(plan["id"], len(priority)))
     return eligible[:display_limit(db) or None]
 
+
+def sale_plans(db, config):
+    return promotions.prices(db, eligible_plans(db, config), now(), offer_revision)
 
 
 def reserved_amounts(db, price):
@@ -636,10 +953,175 @@ def reserved_amounts(db, price):
     )}
 
 
+def offer_revision(plan):
+    terms = [plan["id"], plan["category"], plan["title_fa"], plan["title_en"],
+             plan["price_toman"], plan["duration_days"], plan["data_limit_gb"], plan["max_devices"],
+             plan.get("features_fa", []), plan.get("features_en", [])]
+    return hashlib.sha256(json.dumps(terms, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
+
+
+class RewardQuery(BaseModel):
+    plan_id: str = Field(max_length=100)
+    code: str = Field(pattern=r"^[a-zA-Z0-9_-]{6,32}$")
+
+
+class RewardRule(BaseModel):
+    code: str = Field(pattern=r"^[A-Z0-9_-]{6,32}$")
+    percent: int = Field(ge=1, le=80)
+    min_orders: int = Field(ge=0, le=1000)
+    max_uses: int = Field(ge=1, le=100000)
+
+
+def reward_quote(db, owner, plan, code):
+    # Recheck inside the same immediate transaction that reserves the order.
+    invalid = {"valid": False, "code": code}
+    rule = db.execute("SELECT * FROM reward_codes WHERE active=1 AND code=?", (code,)).fetchone()
+    if not rule or not studio.owned(db, code, owner) or not plan or plan["category"] != "RENEW" or plan.get("campaign_id"):
+        return invalid
+    amount = plan["price_toman"] * rule["percent"] // 100
+    if amount < 1000 or plan["price_toman"] - amount < 1000:
+        return invalid
+    # An issued gateway link can still settle after expiration. Keep its slot reserved.
+    used, mine = db.execute("""SELECT count(*), max(owner=?) FROM orders
+        WHERE json_extract(details,'$.discount_code')=? AND
+        (status IN ('APPROVED','PENDING_REVIEW') OR (status='AWAITING_RECEIPT' AND expires>?)
+         OR EXISTS (SELECT 1 FROM tetrapay_payments t WHERE t.order_id=orders.id AND (t.token IS NOT NULL OR t.start_after>?)))""",
+        (owner, code, now(), now() - 60000)).fetchone()
+    if mine or used >= rule["max_uses"]:
+        return invalid
+    if rule["min_orders"]:
+        paid = db.execute("""SELECT count(*) FROM orders o WHERE owner=? AND status='APPROVED'
+            AND NOT COALESCE(json_extract(details,'$.gateway_sandbox'),0)
+            AND NOT EXISTS (SELECT 1 FROM customer_refunds r WHERE r.order_id=o.id
+                OR 'pg_' || substr(r.order_id,1,28)=json_extract(o.details,'$.renewal_target'))""",
+            (owner,)).fetchone()[0]
+        if paid < rule["min_orders"]:
+            return invalid
+    return {"valid": True, "code": code, "discount_amount_toman": amount, "discount_percent": rule["percent"]}
+
+
+@app.post("/v1/billing/discounts/validate")
+def validate_reward(body: RewardQuery, actor=Depends(billing_actor)):
+    with transaction(write=False) as db:
+        plans = sale_plans(db, catalog(db, require_card=False))
+        plan = next((p for p in plans if p["id"] == body.plan_id), None)
+        return reward_quote(db, actor.owner, plan, body.code.upper())
+
+
 class OrderRequest(BaseModel):
     plan_id: str = Field(max_length=100)
     payment_method: str = "CARD_TO_CARD"
-    discount_code: str | None = None
+    discount_code: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{6,32}$")
+    expected_price_toman: int | None = None
+    expected_offer_revision: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+
+
+class RenewalConsent(BaseModel):
+    # The customer confirms the exact amount and offer revision shown on their device.
+    revision: str = Field(max_length=64)
+    price: str = Field(pattern=r"^[0-9]{1,14}$")
+    mode: Literal["off", "reminder", "wallet"]
+
+
+def renewal_source(db, uid, order_id):
+    row = db.execute("""SELECT o.details FROM orders o JOIN provisioning_jobs j ON o.id=j.order_id
+        WHERE o.id=? AND o.owner=? AND o.status='APPROVED' AND j.ready=1
+        AND NOT EXISTS(SELECT 1 FROM customer_refunds WHERE order_id=o.id)""",
+        (order_id, account_owner(uid))).fetchone()
+    if not row:
+        raise HTTPException(404)
+    details = json.loads(row[0])
+    if not details.get("new_subscription") or details.get("gateway_sandbox"):
+        raise HTTPException(404)
+    return details
+
+
+def renewal_options(db, uid, order_id):
+    source = renewal_source(db, uid, order_id)
+    program = studio.latest(db)[1]
+    plan = next((p for p in sale_plans(db, catalog(db, require_card=False))
+                 if p["id"] == source["plan_id"] and p["duration_days"] >= 2), None)
+    row = db.execute("SELECT mode,price FROM renewal_rules WHERE original=? AND customer=?",
+                     (order_id, uid)).fetchone()
+    return dict(mode=row[0] if row else "off", consented=row[1] if row else 0,
+                revision=offer_revision(plan) if plan else "", price=plan["price_toman"] if plan else 0,
+                title=plan["title_fa"] if plan else "", wallet=program.autopay and studio.allowed(program, "WALLET"))
+
+
+@app.get("/v1/customer/renewals/{order_id}")
+def options(request: IncomingRequest, order_id: str):
+    uid = customers.require(request)["id"]
+    with transaction(write=False) as db:
+        return renewal_options(db, uid, order_id)
+
+
+@app.post("/v1/customer/renewals/{order_id}")
+def configure_renewal(request: IncomingRequest, order_id: str, body: RenewalConsent):
+    customers.protect(request)
+    uid = customers.require(request)["id"]
+    with transaction() as db:
+        if body.mode == "off":
+            db.execute("DELETE FROM renewal_rules WHERE customer=? AND original=?", (uid, order_id))
+            return {"mode": "off"}
+        quote = renewal_options(db, uid, order_id)
+        if body.mode == "wallet" and (not quote["wallet"] or not quote["price"] or
+                quote["price"] != int(body.price) or quote["revision"] != body.revision):
+            raise HTTPException(409, "OFFER_CHANGED")
+        db.execute("""INSERT INTO renewal_rules VALUES(?,?,?,?,?,?,?) ON CONFLICT(original)
+            DO UPDATE SET mode=excluded.mode,price=excluded.price,revision=excluded.revision,
+            nonce=excluded.nonce,scheduled=excluded.scheduled""",
+            (order_id,uid,body.mode,int(body.price),body.revision,uuid4().hex,now()))
+        return renewal_options(db, uid, order_id)
+
+
+def monitor_renewal():
+    current = now()
+    with transaction() as db:
+        rule = db.execute("SELECT * FROM renewal_rules WHERE scheduled<=? ORDER BY scheduled LIMIT 1",
+                          (current,)).fetchone()
+        if not rule:
+            return False
+        uid, original = rule["customer"], rule["original"]
+        db.execute("UPDATE renewal_rules SET scheduled=? WHERE original=?", (current + 3600000, original))
+        try:
+            source = renewal_source(db, uid, original)
+        except HTTPException:
+            db.execute("DELETE FROM renewal_rules WHERE original=?", (original,))
+            return True
+    target = provisioning.panel_username(original)
+    account = provisioning.renewal_account(target, provision_config())
+    if account.get("note") != "PasarGuard Plus order " + original or not account.get("expire"):
+        return True
+    expiry = provisioning.expiration_ms(account["expire"])
+    key = f"renew:{original}:{expiry}"
+    with transaction() as db:
+        if not db.execute("SELECT 1 FROM renewal_rules WHERE nonce=?", (rule["nonce"],)).fetchone():
+            return True
+        db.execute("INSERT OR REPLACE INTO renewal_snapshot VALUES(?,?,?)",(original,current,expiry))
+        if account.get("status") != "active" or not current < expiry <= current + 3*studio.DAY:
+            return True
+        notice = db.execute("INSERT OR IGNORE INTO club_notes VALUES(?,?,?,?,?)", (
+            key, uid, "کمتر از سه روز از اشتراک " + source["plan_title_fa"] + " باقی مانده است.", 0, current))
+        if notice.rowcount and rule["mode"] == "reminder":
+            studio.expiry_offer(db,uid,key,current)
+    if rule["mode"] != "wallet" or expiry > current + studio.DAY:
+        return True
+    body = OrderRequest(plan_id=source["plan_id"], payment_method="WALLET", expected_price_toman=rule["price"],
+                        expected_offer_revision=rule["revision"])
+    try:
+        # Reuse the production debit, replay and provisioning path, even after a worker restart.
+        result = submit_order(body, key, None, BillingActor(account_owner(uid), target, uid),
+                              (original, rule["nonce"], expiry))
+        suffix = ":ok"
+        message = "تمدید از کیف پول ثبت شد. شناسهٔ سفارش " + result["id"]
+    except HTTPException as error:
+        if error.status_code != 409:
+            raise
+        suffix = ":failed"
+        message = "تمدید خودکار انجام نشد. قیمت پلن، موجودی و وضعیت اشتراک را بررسی کنید."
+    with transaction() as db:
+        db.execute("INSERT OR IGNORE INTO club_notes VALUES(?,?,?,?,?)", (key+suffix,uid,message,0,now()))
+    return True
 
 
 def replay_order(db, actor, key, body):
@@ -647,6 +1129,8 @@ def replay_order(db, actor, key, body):
     if previous is None:
         return None
     details = json.loads(previous["details"])
+    if details.get("discount_code", "") != (body.discount_code or "").upper():
+        raise HTTPException(409, "ORDER_IDEMPOTENCY_CONFLICT")
     target = details.get("renewal_target")
     if target is None and not details.get("new_subscription"):
         target = details.get("subscriber")  # Compatibility with older renewal rows.
@@ -658,16 +1142,62 @@ def replay_order(db, actor, key, body):
 @app.post("/v1/billing/orders")
 def create_order(body: OrderRequest, idempotency_key: Annotated[UUID, Header()], request: IncomingRequest,
                  actor=Depends(billing_actor)):
+    return submit_order(body, str(idempotency_key), request, actor)
+
+
+class GiftRequest(BaseModel):
+    recipient: str = Field(pattern=r"^[0-9A-F]{12}$")
+    plan: str = Field(max_length=100)
+    price: str = Field(pattern=r"^[0-9]{1,14}$")
+    revision: str = Field(pattern=r"^[a-f0-9]{64}$")
+    key: str = Field(pattern=r"^[a-f0-9-]{36}$")
+
+
+@app.get("/v1/customer/gifts")
+def gift_options(request: IncomingRequest):
+    uid = customers.require(request)["id"]
+    with transaction(write=False) as db:
+        program = studio.latest(db)[1]
+        if not program.gifts or not studio.allowed(program, "WALLET"):
+            raise HTTPException(409)
+        plans = sale_plans(db, catalog(db, require_card=False))
+        return {"balance":wallet_balance(db, uid),"offers":[dict(id=p["id"], title=p["title_fa"],
+            price=p["price_toman"], revision=offer_revision(p)) for p in plans[:100]]}
+
+
+@app.post("/v1/customer/gifts")
+def buy_gift(request: IncomingRequest, body: GiftRequest):
+    customers.protect(request)
+    payer = customers.require(request)
+    customers.rate(request, "gift", payer["email"], source_limit=30, email_limit=8, window=3600000)
+    with transaction(write=False) as db:
+        recipient = db.execute("SELECT customer FROM club WHERE invite=?", (body.recipient,)).fetchone()
+        if not recipient or recipient[0] == payer["id"]:
+            raise HTTPException(409)
+    key = "gift:" + secret_digest(payer["id"] + ":" + body.key)
+    order = OrderRequest(plan_id=body.plan,payment_method="WALLET",expected_price_toman=int(body.price),
+                         expected_offer_revision=body.revision)
+    target = BillingActor(account_owner(recipient[0]), None, recipient[0])
+    submit_order(order, key, request, target, gift=(payer["id"], body.recipient))
+    return {"ok":True}
+
+
+def submit_order(body, idempotency_key, request, actor, consent=None, gift=None):
     owner = actor.owner
-    if body.payment_method not in ("CARD_TO_CARD", "WALLET") or body.discount_code:
+    payer = gift[0] if gift else actor.account_id
+    if body.payment_method not in ("CARD_TO_CARD", "WALLET", "ONLINE_GATEWAY") or (body.discount_code and body.expected_price_toman is None):
         raise HTTPException(422, "Unsupported payment method or discount")
     with_wallet = body.payment_method == "WALLET"
+    with_gateway = body.payment_method == "ONLINE_GATEWAY"
     if with_wallet and not actor.account_id:
         raise HTTPException(401)
     key = str(idempotency_key)
     with transaction(write=False) as db:
         if previous := replay_order(db, actor, key, body):
             return previous
+    gateway = gateway_config() if with_gateway else None
+    if with_gateway and (gateway is None or not gateway.enabled):
+        raise HTTPException(503, "GATEWAY_UNAVAILABLE")
     if actor.is_guest:
         ensure_guest_checkout()
     else:
@@ -680,6 +1210,28 @@ def create_order(body: OrderRequest, idempotency_key: Annotated[UUID, Header()],
     with transaction() as db:
         if previous := replay_order(db, actor, key, body):
             return previous
+        if gift:
+            if not studio.latest(db)[1].gifts or db.execute(
+                    "SELECT 1 FROM gift_log WHERE payer=? AND (request_key=? OR (recipient=? AND created>?))",
+                    (payer,key,owner,now()-studio.DAY)).fetchone():
+                raise HTTPException(409, "GIFT_UNAVAILABLE")
+        if consent:
+            original, nonce, expiry = consent
+            if (not studio.latest(db)[1].autopay or
+                    not db.execute("SELECT 1 FROM renewal_rules WHERE original=? AND nonce=? AND mode='wallet'",
+                               (original, nonce)).fetchone() or account.get("status") != "active" or
+                    account.get("note") != "PasarGuard Plus order " + original or not account.get("expire") or
+                    provisioning.expiration_ms(account["expire"]) != expiry or now() >= expiry):
+                raise HTTPException(409, "CONSENT_CHANGED")
+            renewal_source(db, actor.account_id, original)
+            if db.execute("""SELECT 1 FROM orders WHERE json_extract(details,'$.renewal_target')=?
+                AND ((status='APPROVED' AND created>=?) OR status='PENDING_REVIEW'
+                    OR (status='AWAITING_RECEIPT' AND expires>?))""", (actor.subscriber, now()-studio.DAY, now())).fetchone():
+                raise HTTPException(409, "RECENT_RENEWAL")
+        if not studio.allowed(studio.latest(db)[1], body.payment_method):
+            raise HTTPException(409, "SALES_PAUSED")
+        if with_gateway and gateway_config(db) != gateway:
+            raise HTTPException(409, "GATEWAY_UNAVAILABLE")
         current = now()
         recent = db.execute(
             "SELECT count(*) FROM orders WHERE owner=? AND created>?",
@@ -695,16 +1247,31 @@ def create_order(body: OrderRequest, idempotency_key: Annotated[UUID, Header()],
             ).fetchone()
             pending = db.execute(
                 """SELECT 1 FROM orders WHERE owner=? AND (
-                   (status='AWAITING_RECEIPT' AND expires>?) OR status='PENDING_REVIEW')""", (owner, current),
+                   (status='AWAITING_RECEIPT' AND expires>?) OR (
+                       status='PENDING_REVIEW' AND (
+                           COALESCE(json_extract(details, '$.payment_method'), 'CARD_TO_CARD')<>'ONLINE_GATEWAY'
+                           OR expires>?
+                       )
+                   ))""", (owner, current, current),
             ).fetchone()
             if budget[0] >= 120 or budget[1] >= 5 or pending:
                 raise HTTPException(429)
-        config = catalog(db)
+        config = catalog(db, require_card=not (with_gateway or with_wallet))
         plan = next((p for p in sale_plans(db, config) if p["id"] == body.plan_id), None)
         if plan is None:
             raise HTTPException(404)
         if plan["category"] != "RENEW":
             raise HTTPException(422)
+        price = plan["price_toman"]
+        if body.discount_code:
+            quote = reward_quote(db, owner, plan, body.discount_code.upper())
+            if not quote["valid"] or (with_gateway and gateway.mode == "sandbox"):
+                raise HTTPException(409, "DISCOUNT_UNAVAILABLE")
+            price -= quote["discount_amount_toman"]
+        if body.expected_price_toman is not None and body.expected_price_toman != price:
+            raise HTTPException(409, "PRICE_CHANGED")
+        if body.expected_offer_revision is not None and body.expected_offer_revision != offer_revision(plan):
+            raise HTTPException(409, "OFFER_CHANGED")
         if not actor.is_guest:
             try:
                 changes, _ = provisioning.renewal_changes(account, plan, current)
@@ -712,12 +1279,11 @@ def create_order(body: OrderRequest, idempotency_key: Annotated[UUID, Header()],
                 raise HTTPException(503, "RENEWAL_UNAVAILABLE") from None
             if not any(account.get(key) != value for key, value in changes.items()):
                 raise HTTPException(409, "RENEWAL_NOT_APPLICABLE")
-        price = plan["price_toman"]
-        if with_wallet:
-            if wallet_balance(db, actor.account_id) < price:
+        if with_gateway or with_wallet:
+            if with_wallet and wallet_balance(db, payer) < price:
                 raise HTTPException(409, "INSUFFICIENT_WALLET")
-            # Wallet orders cannot match a positive bank deposit. The amount column remains
-            # unique for existing installations. Display and ledgers use the debit amount.
+            # These orders must not match incoming bank deposits. The unique amount
+            # column holds a negative marker; the public amount comes from the order.
             lowest = db.execute("SELECT MIN(amount) FROM orders").fetchone()[0]
             amount = min(lowest or 0, 0) - 1
         else:
@@ -735,6 +1301,10 @@ def create_order(body: OrderRequest, idempotency_key: Annotated[UUID, Header()],
             "destination_card": config["destination_card"],
             "subscriber": actor.subscriber or "خرید اشتراک جدید",
         }
+        if body.discount_code:
+            details.update(discount_code=quote["code"], discount_toman=quote["discount_amount_toman"])
+        if plan.get("campaign_id"):
+            details.update(campaign_id=plan["campaign_id"], discount_toman=plan["old_price_toman"] - price)
         details["purchased_plan"] = {key: plan[key] for key in ("duration_days", "data_limit_gb", "max_devices")}
         if actor.is_guest:
             details["new_subscription"] = True
@@ -748,6 +1318,9 @@ def create_order(body: OrderRequest, idempotency_key: Annotated[UUID, Header()],
             details["renewal_target"] = actor.subscriber
         if with_wallet:
             details["wallet_paid_toman"] = price
+        if with_gateway:
+            details["gateway_sandbox"] = gateway.mode == "sandbox"
+            details["destination_card"] = dict.fromkeys(config["destination_card"], "")
         order_id = uuid4().hex
         db.execute("INSERT INTO orders VALUES (?,?,?,?,?,?,?,?)", (
             order_id, owner, key, amount, "AWAITING_RECEIPT", current,
@@ -755,10 +1328,270 @@ def create_order(body: OrderRequest, idempotency_key: Annotated[UUID, Header()],
         ))
         if actor.is_guest:
             db.execute("INSERT INTO guest_reservations VALUES (?,?,?)", (order_id, source, current))
+        if with_gateway:
+            db.execute("INSERT INTO tetrapay_payments (order_id, mode) VALUES (?, ?)", (order_id, gateway.mode))
         if with_wallet:
-            db.execute("INSERT INTO wallet_debits VALUES (?, ?, ?, ?)", (order_id, actor.account_id, price, current))
+            db.execute("INSERT INTO wallet_debits VALUES (?, ?, ?, ?)", (order_id, payer, price, current))
             decide(db, order_id, "APPROVED", "WALLET_PAID")
+            if gift:
+                db.execute("INSERT INTO gift_log VALUES (?,?,?,?,?)", (payer,key,owner,order_id,current))
+                for uid, text in [(payer, f"هدیه به {gift[1]} · {price:,} تومان از کیف پول · {order_id}"),
+                                  (actor.account_id, "یک اشتراک هدیه گرفتید. از بخش سفارش‌ها آن را باز کنید.")]:
+                    db.execute("INSERT INTO club_notes VALUES(?,?,?,?,?)",(uuid4().hex,uid,text,0,current))
         return present(db.execute("SELECT * FROM orders WHERE id=?", (order_id,)).fetchone())
+
+
+TETRAPAY_MAX_WEBHOOK = 16 * 1024
+TETRAPAY_TOKEN = re.compile(r"[A-Za-z0-9_-]{1,128}")
+TETRAPAY_RETURN_PATH = "/v1/billing/tetrapay/return"
+TETRAPAY_WEBHOOK_PATH = "/v1/billing/tetrapay/webhook"
+
+
+def tetrapay_order(db, order_id, owner=None):
+    query = """SELECT o.*, g.mode AS gateway_mode, g.token AS gateway_token,
+                      g.payment_url, g.payable_rials, g.start_after, g.verify_after
+               FROM tetrapay_payments g JOIN orders o ON o.id=g.order_id
+               WHERE o.id=?"""
+    row = db.execute(query if owner is None else query + " AND o.owner=?",
+                     (order_id,) if owner is None else (order_id, owner)).fetchone()
+    if row is None:
+        raise HTTPException(404)
+    return row
+
+
+def gateway_config_for(db, mode):
+    config = gateway_config(db)
+    if config is None or config.mode != mode:
+        raise HTTPException(503, "GATEWAY_UNAVAILABLE")
+    return config
+
+
+def gateway_rials(value):
+    # The v1 response represents rial amounts as strings, including all fees.
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{1,16}", value):
+        raise HTTPException(502, "GATEWAY_INVALID_RESULT")
+    return int(value)
+
+
+def validate_gateway_order(row, result):
+    details = json.loads(row["details"])
+    base_rials = details["base_price_toman"] * 10
+    if (("sandbox" in result and result["sandbox"] is not (row["gateway_mode"] == "sandbox"))
+            or result.get("token") != row["gateway_token"]
+            or result.get("order_id") != row["id"]
+            or result.get("currency", "IRR") != "IRR"
+            or gateway_rials(result.get("amount")) != base_rials
+            or gateway_rials(result.get("payable_amount")) != row["payable_rials"]):
+        raise HTTPException(409, "GATEWAY_PAYMENT_MISMATCH")
+    return base_rials
+
+
+def apply_gateway_result(db, row, result):
+    base_rials = validate_gateway_order(row, result)
+    status = result.get("status")
+    if status not in ("created", "pending", "paid", "expired"):
+        raise HTTPException(502, "GATEWAY_INVALID_RESULT")
+    if row["status"] in ("APPROVED", "REJECTED"):
+        return
+    if status == "paid":
+        if (row["payable_rials"] < base_rials
+                or result.get("partial", False) is not False
+                or gateway_rials(result.get("received_amount")) != row["payable_rials"]):
+            # A provider-approved partial transfer cannot buy the full service.
+            raise HTTPException(409, "GATEWAY_PAYMENT_MISMATCH")
+        sandbox = row["gateway_mode"] == "sandbox"
+        payment_checks.finish(db, row["id"], now(), "DONE")
+        decide(db, row["id"], "APPROVED", "TETRAPAY_TEST_PAID" if sandbox else "TETRAPAY_PAID",
+               provision=not sandbox)
+    elif status == "expired":
+        payment_checks.finish(db, row["id"], now(), "DONE")
+        db.execute("UPDATE orders SET status='EXPIRED' WHERE id=?", (row["id"],))
+    elif status == "pending" and row["status"] == "AWAITING_RECEIPT":
+        db.execute("UPDATE orders SET status='PENDING_REVIEW' WHERE id=?", (row["id"],))
+
+
+@app.post("/v1/billing/orders/{order_id}/gateway")
+def start_gateway_checkout(order_id: str, actor=Depends(billing_actor)):
+    with transaction() as db:
+        row = tetrapay_order(db, order_id, actor.owner)
+        current = now()
+        if row["status"] not in ("AWAITING_RECEIPT", "PENDING_REVIEW") or row["expires"] <= current:
+            raise HTTPException(409, "GATEWAY_LINK_CLOSED")
+        config = gateway_config_for(db, row["gateway_mode"])
+        target = json.loads(row["details"]).get("renewal_target")
+        if target and db.execute(
+            "SELECT 1 FROM customer_refunds WHERE 'pg_' || substr(order_id,1,28)=?", (target,),
+        ).fetchone():
+            raise HTTPException(409, "SUBSCRIPTION_CANCELLED")
+        if db.execute("SELECT 1 FROM verification_queue WHERE order_id=? AND outcome='REVIEW'",
+                      (order_id,)).fetchone():
+            raise HTTPException(409, "GATEWAY_PAYMENT_MISMATCH")
+        if row["payment_url"]:
+            return JSONResponse({"payment_url": row["payment_url"]}, headers=CHECKOUT_HEADERS)
+        if row["start_after"] > current:
+            raise HTTPException(429, "GATEWAY_RETRY", headers={"Retry-After": "10"})
+        # The provider deduplicates create requests by order ID and amount. Lease the
+        # local start to limit concurrent calls without holding a SQLite write lock.
+        db.execute("UPDATE tetrapay_payments SET start_after=? WHERE order_id=?", (current + 10_000, order_id))
+        amount = json.loads(row["details"])["base_price_toman"] * 10
+
+    origin = setting("BILLING_PUBLIC_URL")
+    try:
+        result = tetrapay.create(config, order_id, amount, origin + TETRAPAY_RETURN_PATH,
+                                 origin + TETRAPAY_WEBHOOK_PATH)
+    except tetrapay.TetraPayError:
+        raise HTTPException(503, "GATEWAY_UNAVAILABLE") from None
+    token = result.get("token")
+    payable = gateway_rials(result.get("payable_amount"))
+    url = result.get("payment_url")
+    if (not isinstance(token, str) or TETRAPAY_TOKEN.fullmatch(token) is None
+            or not isinstance(url, str)
+            or gateway_rials(result.get("amount")) != amount or payable < amount):
+        raise HTTPException(502, "GATEWAY_INVALID_RESULT")
+    expiry = result.get("expires_at")
+    if not isinstance(expiry, str) or not expiry:
+        raise HTTPException(502, "GATEWAY_INVALID_RESULT")
+    try:
+        expires = expiration_ms(expiry)
+    except provisioning.PanelError:
+        raise HTTPException(502, "GATEWAY_INVALID_RESULT") from None
+
+    with transaction() as db:
+        row = tetrapay_order(db, order_id, actor.owner)
+        taken = db.execute("SELECT order_id FROM tetrapay_payments WHERE token=?", (token,)).fetchone()
+        if ((row["gateway_token"] and row["gateway_token"] != token)
+                or (taken and taken["order_id"] != order_id)):
+            raise HTTPException(409, "GATEWAY_PAYMENT_MISMATCH")
+        if not row["gateway_token"]:
+            db.execute("""UPDATE tetrapay_payments SET token=?, payment_url=?, payable_rials=?
+                          WHERE order_id=?""", (token, url, payable, order_id))
+            db.execute("UPDATE orders SET expires=? WHERE id=?", (expires, order_id))
+            payment_checks.enqueue(db, order_id, now())
+        # Persist an already-expired provider link too. A delayed signed payment can
+        # still be matched to this order even when the link can no longer be opened.
+        expired = expires <= now()
+    if expired:
+        raise HTTPException(409, "GATEWAY_LINK_CLOSED")
+    return JSONResponse({"payment_url": url}, headers=CHECKOUT_HEADERS)
+
+
+def process_verification_job():
+    with transaction(write=False) as db:
+        order_id = payment_checks.due(db, now())
+    if not order_id:
+        return
+    try:
+        verify_gateway_order(order_id, automatic=True)
+    except HTTPException:
+        # Retry provider outages with backoff. Invalid payment evidence needs review.
+        return
+
+
+def verify_gateway_order(order_id, owner=None, *, automatic=False):
+    with transaction() as db:
+        current = now()
+        if automatic and payment_checks.due(db, current) != order_id:
+            return
+        row = tetrapay_order(db, order_id, owner)
+        if (row["status"] in ("APPROVED", "REJECTED") or not row["gateway_token"]
+                or row["verify_after"] > current):
+            return payment_checks.describe(db, [present(row)], current)[0]
+        token = row["gateway_token"]
+        db.execute("UPDATE tetrapay_payments SET verify_after=? WHERE order_id=?", (current + 10_000, order_id))
+        payment_checks.reserve(db, order_id, current)
+    try:
+        # Release the SQLite write lock before contacting the payment provider.
+        with transaction(write=False) as db:
+            config = gateway_config_for(db, row["gateway_mode"])
+        try:
+            result = tetrapay.verify(config, token)
+        except tetrapay.TetraPayError:
+            raise HTTPException(503, "GATEWAY_UNAVAILABLE") from None
+        with transaction() as db:
+            apply_gateway_result(db, tetrapay_order(db, order_id, owner), result)
+            payment_checks.finish(db, order_id, now(), "WAIT")
+            return payment_checks.describe(db, [present(tetrapay_order(db, order_id, owner))], now())[0]
+    except HTTPException as error:
+        with transaction() as db:
+            action = "RETRY" if error.status_code == 503 else "REVIEW"
+            payment_checks.finish(db, order_id, now(), action)
+        raise
+
+
+@app.post("/v1/billing/orders/{order_id}/gateway/verify")
+def verify_gateway_checkout(order_id: str, actor=Depends(billing_actor)):
+    order = verify_gateway_order(order_id, actor.owner)
+    return JSONResponse(order, headers=CHECKOUT_HEADERS)
+
+
+@app.get(TETRAPAY_RETURN_PATH)
+def tetrapay_return(token: str = Query(default="", max_length=128)):
+    order_id = None
+    if TETRAPAY_TOKEN.fullmatch(token):
+        with transaction(write=False) as db:
+            row = db.execute("SELECT order_id FROM tetrapay_payments WHERE token=?", (token,)).fetchone()
+        if row:
+            order_id = row["order_id"]
+            try:
+                # The callback's status query parameter is deliberately ignored.
+                verify_gateway_order(order_id)
+            except HTTPException:
+                # The user can retry in the app. A signed webhook can settle the
+                # same order independently of this browser request.
+                pass
+    app_link = "pasarguardvpn://payment/callback"
+    if order_id and re.fullmatch(r"[a-f0-9]{32}", order_id):
+        app_link += "?order_id=" + order_id
+    return HTMLResponse(
+        '<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        '<title>پیگیری پرداخت</title><main><h1>پیگیری سفارش</h1>'
+        '<p>برای مشاهدهٔ نتیجهٔ تأیید پرداخت، به برنامه برگردید.</p>'
+        f'<p><a href="{app_link}">بازگشت به برنامه</a></p>'
+        '<p>برای خرید از سایت، سفارش را در <a href="/customer">حساب کاربری</a> یا '
+        '<a href="/renew">بخش تمدید با لینک</a> پیگیری کنید. پس از پرداخت دوباره واریز نکنید.</p></main></html>',
+        headers=CHECKOUT_HEADERS,
+    )
+
+
+@app.post(TETRAPAY_WEBHOOK_PATH, status_code=204)
+async def tetrapay_webhook(request: IncomingRequest):
+    config = await asyncio.to_thread(gateway_config)
+    if config is None:
+        raise HTTPException(503, "GATEWAY_UNAVAILABLE")
+    raw = bytearray()
+    async for chunk in request.stream():
+        if len(raw) + len(chunk) > TETRAPAY_MAX_WEBHOOK:
+            raise HTTPException(413, "GATEWAY_WEBHOOK_TOO_LARGE")
+        raw.extend(chunk)
+    try:
+        event = tetrapay.webhook(config, bytes(raw), request.headers.get("X-TetraPay-Signature", ""),
+                                request.headers.get("X-TetraPay-Event-Id", ""))
+    except tetrapay.TetraPayError:
+        raise HTTPException(401, "GATEWAY_WEBHOOK_INVALID") from None
+    if (event.get("sandbox", False) is not (config.mode == "sandbox")
+            or event.get("event") != "payment.paid" or event.get("status") != "paid"
+            or request.headers.get("X-TetraPay-Event") != "payment.paid"):
+        raise HTTPException(409, "GATEWAY_PAYMENT_MISMATCH")
+
+    def record():
+        order_id = event.get("order_id")
+        if not isinstance(order_id, str) or not re.fullmatch(r"[a-f0-9]{32}", order_id):
+            raise HTTPException(404)
+        with transaction() as db:
+            row = tetrapay_order(db, order_id)
+            if row["gateway_mode"] != config.mode:
+                raise HTTPException(409, "GATEWAY_PAYMENT_MISMATCH")
+            if not row["gateway_token"]:
+                # Provider retries on failure. Never attach an unknown token to an
+                # order merely because an event arrived before create completed.
+                raise HTTPException(503, "GATEWAY_RETRY")
+            apply_gateway_result(db, row, event)
+
+    await asyncio.to_thread(record)
+    return Response(status_code=204, headers=CHECKOUT_HEADERS)
+
+
 
 
 @app.get("/v1/billing/orders")
@@ -772,7 +1605,7 @@ def list_orders(limit: int = 50, status: str = "", actor=Depends(billing_actor))
                ORDER BY created DESC, id DESC LIMIT ?""",
             (actor.owner, status, now(), status, min(max(limit, 1), 100)),
         )
-        return {"orders": [present(row) for row in rows]}
+        return {"orders": payment_checks.describe(db, [present(row) for row in rows], now())}
 
 
 @app.get("/v1/billing/orders/{order_id}")
@@ -782,7 +1615,7 @@ def get_order(order_id: str, actor=Depends(billing_actor)):
         row = db.execute("SELECT * FROM orders WHERE id=? AND owner=?", (order_id, owner)).fetchone()
         if not row:
             raise HTTPException(404)
-        return present(row)
+        return payment_checks.describe(db, [present(row)], now())[0]
 
 
 @app.get("/v1/billing/orders/{order_id}/subscription")
@@ -875,7 +1708,7 @@ def bank_webhook(body: BankMessage, x_webhook_secret: str = Header(default="")):
         latest_creation = received if sms_minute is None else min(received, sms_minute + MINUTE_MS - 1)
         row = db.execute(
             """SELECT id FROM orders WHERE amount=? AND status IN ('AWAITING_RECEIPT','PENDING_REVIEW')
-               AND created<=? AND expires>?""", (amount, latest_creation, received)
+               AND created<=? AND expires>? AND COALESCE(json_extract(details,'$.payment_method'),'CARD_TO_CARD')='CARD_TO_CARD'""", (amount, latest_creation, received)
         ).fetchone()
         order_id = row["id"] if row else None
         db.execute("INSERT INTO deposits VALUES (?,?,?,?)", (digest, amount, received, order_id))
@@ -884,14 +1717,19 @@ def bank_webhook(body: BankMessage, x_webhook_secret: str = Header(default="")):
         return {"result": "matched" if order_id else "no_match"}
 
 
-def decide(db, order_id, status, audit, reason=None):
+def decide(db, order_id, status, audit, reason=None, *, provision=True):
     timestamp = now()
     row = db.execute("SELECT details FROM orders WHERE id=?", (order_id,)).fetchone()
     details = json.loads(row["details"])
     details["reviewed_at_ms"] = timestamp
+    if status == "APPROVED" and audit not in ("WALLET_PAID", "TETRAPAY_TEST_PAID"):
+        details["verification_state"] = {
+            "SMS_APPROVED": "BANK_CONFIRMED", "TETRAPAY_PAID": "GATEWAY_CONFIRMED"
+        }.get(audit, "ADMIN_CONFIRMED")
     if audit == "ADMIN_REJECTED" and reason:
         details["rejection_reason_fa"] = reason
-    if status == "APPROVED" and (details.get("new_subscription") or details.get("renewal_target")):
+    if provision and status == "APPROVED" and (details.get("new_subscription") or details.get("renewal_target")):
+        studio.milestone_bonus(db,order_id,details)
         details["activation_status"] = "PENDING"
         db.execute("INSERT OR IGNORE INTO provisioning_jobs (order_id, next_run) VALUES (?, ?)", (order_id, timestamp))
     db.execute("UPDATE orders SET status=?, details=? WHERE id=?", (status, json.dumps(details), order_id))
@@ -988,9 +1826,10 @@ def account_owner(account_id):
 
 def wallet_balance(db, account_id):
     return db.execute("""SELECT
+        (SELECT COALESCE(SUM(amount), 0) FROM manual_credit WHERE customer_id=?) +
         (SELECT COALESCE(SUM(amount), 0) FROM wallet_entries WHERE customer_id=?) -
         (SELECT COALESCE(SUM(amount), 0) FROM wallet_debits WHERE customer_id=?)
-    """, (account_id, account_id)).fetchone()[0]
+    """, (account_id, account_id, account_id)).fetchone()[0]
 
 
 @app.get("/v1/customer/wallet")
@@ -1056,7 +1895,7 @@ def cancellation_orders(db, order_id, customer_id, current):
     if order["status"] != "APPROVED" or not order["ready"]:
         raise HTTPException(409, "SUBSCRIPTION_NOT_READY")
     details = json.loads(order["details"])
-    if not details.get("new_subscription"):
+    if not details.get("new_subscription") or details.get("gateway_sandbox"):
         raise HTTPException(404)
     started = details.get("activation_started_at_ms") or details["reviewed_at_ms"]
     if db.execute("SELECT 1 FROM customer_refunds WHERE order_id=?", (order_id,)).fetchone():
@@ -1066,7 +1905,8 @@ def cancellation_orders(db, order_id, customer_id, current):
     for renewal in renewals:
         item = json.loads(renewal["details"])
         if (renewal["status"] == "PENDING_REVIEW"
-                or (renewal["status"] == "AWAITING_RECEIPT" and renewal["expires"] > current)):
+                or (renewal["status"] == "AWAITING_RECEIPT"
+                    and (renewal["expires"] > current or renewal["gateway_in_flight"]))):
             raise HTTPException(409, "RENEWAL_IN_PROGRESS")
         if renewal["status"] == "APPROVED":
             if item.get("activation_status") != "READY":
@@ -1086,8 +1926,7 @@ def estimate_refund(order_id, records, timestamp):
         expire = provisioning.refund_account(order_id, provision_config()).get("expire")
         if expiration_ms(expire) <= now():
             raise HTTPException(409, "SUBSCRIPTION_EXPIRED")
-        total = refundable_amount(details.get("wallet_paid_toman", details.get("reconciled_amount", order["amount"])),
-                                  details, timestamp, expire)
+        total = refundable_amount(public_order_amount(details, order["amount"]), details, timestamp, expire)
         for renewal in renewals:
             if renewal["status"] == "APPROVED":
                 total += refundable_amount(renewal["amount"], json.loads(renewal["details"]), timestamp, expire)
@@ -1152,7 +1991,9 @@ def cancel_customer_subscription(order_id: str, request: IncomingRequest, body: 
 
 
 def admin_session_digest(token):
-    return secret_digest("admin-session:" + setting("ADMIN_PASSWORD") + ":" + token)
+    factors = [os.getenv(name, "") for name in ("ADMIN_TOTP_SECRET","ANALYST_PASSWORD","ANALYST_TOTP_SECRET")]
+    extra = json.dumps(factors) if any(factors) else ""
+    return secret_digest("admin-session:" + setting("ADMIN_PASSWORD") + extra + ":" + token)
 
 
 def active_admin_session(request):
@@ -1162,15 +2003,23 @@ def active_admin_session(request):
     digest = admin_session_digest(token)
     with transaction(write=False) as db:
         session = db.execute(
-            "SELECT 1 FROM admin_sessions WHERE digest=? AND expires>?", (digest, now()),
+            """SELECT coalesce(i.name,'admin') FROM admin_sessions s
+               LEFT JOIN admin_identity i USING(digest)
+               WHERE digest=? AND expires>?""", (digest, now()),
         ).fetchone()
-        return digest if session else None
+        if session:
+            request.state.admin_role = session[0]
+            return digest
+        return None
 
 
 def administrator(request: IncomingRequest):
     digest = active_admin_session(request)
     if digest is None:
         raise HTTPException(401)
+    if request.state.admin_role != "admin" and not (
+            request.method == "GET" and request.url.path == "/admin/api/overview"):
+        raise HTTPException(403)
     return digest
 
 
@@ -1178,10 +2027,30 @@ def log_admin_activity(db, action, timestamp):
     db.execute("INSERT INTO admin_activity (action, timestamp) VALUES (?, ?)", (action, timestamp))
 
 
+ADMIN_ASSETS = {
+    "/admin/dashboard.css": "admin.css",
+    "/admin/utilities.css": "admin-utilities.css",
+    "/admin/reui.css": "admin-reui.css",
+    "/admin/dashboard.js": "admin.js",
+    "/admin/login.js": "admin-login.js",
+}
+ADMIN_REVISIONS = {
+    url: hashlib.sha256((WEB / filename).read_bytes()).hexdigest()[:16]
+    for url, filename in ADMIN_ASSETS.items()
+}
+
+
+def admin_html(filename):
+    html = (WEB / filename).read_text(encoding="utf-8")
+    for url, revision in ADMIN_REVISIONS.items():
+        html = html.replace(f'"{url}"', f'"{url}?v={revision}"')
+    return html
+
+
 def login_page(message="", status_code=200, headers=None):
-    html = (WEB / "admin-login.html").read_text(encoding="utf-8")
+    html = admin_html("admin-login.html")
     if message:
-        html = html.replace("<!-- login-error -->", f'<p class="login-error" role="alert">{message}</p>')
+        html = html.replace("<!-- login-error -->", f'<p class="login-error" role="alert">{escape(message)}</p>')
     return HTMLResponse(html, status_code=status_code, headers={**ADMIN_HEADERS, **(headers or {})})
 
 
@@ -1194,12 +2063,14 @@ def admin_login(request: IncomingRequest):
 
 @app.post("/admin/login")
 def create_admin_session(request: IncomingRequest, username: str = Form(max_length=128),
-                         password: str = Form(max_length=4096)):
+                         password: str = Form(max_length=4096), otp: str = Form("", max_length=12)):
     verify_admin_origin(request)
     source = reservation_source(request)
     current = now()
     valid = hmac.compare_digest(password.encode(), setting("ADMIN_PASSWORD").encode())
-    valid = hmac.compare_digest(username.encode(), b"admin") and valid
+    analyst = os.getenv("ANALYST_PASSWORD", "")
+    valid = (username == "admin" and valid) or (
+        username == "analyst" and len(analyst) >= 24 and hmac.compare_digest(analyst.encode(), password.encode()))
     with transaction() as db:
         db.execute("DELETE FROM admin_login_attempts WHERE expires<=?", (current,))
         attempt = db.execute(
@@ -1209,7 +2080,7 @@ def create_admin_session(request: IncomingRequest, username: str = Form(max_leng
             retry = (attempt["expires"] - current + 999) // 1000
             return login_page("تعداد تلاش‌ها زیاد بود. پس از چند دقیقه دوباره امتحان کنید.", 429,
                               {"Retry-After": str(retry)})
-        if not valid:
+        if not valid or not safeguards.verify(db, otp, current, username):
             db.execute(
                 """INSERT INTO admin_login_attempts VALUES (?, 1, ?) ON CONFLICT(source)
                    DO UPDATE SET failures=failures+1""",
@@ -1224,7 +2095,8 @@ def create_admin_session(request: IncomingRequest, username: str = Form(max_leng
         db.execute("DELETE FROM admin_sessions WHERE expires<=?", (current,))
         db.execute("INSERT INTO admin_sessions VALUES (?, ?)",
                    (admin_session_digest(token), current + ADMIN_SESSION_SECONDS * 1000))
-        log_admin_activity(db, "LOGIN", current)
+        db.execute("INSERT INTO admin_identity VALUES(?,?)", (admin_session_digest(token),username))
+        log_admin_activity(db, "LOGIN" if username=="admin" else "ANALYST_LOGIN", current)
     response = RedirectResponse("/admin", status_code=303)
     response.set_cookie(ADMIN_COOKIE, token, max_age=ADMIN_SESSION_SECONDS, secure=True, httponly=True,
                         samesite="strict", path="/")
@@ -1248,7 +2120,7 @@ def admin_logout(request: IncomingRequest):
 def dashboard(request: IncomingRequest):
     if not active_admin_session(request):
         return RedirectResponse("/admin/login", status_code=303)
-    return FileResponse(WEB / "admin.html", headers=ADMIN_HEADERS)
+    return HTMLResponse(admin_html("admin.html"), headers=ADMIN_HEADERS)
 
 
 @app.get("/admin/dashboard.css")
@@ -1259,6 +2131,11 @@ def dashboard_styles():
 @app.get("/admin/utilities.css")
 def admin_utilities():
     return FileResponse(WEB / "admin-utilities.css", media_type="text/css", headers=ADMIN_HEADERS)
+
+
+@app.get("/admin/reui.css")
+def admin_reui_styles():
+    return FileResponse(WEB / "admin-reui.css", media_type="text/css", headers=ADMIN_HEADERS)
 
 
 @app.get("/admin/login.js")
@@ -1309,7 +2186,7 @@ def request_panel_update(request: IncomingRequest, body: PanelUpdateRequest):
 
 
 @admin.get("/api/overview")
-def admin_overview(days: int = 7):
+def admin_overview(request: IncomingRequest, days: int = 7):
     if days not in (7, 30):
         raise HTTPException(422)
     current = now()
@@ -1319,14 +2196,18 @@ def admin_overview(days: int = 7):
     boundaries = [int((today - timedelta(days=i)).timestamp() * 1000) for i in range(days - 1, -2, -1)]
     with transaction(write=False) as db:
         approved = db.execute(
-            """SELECT COALESCE(json_extract(o.details, '$.wallet_paid_toman'), json_extract(o.details, '$.reconciled_amount'), o.amount) AS amount,
+            """SELECT COALESCE(CASE WHEN json_extract(o.details, '$.payment_method')='ONLINE_GATEWAY'
+                      THEN json_extract(o.details, '$.base_price_toman') END,
+                      json_extract(o.details, '$.wallet_paid_toman'), json_extract(o.details, '$.reconciled_amount'), o.amount) AS amount,
                       d.timestamp, d.decision FROM decisions d
                JOIN orders o ON o.id=d.order_id
                WHERE d.timestamp>=? AND d.timestamp<=?
-               AND d.decision IN ('SMS_APPROVED', 'ADMIN_APPROVED', 'ADMIN_MATCHED', 'WALLET_PAID') AND o.status='APPROVED'""",
+               AND d.decision IN ('SMS_APPROVED', 'ADMIN_APPROVED', 'ADMIN_MATCHED', 'WALLET_PAID', 'TETRAPAY_PAID')
+               AND o.status='APPROVED'""",
             (boundaries[0], current),
         ).fetchall()
-        pending = db.execute("SELECT count(*) FROM orders WHERE status='PENDING_REVIEW'").fetchone()[0]
+        pending = db.execute("""SELECT count(*) FROM orders WHERE status='PENDING_REVIEW'
+            AND COALESCE(json_extract(details, '$.payment_method'), 'CARD_TO_CARD')='CARD_TO_CARD'""").fetchone()[0]
         unmatched = db.execute(
             "SELECT count(*) FROM deposits WHERE order_id IS NULL AND received BETWEEN ? AND ?",
             (boundaries[0], current),
@@ -1335,44 +2216,53 @@ def admin_overview(days: int = 7):
             "SELECT * FROM orders ORDER BY created DESC, id DESC LIMIT 6"
         )]
         review_queue = [present(row, admin=True) for row in db.execute(
-            "SELECT * FROM orders WHERE status='PENDING_REVIEW' ORDER BY created, id LIMIT 4"
+            """SELECT * FROM orders WHERE status='PENDING_REVIEW'
+               AND COALESCE(json_extract(details, '$.payment_method'), 'CARD_TO_CARD')='CARD_TO_CARD'
+               ORDER BY created, id LIMIT 4"""
         )]
         card = destination_card(db)
         activating = db.execute("SELECT count(*) FROM provisioning_jobs WHERE ready=0").fetchone()[0]
         oldest = db.execute("""SELECT MIN(COALESCE(json_extract(details, '$.submitted_at_ms'), created))
-                               FROM orders WHERE status='PENDING_REVIEW'""").fetchone()[0]
+                               FROM orders WHERE status='PENDING_REVIEW'
+                               AND COALESCE(json_extract(details, '$.payment_method'), 'CARD_TO_CARD')='CARD_TO_CARD'""").fetchone()[0]
         oldest_activation = db.execute("""SELECT MIN(COALESCE(json_extract(details, '$.reviewed_at_ms'), created))
                                           FROM provisioning_jobs j JOIN orders o ON o.id=j.order_id
                                           WHERE j.ready=0""").fetchone()[0]
         awaiting = db.execute(
-            "SELECT count(*) FROM orders WHERE status='AWAITING_RECEIPT' AND expires>?", (current,),
+            """SELECT count(*) FROM orders WHERE status='AWAITING_RECEIPT' AND expires>?
+               AND COALESCE(json_extract(details, '$.payment_method'), 'CARD_TO_CARD')='CARD_TO_CARD'""",
+            (current,),
         ).fetchone()[0]
     series = []
     for start, end in pairwise(boundaries):
         amounts = [row["amount"] for row in approved if start <= row["timestamp"] < end]
         series.append({"start": start, "amount": sum(amounts), "count": len(amounts)})
+    analyst = request.state.admin_role != "admin"
     return {
+        "analyst": analyst,
         "series": series,
         "approved_amount": sum(row["amount"] for row in approved),
         "approved_count": len(approved),
-        "automatic_count": sum(row["decision"] in ("SMS_APPROVED", "WALLET_PAID") for row in approved),
+        "automatic_count": sum(row["decision"] in ("SMS_APPROVED", "WALLET_PAID", "TETRAPAY_PAID") for row in approved),
         "pending_count": pending,
         "activating_count": activating,
         "unmatched_count": unmatched,
-        "orders": recent_orders,
-        "review_queue": review_queue,
+        "orders": [] if analyst else recent_orders,
+        "review_queue": [] if analyst else review_queue,
         "oldest_pending_ms": oldest,
         "oldest_activation_ms": oldest_activation,
         "awaiting_count": awaiting,
-        "card_last4": card["number"][-4:],
-        "bank": card["bank"],
+        "card_last4": "" if analyst else card["number"][-4:],
+        "bank": "" if analyst else card["bank"],
         "sms_format": os.getenv("SMS_FORMAT", "account"),
         "sms_account_configured": bool(os.getenv("SMS_ACCOUNT", "")),
     }
 
 
-def filtered_orders(status, q, receipt, activation=""):
-    if (status and status not in ORDER_STATES) or receipt not in ("", "image") or activation not in ("", "pending"):
+def filtered_orders(status, q, receipt, activation="", payment_method=""):
+    if ((status and status not in ORDER_STATES) or receipt not in ("", "image")
+            or activation not in ("", "pending")
+            or payment_method not in ("", "CARD_TO_CARD", "ONLINE_GATEWAY", "WALLET")):
         raise HTTPException(422)
     search = q.strip().translate(DIGITS).lower()
     query = """
@@ -1382,6 +2272,7 @@ def filtered_orders(status, q, receipt, activation=""):
             FROM orders
         ) AS shown_orders
         WHERE (?='' OR shown_status=?)
+        AND (?='' OR COALESCE(json_extract(details, '$.payment_method'), 'CARD_TO_CARD')=?)
         AND (?='' OR json_extract(details, '$.has_receipt_image')=1)
         AND (?='' OR EXISTS (SELECT 1 FROM provisioning_jobs j WHERE j.order_id=shown_orders.id AND j.ready=0))
         AND (?='' OR instr(lower(id), ?)>0
@@ -1389,16 +2280,22 @@ def filtered_orders(status, q, receipt, activation=""):
             OR instr(lower(json_extract(details, '$.plan_title_fa')), ?)>0
             OR instr(json_extract(details, '$.tracking_number'), ?)>0)
     """
-    return query, (now(), status, status, receipt, activation, search, search, search, search, search)
+    return query, (now(), status, status, payment_method, payment_method, receipt, activation,
+                   search, search, search, search, search)
+
+
+def order_chronology(sort, *, activation=""):
+    return "created, id" if sort == "oldest" or (activation and not sort) else "created DESC, id DESC"
 
 
 @admin.get("/api/orders")
 def admin_orders(status: str = "", q: str = Query(default="", max_length=100), receipt: str = "",
-                 page: int = Query(default=1, ge=1, le=1_000_000), activation: str = ""):
-    query, values = filtered_orders(status, q, receipt, activation)
+                 page: int = Query(default=1, ge=1, le=1_000_000), activation: str = "", payment_method: str = "",
+                 sort: Literal["", "newest", "oldest"] = ""):
+    query, values = filtered_orders(status, q, receipt, activation, payment_method)
     with transaction(write=False) as db:
         total = db.execute("SELECT count(*) " + query, values).fetchone()[0]
-        ordering = "created, id" if activation else "created DESC, id DESC"
+        ordering = order_chronology(sort, activation=activation)
         rows = db.execute(
             "SELECT * " + query + f" ORDER BY {ordering} LIMIT ? OFFSET ?",
             (*values, PAGE_SIZE, (page - 1) * PAGE_SIZE),
@@ -1407,16 +2304,20 @@ def admin_orders(status: str = "", q: str = Query(default="", max_length=100), r
 
 
 @admin.get("/api/exports/orders")
-def export_orders(status: str = "", q: str = Query(default="", max_length=100), receipt: str = "", activation: str = ""):
-    query, values = filtered_orders(status, q, receipt, activation)
+def export_orders(kind: Literal["csv","xlsx"]="csv", status: str = "", q: str = Query(default="", max_length=100), receipt: str = "",
+                  activation: str = "", payment_method: str = "", sort: Literal["", "newest", "oldest"] = ""):
+    query, values = filtered_orders(status, q, receipt, activation, payment_method)
+    ordering = order_chronology(sort, activation=activation)
     output = StringIO()
     writer = csv.writer(output)
     writer.writerow(("order_id", "amount_toman", "status", "created_at_utc", "has_receipt_image"))
     with transaction(write=False) as db:
         rows = db.execute(
-            """SELECT id, COALESCE(json_extract(details, '$.wallet_paid_toman'), json_extract(details, '$.reconciled_amount'), amount) AS amount,
+            """SELECT id, COALESCE(CASE WHEN json_extract(details, '$.payment_method')='ONLINE_GATEWAY'
+                      THEN json_extract(details, '$.base_price_toman') END,
+                      json_extract(details, '$.wallet_paid_toman'), json_extract(details, '$.reconciled_amount'), amount) AS amount,
                       shown_status, created, json_extract(details, '$.has_receipt_image') AS image """
-            + query + " ORDER BY created DESC, id DESC LIMIT ?",
+            + query + f" ORDER BY {ordering} LIMIT ?",
             (*values, EXPORT_MAX_ROWS + 1),
         )
         for index, row in enumerate(rows):
@@ -1425,6 +2326,10 @@ def export_orders(status: str = "", q: str = Query(default="", max_length=100), 
             exported_id = row["id"] if re.fullmatch(r"[0-9a-f]{32}", row["id"]) else ""
             stamp = datetime.fromtimestamp(row["created"] / 1000, ZoneInfo("UTC")).isoformat()
             writer.writerow((exported_id, row["amount"], row["shown_status"], stamp, int(bool(row["image"]))))
+    if kind == "xlsx":
+        return Response(studio.xlsx(output.getvalue()),
+                        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        headers={"Content-Disposition": 'attachment; filename="donino-orders.xlsx"'})
     return Response("\ufeff" + output.getvalue(), media_type="text/csv", headers={
         "Content-Disposition": 'attachment; filename="pasarguard-orders.csv"',
         "X-Content-Type-Options": "nosniff",
@@ -1454,6 +2359,103 @@ def admin_activity(kind: str = "", page: int = Query(default=1, ge=1, le=1_000_0
             (*values, PAGE_SIZE, (page - 1) * PAGE_SIZE),
         )
         return {"total": total, "page_size": PAGE_SIZE, "events": [dict(row) for row in rows]}
+
+
+def gateway_cipher():
+    key = hmac.digest(setting("BILLING_KEY").encode(), b"tetrapay-settings:v1", "sha256")
+    return Fernet(base64.urlsafe_b64encode(key))
+
+
+def gateway_config(db=None):
+    if db is None:
+        with transaction(write=False) as connection:
+            return gateway_config(connection)
+    row = db.execute("SELECT payload FROM tetrapay_settings WHERE id=1").fetchone()
+    if not row:
+        return tetrapay.config()
+    try:
+        return tetrapay.Config(**json.loads(gateway_cipher().decrypt(row["payload"])))
+    except InvalidToken:
+        # Never silently fall back to another merchant or mode after a key change.
+        raise HTTPException(503, "GATEWAY_KEY_UNAVAILABLE") from None
+
+
+@admin.get("/api/verification")
+def verification_dashboard():
+    with transaction(write=False) as db:
+        return payment_checks.dashboard(db, now())
+
+
+@admin.put("/api/verification", status_code=204)
+def change_verification(body: payment_checks.Settings, request: IncomingRequest):
+    verify_admin_origin(request)
+    with transaction() as db:
+        db.execute("UPDATE verification_settings SET enabled=? WHERE id=1", (int(body.enabled),))
+        log_admin_activity(db, "CHECKS_ENABLED" if body.enabled else "CHECKS_PAUSED", now())
+    return Response(status_code=204)
+
+
+@admin.post("/api/verification/{order_id}/check", status_code=204)
+def request_verification(order_id: str, request: IncomingRequest):
+    verify_admin_origin(request)
+    with transaction(write=False) as db:
+        row = tetrapay_order(db, order_id)
+        if not row["gateway_token"] or row["status"] not in ("AWAITING_RECEIPT", "PENDING_REVIEW"):
+            raise HTTPException(409, "CHECK_CLOSED")
+        if row["verify_after"] > now():
+            raise HTTPException(429, "CHECK_WAIT")
+    verify_gateway_order(order_id)
+    return Response(status_code=204)
+
+
+@admin.get("/api/tetrapay/status")
+def admin_tetrapay_status():
+    config = gateway_config()
+    origin = setting("BILLING_PUBLIC_URL")
+    return {"configured": config is not None, "enabled": bool(config and config.enabled),
+            "mode": config.mode if config else None, "website": origin,
+            "callback_url": origin + TETRAPAY_RETURN_PATH, "webhook_url": origin + TETRAPAY_WEBHOOK_PATH}
+
+
+@admin.put("/api/tetrapay/settings", status_code=204)
+async def save_gateway_settings(request: IncomingRequest):
+    verify_admin_origin(request)
+    # Parse privately so validation errors cannot reflect secret inputs.
+    raw = bytearray()
+    async for chunk in request.stream():
+        if len(raw) + len(chunk) > 4096:
+            raise HTTPException(413)
+        raw.extend(chunk)
+    try:
+        body = json.loads(raw)
+    except (ValueError, RecursionError):
+        raise HTTPException(422, "GATEWAY_INVALID_SETTINGS") from None
+    if (not isinstance(body, dict) or set(body) != {"mode", "enabled", "api_key", "webhook_secret"}
+            or body["mode"] not in ("live", "sandbox") or type(body["enabled"]) is not bool
+            or not all(isinstance(body[k], str) for k in ("api_key", "webhook_secret"))):
+        raise HTTPException(422, "GATEWAY_INVALID_SETTINGS")
+
+    def persist():
+        with transaction() as db:
+            previous = gateway_config(db)
+            for key, pattern in (("api_key", r"tp_live_[!-~]{8,504}"), ("webhook_secret", r"whsec_[!-~]{12,512}")):
+                value = body[key].strip()
+                if not value and previous:
+                    body[key] = getattr(previous, key)
+                elif not re.fullmatch(pattern, value):
+                    raise HTTPException(422, "GATEWAY_INVALID_SETTINGS")
+                else:
+                    body[key] = value
+            if (previous and previous.mode == "live" and body["mode"] != "live" and db.execute(
+                    """SELECT 1 FROM tetrapay_payments g JOIN orders o ON o.id=g.order_id
+                       WHERE g.mode='live' AND o.status IN ('AWAITING_RECEIPT','PENDING_REVIEW')
+                       AND (o.expires>? OR o.status='PENDING_REVIEW') LIMIT 1""", (now(),)).fetchone()):
+                raise HTTPException(409, "GATEWAY_OPEN_ORDERS")
+            payload = gateway_cipher().encrypt(json.dumps(body).encode())
+            db.execute("INSERT OR REPLACE INTO tetrapay_settings VALUES (1, ?)", (payload,))
+            log_admin_activity(db, "TETRAPAY_SETTINGS", now())
+
+    await asyncio.to_thread(persist)
 
 
 @admin.get("/api/orders/{order_id}")
@@ -1565,7 +2567,8 @@ def admin_card():
         history = db.execute(
             "SELECT previous_last4, current_last4, timestamp FROM card_changes ORDER BY id DESC LIMIT 20"
         )
-        return {"card": destination_card(db), "history": [dict(item) for item in history]}
+        return {"card": destination_card(db), "saved": [dict(row) for row in
+            db.execute("SELECT number,holder,bank FROM saved_cards ORDER BY updated DESC LIMIT 10")], "history": [dict(item) for item in history]}
 
 
 APK_LIMIT = 150 * 1024 * 1024
@@ -1833,8 +2836,14 @@ def current_app_release(platform):
 
 @app.get("/v1/app/config")
 def published_app_release(response: Response, platform: Literal["android", "ios"], version_code: int = Query(ge=0),
+                          cohort: int | None = Query(None, ge=0, le=99),
                           package_name: str = Query(max_length=160), abi: str = Query(default="", max_length=30)):
     response.headers["Cache-Control"] = "no-store"
+    with transaction(write=False) as db:
+        program = studio.latest(db)[1]
+        if platform == "android" and (program.pause_updates or
+                (program.rollout < 100 and (cohort is None or cohort >= program.rollout))):
+            return Response(status_code=204, headers={"Cache-Control": "no-store"})
     release = current_app_release(platform)
     if (not release or not release["visible"] or release["package_name"] != package_name
             or release["latest_version_code"] <= version_code):
@@ -1888,17 +2897,99 @@ class BillingPlanUpdate(BaseModel):
     sort_order: int = Field(default=0, ge=0, le=100_000)
 
 
+@admin.get("/api/rewards")
+def active_rewards():
+    with transaction(write=False) as db:
+        return [dict(row) for row in db.execute(
+            "SELECT * FROM reward_codes WHERE active=1 AND code NOT IN (SELECT code FROM club_codes) ORDER BY rowid DESC")]
+
+
+@admin.post("/api/rewards", status_code=201)
+def add_reward(body: RewardRule, request: IncomingRequest):
+    verify_admin_origin(request)
+    with transaction() as db:
+        created = db.execute("""INSERT OR IGNORE INTO reward_codes(code, percent, min_orders, max_uses)
+            VALUES (?,?,?,?)""", (body.code, body.percent, body.min_orders, body.max_uses))
+        if not created.rowcount:
+            raise HTTPException(409, "CODE_EXISTS")
+        log_admin_activity(db, "REWARD_CREATED", now())
+        return {"code": body.code}
+
+
+@admin.post("/api/rewards/{code}/stop", status_code=204)
+def stop_reward(code: str, request: IncomingRequest):
+    verify_admin_origin(request)
+    with transaction() as db:
+        db.execute("UPDATE reward_codes SET active=0 WHERE code=? AND code NOT IN (SELECT code FROM club_codes)", (code,))
+        log_admin_activity(db, "REWARD_STOPPED", now())
+    return Response(status_code=204)
+
+
+@admin.get("/api/promotions")
+def promotions_dashboard(days: int = 30):
+    if days not in (7, 30, 90):
+        raise HTTPException(422)
+    with transaction(write=False) as db:
+        plans = eligible_plans(db, {"plans": configured_plans(db)})
+        return promotions.dashboard(db, plans, now(), days, offer_revision)
+
+
+@admin.post("/api/promotions", status_code=201)
+def schedule_promotion(body: promotions.Promotion, request: IncomingRequest):
+    verify_admin_origin(request)
+    with transaction() as db:
+        plans = eligible_plans(db, {"plans": configured_plans(db)})
+        promo_id = promotions.schedule(db, body, plans, now(), offer_revision)
+        log_admin_activity(db, "PROMO_CREATED", now())
+        return {"id": promo_id}
+
+
+@admin.post("/api/promotions/{promo_id}/cancel", status_code=204)
+def stop_promotion(promo_id: str, request: IncomingRequest):
+    verify_admin_origin(request)
+    with transaction() as db:
+        current = now()
+        result = db.execute("UPDATE promotions SET cancelled=? WHERE id=? AND cancelled IS NULL AND end_ms>?",
+                            (current, promo_id, current))
+        if not result.rowcount:
+            raise HTTPException(409, "PROMO_ENDED")
+        log_admin_activity(db, "PROMO_CANCELLED", current)
+    return Response(status_code=204)
+
+
 @admin.get("/api/catalog")
 def admin_catalog():
     with transaction(write=False) as db:
         plans = configured_plans(db, include_hidden=True)
-        offered = [plan["id"] for plan in sale_plans(db, {"plans": [p for p in plans if p["visible"]]})]
+        selling = sale_plans(db, {"plans": [p for p in plans if p["visible"]]})
+        current_prices = {p["id"]: p["price_toman"] for p in selling}
+        offered = list(current_prices)
         reasons = {p["id"]: ("hidden" if not p["visible"] else "category" if p["category"] != "RENEW" else "limit")
                    for p in plans if p["id"] not in offered}
-        prices = {plan["price_toman"] for plan in plans if plan["id"] in offered}
+        prices = set(current_prices.values())
         capacity = {price: 1000 - len(reserved_amounts(db, price)) for price in prices}
         return {"plans": plans, "maximum": display_limit(db), "offered": offered, "excluded": reasons,
-                "amount_capacity": capacity}
+                "amount_capacity": capacity, "current_prices": current_prices}
+
+
+@admin.get("/api/android-storefront")
+def admin_android_storefront() -> StorefrontConfig:
+    with transaction(write=False) as db:
+        return storefront_config(db)
+
+
+@admin.put("/api/android-storefront", status_code=204)
+def save_android_storefront(body: StorefrontConfig, request: IncomingRequest):
+    verify_admin_origin(request)
+    with transaction() as db:
+        if body.featured_plan_id is not None:
+            offered = sale_plans(db, {"plans": configured_plans(db)})
+            if not any(plan["id"] == body.featured_plan_id for plan in offered):
+                raise HTTPException(422, "STOREFRONT_PLAN_NOT_OFFERED")
+        db.execute("""INSERT INTO android_storefront (id, config) VALUES (1, ?)
+                      ON CONFLICT(id) DO UPDATE SET config=excluded.config""", (body.model_dump_json(),))
+        log_admin_activity(db, "ANDROID_STOREFRONT_UPDATED", now())
+    return Response(status_code=204)
 
 
 @admin.post("/api/catalog-display")
@@ -1999,6 +3090,8 @@ def update_admin_card(body: CardUpdate, request: IncomingRequest):
         raise HTTPException(422)
     with transaction() as db:
         previous = destination_card(db)
+        db.execute("INSERT OR REPLACE INTO saved_cards VALUES (?,?,?,?)", (number,holder,bank,now()))
+        db.execute("DELETE FROM saved_cards WHERE number NOT IN (SELECT number FROM saved_cards ORDER BY updated DESC LIMIT 10)")
         if (previous["number"], previous["holder"], previous["bank"]) == (number, holder, bank):
             return Response(status_code=204)
         current = now()
@@ -2023,6 +3116,8 @@ def review(order_id: str, request: IncomingRequest, decision: str = Form(),
         raise HTTPException(422)
     with transaction() as db:
         row = db.execute("SELECT status, expires, details FROM orders WHERE id=?", (order_id,)).fetchone()
+        if row and json.loads(row["details"]).get("payment_method") == "ONLINE_GATEWAY":
+            raise HTTPException(409, "GATEWAY_MANAGED_ORDER")
         if row and receipt_revision is not None and receipt_revision != json.loads(row["details"]).get("receipt_revision", 0):
             raise HTTPException(409, "RECEIPT_CHANGED")
         required = "AWAITING_RECEIPT" if decision == "CANCEL" else "PENDING_REVIEW"
@@ -2036,5 +3131,70 @@ def review(order_id: str, request: IncomingRequest, decision: str = Form(),
 
 
 operations_service = operations.Operations(transaction, now, customers, account_owner, verify_admin_origin, log_admin_activity)
+@admin.post("/api/studio/images")
+def upload_poster(request: IncomingRequest, image: Annotated[UploadFile, File()]):
+    verify_admin_origin(request)
+    data, _ = receipt_jpeg(image)
+    poster = hashlib.sha256(data).hexdigest()
+    with transaction() as db:
+        db.execute("""DELETE FROM studio_images WHERE created<? AND NOT EXISTS (
+            SELECT 1 FROM (SELECT program FROM studio_history ORDER BY revision DESC LIMIT 10)
+            WHERE instr(program,studio_images.id)>0)""", (now()-studio.DAY,))
+        if db.execute("SELECT count(*) FROM studio_images").fetchone()[0] >= 100:
+            raise HTTPException(429)
+        db.execute("INSERT OR IGNORE INTO studio_images VALUES(?,?,?)",(poster,data,now()))
+    return {"poster":poster}
+
+
+@admin.get("/api/studio/images/{poster}")
+def preview_poster(poster: str):
+    with transaction(write=False) as db:
+        item = db.execute("SELECT image FROM studio_images WHERE id=?", (poster,)).fetchone()
+        if not item:
+            raise HTTPException(404)
+        return Response(item[0], media_type="image/jpeg", headers=ADMIN_HEADERS)
+
+
+@app.get("/v1/studio/images/{poster}")
+def published_poster(poster: str):
+    with transaction(write=False) as db:
+        if not poster or not any(story.poster == poster and (not story.until or story.until>now())
+                                 for story in studio.latest(db)[1].stories):
+            raise HTTPException(404)
+        item = db.execute("SELECT image FROM studio_images WHERE id=?", (poster,)).fetchone()
+        if not item:
+            raise HTTPException(404)
+        return Response(item[0], media_type="image/jpeg", headers={"X-Content-Type-Options": "nosniff"})
+
+
+@app.post("/v1/customer/support/{thread_id}/image")
+def post_support_image(request: IncomingRequest, thread_id: str, request_id: Annotated[UUID, Form()],
+                       body: Annotated[str, Form(min_length=1, max_length=4000)],
+                       image: Annotated[UploadFile, File()]):
+    customers.protect(request)
+    account = customers.require(request)
+    if not body.strip():
+        raise HTTPException(422)
+    customers.rate(request, "image", account["email"], source_limit=50, email_limit=10, window=studio.DAY)
+    with transaction(write=False) as db:
+        operations_service.thread(db, thread_id, account["id"])
+    photo, _ = receipt_jpeg(image)
+    operations_service.reply(thread_id, operations.Message(request_id=request_id, body=body),
+                             "customer", account["id"], photo)
+    return {"ok": True}
+
+
+@admin.get("/api/operations/support/{thread_id}/image/{sequence}")
+def read_support_image(thread_id: str, sequence: int):
+    with transaction(write=False) as db:
+        row = db.execute("""SELECT image FROM support_images JOIN support_messages USING(sequence)
+                         WHERE thread_id=? AND sequence=?""", (thread_id, sequence)).fetchone()
+        if not row:
+            raise HTTPException(404)
+        return Response(row[0], media_type="image/jpeg", headers=ADMIN_HEADERS)
+
+
 operations.mount(app, admin, operations_service)
+studio.mount(app, admin, transaction, now, customers, account_owner, verify_admin_origin,
+             log_admin_activity, active_admin_session, setting)
 app.include_router(admin)

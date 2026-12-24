@@ -1,0 +1,89 @@
+main { width: min(92%,1100px); margin: .5rem auto 4rem; overflow-wrap: anywhere; }
+#signin {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  max-width: 970px;
+  margin: clamp(0rem, 3vh, 3rem) auto;
+  border: 1px solid #dfe9eb;
+  border-radius: 26px;
+  background: white;
+  overflow: hidden;
+  box-shadow: 0 24px 70px -24px #09253a33;
+}
+.scenery, .credentials { padding: clamp(2rem,4vw,3.8rem); min-width: 0; }
+.scenery, .wallet {
+  background: linear-gradient(270deg, #04192cef, #09253a77 58%, transparent), url("/assets/summit.svg") center / cover, #09253a;
+  color: white;
+}
+.scenery {
+  display:flex;
+  flex-direction:column;
+  justify-content:flex-end;
+  background:linear-gradient(transparent 46%, #031d32da 77%), url("/assets/summit.svg") center / cover, #09253a;
+  padding-bottom: 2rem;
+}
+.scenery h1 { font-size: clamp(1.55rem,2.15vw,2rem); line-height: 1.65; color: white; }
+.scenery span { color: #68f5cf; }
+.scenery p { max-width: 20rem; margin-top: .5rem; color: #e6f4f9; line-height: 2; }
+.profile { padding: 11px; border-radius: 16px; background: #dcfaf3; color: #007e72; margin-bottom: .5rem; }
+.credentials h2 { font-size: 1.5rem; }
+#login { gap: 1rem; margin-top: 1.5rem; }
+#login button, #buy { min-height: 50px; }
+#login #send { background: transparent; color: #00766a; min-height: 40px; font-size: .9rem; }
+#login #send:hover { background: #ecfaf8; }
+#password::placeholder { letter-spacing: 3px; }
+form { grid-template-columns: minmax(0,1fr); }
+form label { min-width: 0; }
+input,select { display: block; width: 100%; margin-top: .35rem; min-width: 0; }
+input[type=file] { font-size: .85rem; }
+input::file-selector-button { font: inherit; background: #e8f4f3; color: #006c61; border: 0; border-radius: 6px; padding: .3rem .6rem; }
+#account .workspace { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 1.3rem; }
+.identity-bar, .orders-heading, .total, .invoice, .order-title {
+  display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap;
+}
+.identity-bar { margin-bottom: 1.5rem; }
+.identity-bar h1 { font-size: 1.8rem; }
+#identity { color: #547081; font-size: .95rem; }
+#logout, #refresh { font-size: .86rem; }
+.sidebar { display: grid; gap: 1.25rem; grid-template-columns: minmax(0,1fr); }
+.wallet { padding: 1.55rem 1.75rem; border-radius: 22px; background-position: center 70%; }
+.wallet div { display: flex; align-items: center; gap: .6rem; color: #68f5cf; }
+#balance { display: block; margin: .5rem 0 1.4rem; font-size: 1.8rem; text-shadow: 0 2px 6px #09253a; }
+.total { border-top: 1px dashed #c9d8db; padding: 1rem 0 .4rem; margin-top: .45rem; }
+.total strong, .invoice strong { color: #00766a; }
+#purchase { gap: .95rem; }
+#empty { padding: 5rem 1rem; text-align: center; }
+#empty svg { padding: .9rem; border-radius: 20px; color: #007e72; background: #e7f8f6; }
+#empty p { max-width: 20rem; margin: .35rem auto; }
+#orders article { border-top: 1px solid #dae7e9; margin-top: 1.2rem; padding-top: 1.25rem; }
+#orders article button { margin: .6rem 0 0 .4rem; font-size: .9rem; }
+#orders article h3, #empty h3 { margin: 0; font-size: 1.02rem; }
+.invoice { margin: .6rem 0; font-size: .95rem; }
+#orders article small { display: block; color: #506b7e; font: .8rem/1.7 monospace; text-align: right; }
+#orders article p { font-size: .9rem; }
+#orders .cancel { background: #fff1ef; color: #a43838; }
+#orders .state { border-radius: 18px; padding: .25rem .75rem; color: #754406; background: #fff4d9; font-size: .82rem; }
+#orders .ready { background: #dff8ef; color: #076451; }
+#orders .closed { background: #edf2f4; color: #526371; }
+#orders details { margin-top: 1rem; }
+#orders summary { cursor: pointer; color: #007267; font-weight: 650; }
+#decision { width: min(92%,420px); padding: 1.7rem; border: none; border-radius: 22px; color: #09253a; }
+#decision::backdrop { background: #061928ab; }
+#decision strong { display: block; font-size: 1.5rem; margin: 1rem 0; }
+#decision div { display: flex; flex-wrap: wrap; gap: .5rem; }
+#decision div button { flex: auto; }
+#decision .danger { background: #a43838; }
+@media (max-width: 800px) {
+  #signin, #account .workspace { grid-template-columns: minmax(0,1fr); }
+  #signin { max-width: 500px; margin-block: 0; }
+  .scenery, .credentials { padding: 1.5rem; }
+  .scenery { background:linear-gradient(270deg, #04192cef, #09253a91 55%, transparent), url("/assets/summit.svg") center 48% / cover, #09253a; }
+  .scenery h1 { font-size: 1.3rem; }
+  .scenery span { display: inline; }
+  .scenery p { font-size: .87rem; line-height: 1.8; max-width: 14rem; margin: .2rem 0 1.5rem; }
+  .profile { display: none; }
+  .credentials h2 { font-size: 1.18rem; }
+  #login { margin-top: 1rem; gap: .8rem; }
+  #empty { padding: 2.5rem .3rem; }
+  .identity-bar h1 { font-size: 1.4rem; }
+}

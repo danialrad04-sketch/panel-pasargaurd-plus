@@ -8,69 +8,78 @@
   <link rel="preload" href="/assets/fonts/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/admin/dashboard.css">
   <link rel="stylesheet" href="/admin/utilities.css">
+  <link rel="stylesheet" href="/admin/reui.css">
   <script src="/admin/dashboard.js" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">رفتن به محتوای اصلی</a>
-  <div class="shell">
+  <div class="shell reui-workspace">
     <aside class="sidebar">
       <a class="brand" href="#overview">
-        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <svg class="brand-mark" aria-hidden="true" viewBox="0 0 48 48" fill="none">
+          <path d="M24 2 44 10v12c0 11-9 19-20 24C13 41 4 33 4 22V10Z" fill="currentColor"/>
+          <path d="M24 2v44C13 41 4 33 4 22V10Z" fill="#fff" opacity=".19"/>
+          <path d="m15 23 6 6 13-14" stroke="#09253a" stroke-width="4.3" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
         <span><strong>پاسارگارد پلاس</strong><small>مدیریت پرداخت</small></span>
       </a>
       <div class="sidebar-menus">
         <p class="nav-label">میز کار پرداخت</p>
         <nav class="navigation" aria-label="میز کار پرداخت">
-          <a href="#overview" data-tab="overview" aria-current="page"><i class="icon i-grid" aria-hidden="true"></i>نمای کلی</a>
-          <a href="#orders" data-tab="orders"><i class="icon i-order" aria-hidden="true"></i>سفارش‌ها</a>
-          <a href="#receipts" data-tab="receipts"><i class="icon i-receipt" aria-hidden="true"></i>صف فیش‌ها</a>
-          <a href="#deposits" data-tab="deposits"><i class="icon i-deposit" aria-hidden="true"></i>واریزی‌ها</a>
+          <a href="#overview" data-tab="overview" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"/></svg>نمای کلی</a>
+          <a href="#orders" data-tab="orders"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16l1 12q0 2-2 2H5q-2 0-2-2z M8 10V6a4 4 0 0 1 8 0v4"/></svg>سفارش‌ها</a>
+          <a href="#receipts" data-tab="receipts"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22V3l3 2 4-2 4 2 3-2v19l-3-2-4 2-4-2z M9 10h6 M9 14h4"/></svg>صف فیش‌ها</a>
+          <a href="#deposits" data-tab="deposits"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v12 M7 9l5 5 5-5 M4 14v4q0 2 2 2h12q2 0 2-2v-4"/></svg>واریزی‌ها</a>
         </nav>
         <p class="nav-label">مدیریت سرویس</p>
         <nav class="navigation" aria-label="مدیریت سرویس">
-          <a href="#catalog" data-tab="catalog"><i class="icon i-card" aria-hidden="true"></i>پلن‌ها</a>
-          <a href="#operations" data-tab="operations"><i class="icon i-support" aria-hidden="true"></i>عملیات و پشتیبانی</a>
-          <a href="#activity" data-tab="activity"><i class="icon i-activity" aria-hidden="true"></i>فعالیت‌ها</a>
-          <a href="#settings" data-tab="settings"><i class="icon i-settings" aria-hidden="true"></i>تنظیمات</a>
+          <a href="#promotions" data-tab="promotions"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19 21 5M3 6a3 3 0 1 0 6 0 3 3 0 1 0-6 0m12 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg>فروش و تخفیف</a>
+          <a href="#catalog" data-tab="catalog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2Z M2 10h20 M6 15h4"/></svg>پلن‌ها</a>
+          <a href="#studio" data-tab="studio"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3z M9 4v16 M9 11h12"/></svg>استودیوی دونینو</a>
+          <a href="#operations" data-tab="operations"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v-4a8 8 0 0 1 16 0v6q0 4-5 4h-3 M4 11h3v6H4a2 2 0 0 1-2-2v-2a2 2 0 0 1 2-2 M20 11h-3v6h3a2 2 0 0 0 2-2v-2a2 2 0 0 0-2-2"/></svg>عملیات و پشتیبانی</a>
+          <a href="#activity" data-tab="activity"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2-6L3 8m0-5v5h5 M12 7v5l3 2"/></svg>فعالیت‌ها</a>
+          <a href="#verification" data-tab="verification"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v5q0 7 9 11 9-4 9-11V6Z M8 12l3 3 5-6"/></svg>تأیید هوشمند</a>
+          <a href="#tetrapay" data-tab="tetrapay"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/></svg>درگاه تتراپی</a>
+          <a href="#settings" data-tab="settings"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h9m6 0h3 M3 17h3m6 0h9 M12 7a3 3 0 1 0 6 0 3 3 0 0 0-6 0 M6 17a3 3 0 1 0 6 0 3 3 0 0 0-6 0"/></svg>تنظیمات</a>
         </nav>
       </div>
       <div class="sidebar-footer">
-        <a href="/" target="_blank" rel="noopener"><i class="icon i-external" aria-hidden="true"></i>صفحهٔ پرداخت</a>
+        <a href="/" target="_blank" rel="noopener"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h7v7 M21 3 11 13 M9 5H5q-2 0-2 2v12q0 2 2 2h12q2 0 2-2v-4"/></svg>صفحهٔ پرداخت</a>
         <div class="profile"><span aria-hidden="true">م</span><div><strong>مدیر پرداخت</strong><small>پاسارگارد پلاس</small></div></div>
       </div>
     </aside>
     <main id="main" tabindex="-1">
-      <header class="topbar">
+      <header class="topbar reui-toolbar">
         <div class="topbar-start">
-          <button type="button" id="open-sections" class="button subtle icon-button" aria-label="باز کردن منو" title="باز کردن منو" aria-haspopup="dialog" aria-controls="sections-dialog"><i class="icon i-menu" aria-hidden="true"></i></button>
+          <button type="button" id="open-sections" class="button subtle icon-button" aria-label="باز کردن منو" title="باز کردن منو" aria-haspopup="dialog" aria-controls="sections-dialog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18 M3 12h18 M3 19h18"/></svg></button>
           <div class="crumb"><span>میز کار</span><i class="crumb-divider" aria-hidden="true"></i><strong id="title">نمای کلی</strong></div>
         </div>
         <form id="global-search-form" class="top-search" role="search">
           <label class="sr-only" for="global-search">جست‌وجوی سفارش</label>
-          <button class="button icon-button" type="submit" aria-label="جست‌وجوی سفارش"><i class="icon i-search" aria-hidden="true"></i></button>
+          <button class="button icon-button" type="submit" aria-label="جست‌وجوی سفارش"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a7 7 0 1 0 14 0 7 7 0 0 0-14 0 M15 15l6 6"/></svg></button>
           <input id="global-search" name="q" type="search" autocomplete="off" maxlength="100" placeholder="جست‌وجوی سفارش…">
         </form>
         <div class="toolbar">
           <span id="sync-state" class="sync-state" aria-label="وضعیت همگام‌سازی"><span class="live-dot" aria-hidden="true"></span><span id="sync-time">—</span></span>
-          <button type="button" id="theme" class="button subtle icon-button" aria-label="حالت تاریک" title="تغییر پوسته" aria-pressed="false"><i class="icon i-theme" aria-hidden="true"></i></button>
-          <button type="button" id="refresh" class="button subtle" aria-label="به‌روزرسانی داده‌ها"><span class="refresh-mark" aria-hidden="true">↻</span><span class="refresh-label">به‌روزرسانی</span></button>
+          <button type="button" id="theme" class="button subtle icon-button" aria-label="حالت تاریک" title="تغییر پوسته" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 14A9 9 0 1 1 10 3a8 8 0 0 0 11 11Z"/></svg></button>
+          <button type="button" id="refresh" class="button subtle" aria-label="به‌روزرسانی داده‌ها"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 0 1 15-6l3 3m0-5v5h-5 M21 13a9 9 0 0 1-15 6l-3-3m0 5v-5h5"/></svg><span class="refresh-label">به‌روزرسانی</span></button>
           <form action="/admin/logout" method="post" class="logout-form">
-            <button class="button subtle icon-button" type="submit" aria-label="خروج از پنل" title="خروج از پنل"><i class="icon i-logout" aria-hidden="true"></i></button>
+            <button class="button subtle icon-button" type="submit" aria-label="خروج از پنل" title="خروج از پنل"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3H5q-2 0-2 2v14q0 2 2 2h6 M10 12h11m-5-5 5 5-5 5"/></svg></button>
           </form>
         </div>
       </header>
       <div class="content">
         <noscript><p class="notice">برای کار با پنل، جاوااسکریپت مرورگر را فعال کنید.</p></noscript>
-        <p id="notice" class="notice" role="status" hidden></p>
+        <p id="notice" class="notice reui-alert" role="status" hidden></p>
         <section id="overview" data-view>
           <section class="payment-hero surface" aria-labelledby="overview-title">
             <div class="hero-copy">
               <p id="today" class="hero-date"></p>
-              <h1 id="overview-title">دفتر مدیریت پرداخت</h1>
-              <p>سفارش‌ها، فیش‌های منتظر بررسی و واریزی‌ها</p>
+              <h1 id="overview-title">میز کار پرداخت</h1>
+              <p>وضعیت پرداخت، صف بررسی و فعال‌سازی اشتراک در یک نما.</p>
               <div class="hero-actions">
-                <a class="button primary" href="#receipts"><i class="icon i-receipt" aria-hidden="true"></i>بررسی فیش‌ها</a>
-                <a class="button subtle" href="#orders"><i class="icon i-order" aria-hidden="true"></i>همهٔ سفارش‌ها</a>
+                <a class="button primary" href="#receipts"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22V3l3 2 4-2 4 2 3-2v19l-3-2-4 2-4-2z M9 10h6 M9 14h4"/></svg>بررسی فیش‌ها</a>
+                <a class="button subtle" href="#orders"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16l1 12q0 2-2 2H5q-2 0-2-2z M8 10V6a4 4 0 0 1 8 0v4"/></svg>همهٔ سفارش‌ها</a>
               </div>
             </div>
             <div class="hero-ledger">
@@ -79,11 +88,11 @@
               <div class="hero-total"><strong id="hero-amount">—</strong><span>تومان</span></div>
             </div>
           </section>
-          <div class="metrics">
-            <a href="#orders" id="paid-link" class="metric metric-ok"><div><span>تأییدشده در بازه</span><strong id="paid-metric">—</strong></div><i class="icon i-card" aria-hidden="true"></i></a>
-            <a href="#receipts" id="review-metric-link" class="metric metric-warn"><div><span>در صف بررسی</span><strong id="review-metric">—</strong></div><i class="icon i-receipt" aria-hidden="true"></i></a>
-            <a href="#orders" id="awaiting-link" class="metric"><div><span>در انتظار واریز</span><strong id="awaiting-metric">—</strong></div><i class="icon i-order" aria-hidden="true"></i></a>
-            <a href="#deposits" class="metric metric-alert" id="unmatched-link"><div><span>واریز بدون سفارش</span><strong id="unmatched">—</strong></div><i class="icon i-deposit" aria-hidden="true"></i></a>
+          <div class="metrics financial-metrics">
+            <a href="#orders" id="paid-link" class="metric metric-ok"><div><span>تأییدشده در بازه</span><strong id="paid-metric">—</strong></div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2Z M2 10h20 M6 15h4"/></svg></a>
+            <a href="#receipts" id="review-metric-link" class="metric metric-warn"><div><span>در صف بررسی</span><strong id="review-metric">—</strong></div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22V3l3 2 4-2 4 2 3-2v19l-3-2-4 2-4-2z M9 10h6 M9 14h4"/></svg></a>
+            <a href="#orders" id="awaiting-link" class="metric"><div><span>در انتظار واریز</span><strong id="awaiting-metric">—</strong></div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16l1 12q0 2-2 2H5q-2 0-2-2z M8 10V6a4 4 0 0 1 8 0v4"/></svg></a>
+            <a href="#deposits" class="metric metric-alert" id="unmatched-link"><div><span>واریز بدون سفارش</span><strong id="unmatched">—</strong></div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v12 M7 9l5 5 5-5 M4 14v4q0 2 2 2h12q2 0 2-2v-4"/></svg></a>
           </div>
           <div class="activation-strip surface">
             <div><h2>فعال‌سازی اشتراک</h2><p id="oldest-activation" class="text-muted"></p></div>
@@ -148,12 +157,13 @@
             <div id="receipts-pages" class="pagination"></div>
           </article>
         </section>
-        <section id="orders" data-view hidden>
-          <div class="page-heading page-heading-row"><div><h1>سفارش‌ها</h1><p>پیگیری سفارش و بررسی تصویر فیش</p></div>
-            <button type="button" id="export-orders" class="button subtle"><i class="icon i-deposit" aria-hidden="true"></i>خروجی CSV</button>
+        <section id="orders" class="orders-workspace" data-view hidden>
+          <div class="page-heading page-heading-row"><div><h1>سفارش‌ها</h1><p>پرداخت، بررسی فیش و وضعیت فعال‌سازی را پیگیری کنید.</p></div>
+            <button type="button" class="button subtle" id="export-xlsx">Excel</button>
+            <button type="button" id="export-orders" class="button subtle"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v12 M7 9l5 5 5-5 M4 14v4q0 2 2 2h12q2 0 2-2v-4"/></svg>خروجی CSV</button>
           </div>
           <article class="surface listing">
-            <div class="list-tabs" role="group" aria-label="فیلتر سریع سفارش‌ها">
+            <div class="list-tabs reui-tabs" role="group" aria-label="فیلتر سریع سفارش‌ها">
               <button type="button" class="button" data-order-status="" aria-pressed="true">همه</button>
               <button type="button" class="button" data-order-status="PENDING_REVIEW" aria-pressed="false">در انتظار بررسی</button>
               <button type="button" class="button" data-order-status="AWAITING_RECEIPT" aria-pressed="false">در انتظار واریز</button>
@@ -166,13 +176,81 @@
               <label class="field">وضعیت<select id="order-status" name="status"><option value="">همهٔ وضعیت‌ها</option><option value="PENDING_REVIEW">در انتظار بررسی</option><option value="AWAITING_RECEIPT">در انتظار واریز</option><option value="APPROVED">تأییدشده</option><option value="REJECTED">ردشده</option><option value="EXPIRED">منقضی</option></select></label>
               <label class="field">فیش تصویری<select id="receipt-filter" name="receipt"><option value="">همهٔ سفارش‌ها</option><option value="image">دارای عکس فیش</option></select></label>
               <label class="field">فعال‌سازی<select id="activation-filter"><option value="">همهٔ سفارش‌ها</option><option value="pending">در انتظار فعال‌سازی</option></select></label>
-              <button type="submit" class="button primary">جست‌وجو</button><button type="button" id="clear-order-filters" class="button subtle">پاک‌کردن فیلترها</button>
+              <label class="field">روش پرداخت<select id="order-method" name="payment_method"><option value="">همه</option><option value="CARD_TO_CARD">کارت‌به‌کارت</option><option value="ONLINE_GATEWAY">درگاه آنلاین</option><option value="WALLET">کیف پول</option></select></label>
+              <label class="field">ترتیب ثبت<select id="order-sort" name="sort"><option value="">پیش‌فرض فهرست</option><option value="newest">جدیدترین ابتدا</option><option value="oldest">قدیمی‌ترین ابتدا</option></select></label>
+              <div class="filter-actions"><button type="submit" class="button primary">اعمال فیلتر</button><button type="button" id="clear-order-filters" class="button subtle">پاک‌کردن</button></div>
             </form>
-            <div id="orders-table" class="table-area"><p class="empty" role="status">در حال دریافت سفارش‌ها…</p></div>
+            <div class="reui-grid-summary"><strong id="order-result-count" aria-live="polite">در حال دریافت سفارش‌ها…</strong><span>برای پیگیری، جزئیات سفارش را باز کنید.</span></div>
+            <div id="orders-table" class="table-area reui-data-grid"><p class="empty" role="status">در حال دریافت سفارش‌ها…</p></div>
             <div id="orders-pages" class="pagination"></div>
           </article>
         </section>
+        <section id="studio" data-view hidden>
+          <div class="page-heading page-heading-row"><div><h1>استودیوی دونینو</h1>
+            <p>خانهٔ برنامه، باشگاه مشتریان و دسترسی‌ها · اندروید ۵</p></div>
+            <button type="button" class="button subtle" id="studio-end">خروج سایر مدیران</button>
+          </div>
+          <div class="studio-numbers" id="studio-numbers"></div>
+          <p id="studio-builds"></p>
+          <form id="studio-form" class="settings-grid">
+            <div class="surface settings-form">
+              <div class="section-head"><h2>داستان‌های خانه</h2><button type="button" id="studio-add" class="button subtle">＋ داستان</button></div>
+              <small>تا شش داستان به ترتیب نمایش. تاریخ پایان به وقت دستگاه مدیر است.</small>
+              <div id="studio-stories"></div>
+              <label class="field">پیام تعمیرات<textarea id="studio-maintenance" rows="2" maxlength="160"></textarea></label>
+              <label class="field">تم اولیه برای کاربران بدون انتخاب شخصی<select id="studio-palette">
+                <option value="">پیش‌فرض دستگاه</option><option>OCEAN</option><option>JADE</option><option>DUSK</option><option>OBSIDIAN</option>
+                <option>AURORA</option><option>PLUM</option><option>MIDNIGHT</option><option>AMOLED</option>
+              </select></label>
+              <label class="field">هدیهٔ حجم در هر نوبت تمدید تعیین‌شده (گیگابایت، صفر یعنی خاموش)<input id="studio-bonus_gb" type="number" min="0" max="500" required></label>
+              <label class="field">تخفیف یادآوری سه روز مانده (درصد، صفر یعنی خاموش)<input id="studio-expiry_discount" type="number" min="0" max="50" required></label>
+              <small>کد یک‌بارمصرف در باشگاه برای افرادی صادر می‌شود که «فقط یادآوری» را فعال کرده‌اند. هدیهٔ حجم به هر چندمین تمدید پلن حجمی روی همان اشتراک افزوده می‌شود.</small>
+              <label class="field">فاصلهٔ گردونه و هدیهٔ تمدید<input type="number" id="studio-milestone" required min="2" max="100"></label>
+              <label class="field">حداقل کد نسخه برای پیشنهاد به‌روزرسانی<input required type="number" id="studio-minimum" min="0" max="1000000"></label>
+              <label class="field">درصد پیشنهاد آپدیت (نسخه‌های قبل از ۵ فقط در حالت ۱۰۰ درصد)<input required type="number" id="studio-rollout" min="0" max="100"></label>
+              <label class="field">اولویت پلن‌ها با شناسه، جداشده با ویرگول<input dir="ltr" id="studio-order" maxlength="1800"></label>
+            </div>
+            <div class="surface settings-form">
+              <h2>پیش‌نمایش خانه</h2>
+              <div id="studio-preview"></div>
+              <h2>امکانات و فروش</h2>
+              <div id="studio-flags"></div>
+              <div class="field-pair">
+                <label class="field">هزینهٔ کد به امتیاز<input id="studio-cost" type="number" min="100" max="100000" required></label>
+                <label class="field">درصد تخفیف باشگاه<input id="studio-percent" type="number" min="1" max="50" required></label>
+              </div>
+              <small>هر خرید تأییدشدهٔ حساب ۱۰۰ و اولین خرید هر دوست ۵۰ امتیاز دارد. محاسبه بر اساس سفارش‌های معتبر و غیرآزمایشی است. توقف فروش فقط سفارش جدید را می‌بندد.</small>
+              <label class="field">بازگردانی در پیش‌نمایش<select id="studio-history"></select></label>
+              <button type="submit" class="button primary" id="studio-save" disabled>انتشار تنظیمات</button>
+              <div id="studio-feedback" class="notice" role="status" hidden></div>
+            </div>
+          </form>
+          <div class="surface settings-form">
+            <div class="section-head"><h2>باشگاه و ارتباط با مشتری</h2></div>
+            <form id="studio-search" class="field-pair">
+              <label class="field">جست‌وجوی ایمیل · ۲۵ نتیجهٔ اخیر<input type="search" dir="ltr" id="studio-query"></label>
+              <button class="button subtle">جست‌وجو</button>
+            </form>
+            <details><summary>کمپین بازگشت اعضای باشگاه</summary>
+              <form id="studio-campaign" class="settings-form">
+                <label class="field">حداقل روز از آخرین خرید موفق<input type="number" id="studio-days" min="7" max="365" value="60" required></label>
+                <label class="field">پیام داخل حساب<textarea id="studio-return" minlength="10" maxlength="500" required></textarea></label>
+                <button class="button subtle">بررسی مخاطبان و تأیید ارسال</button>
+              </form>
+            </details>
+            <div id="studio-clients"></div>
+            <form id="studio-note" class="settings-form" hidden>
+              <h3 id="studio-target"></h3>
+              <details><summary>خریدها، تمدیدها، نشست‌ها و پیام‌ها</summary><div id="studio-profile"></div></details>
+              <label class="field">افزایش موجودی کیف پول به تومان<input type="number" id="studio-credit" min="0" max="10000000" value="0" required></label>
+              <label class="field">پیام خصوصی در صفحهٔ حساب<textarea id="studio-message" rows="3" maxlength="600" required></textarea></label>
+              <label class="field">امتیاز هدیه<input type="number" required id="studio-bonus" min="0" max="5000" value="0"></label>
+              <button class="button primary">ارسال به همین مشتری</button>
+            </form>
+          </div>
+        </section>
         <section id="operations" data-view hidden>
+          <div class="page-heading"><h1>عملیات و پشتیبانی</h1><p>رسیدگی به پرداخت‌ها، پیام‌های مشتریان و اطلاعیه‌ها</p></div>
           <div class="panel">
             <h2>صف رسیدگی</h2>
             <label class="field">دستهٔ کار
@@ -198,8 +276,11 @@
             <div id="support-pages" class="pagination"></div>
           </div>
           <div class="panel">
-            <h2>اطلاعیه‌های سرویس</h2>
-            <button id="new-incident" type="button" class="button primary">ثبت اطلاعیه</button>
+            <div class="dispatch-heading">
+              <h2>اطلاعیه‌های برنامه</h2>
+              <button id="new-incident" type="button" class="button primary">ثبت اطلاعیه</button>
+            </div>
+            <p class="dispatch-hint" id="dispatch-fcm"></p>
             <div id="incidents-list"></div>
           </div>
         </section>
@@ -210,6 +291,62 @@
             <div id="deposits-table" class="table-area"><p class="empty" role="status">در حال دریافت واریزی‌ها…</p></div>
             <div id="deposits-pages" class="pagination"></div>
           </article>
+        </section>
+        <section id="promotions" data-view hidden>
+          <div class="page-heading page-heading-row"><div><h1>فروش و تخفیف</h1>
+            <p>قیمت‌های زمان‌دار برای خرید و تمدید در اپ و وب</p></div>
+            <a class="button subtle" href="#catalog">مدیریت پلن‌ها</a>
+          </div>
+          <div class="settings-grid">
+            <form class="surface settings-form" id="reward-form">
+              <h2>کد هدیه و وفاداری · دونینو ۳</h2>
+              <label class="field">کد انگلیسی (۶ تا ۳۲ نویسه)<input required id="reward-code" dir="ltr" pattern="[A-Za-z0-9_\-]{6,32}" maxlength="32" autocomplete="off"></label>
+              <button type="button" class="button subtle" id="reward-random">ساخت کد تصادفی</button>
+              <div class="field-pair">
+                <label class="field">درصد تخفیف<input required id="reward-percent" type="number" min="1" max="80" value="10"></label>
+                <label class="field">سقف استفاده در کل<input required id="reward-cap" type="number" min="1" max="100000" value="1"></label>
+              </div>
+              <label class="field">حداقل خرید موفق قبلی<input required id="reward-min" type="number" min="0" max="1000" value="0"></label>
+              <small>هر شناسهٔ خرید یک بار، روی پلن‌های بدون کمپین. صدور لینک درگاه حتی در صورت انقضا یک سهم مصرف می‌کند. تخفیف و قیمت نهایی هر کدام باید دست‌کم ۱۰۰۰ تومان باشند. برای هدیهٔ شخصی از کد تصادفی با سقف یک استفاده کنید.</small>
+              <button class="button primary">ثبت کد</button>
+              <div id="reward-notice" class="notice" role="status" hidden></div>
+            </form>
+            <div class="surface"><h2>کدهای فعال</h2><div id="reward-list"></div></div>
+            <form class="surface settings-form" id="promo-form">
+              <h2>پیشنهاد جدید</h2>
+              <label class="field">پلن قابل فروش<select id="promo-plan" required></select></label>
+              <div class="field-pair">
+                <label class="field">برچسب فارسی<input id="promo-fa" maxlength="45" required value="فروش ویژه"></label>
+                <label class="field">برچسب انگلیسی<input id="promo-en" dir="ltr" maxlength="45" required value="Special offer"></label>
+              </div>
+              <label class="field">قیمت ویژه به تومان<input id="promo-price" type="number" dir="ltr" min="100" step="1" required></label>
+              <div id="promo-presets" class="promo-actions" aria-label="درصد تخفیف"></div>
+              <output id="promo-preview" aria-live="polite"></output>
+              <div class="field-pair">
+                <label class="field">شروع (خالی یعنی همین حالا)<input type="datetime-local" dir="ltr" id="promo-from"></label>
+                <label class="field">پایان<input type="datetime-local" dir="ltr" required id="promo-until"></label>
+              </div>
+              <small>تاریخ میلادی و ساعت تهران، حداکثر ۹۰ روز. تغییر مشخصات پلن می‌تواند تخفیف را معلق کند. مبلغ سفارش‌های قبلی ثابت می‌ماند.</small>
+              <button id="promo-submit" class="button primary" disabled>ثبت پیشنهاد</button>
+              <div id="promo-notice" class="notice" role="status" hidden></div>
+            </form>
+            <div class="surface"><div class="section-head"><h2>تقویم پیشنهادها</h2><small id="promo-count"></small></div>
+              <div id="promo-list"></div>
+            </div>
+          </div>
+          <div class="surface">
+            <div class="section-head"><h2>عملکرد فروش</h2>
+              <div class="promo-actions">
+                <select id="promo-window" aria-label="بازهٔ گزارش"><option value="7">۷ روز</option><option value="30" selected>۳۰ روز</option><option value="90">۹۰ روز</option></select>
+                <select id="promo-method" aria-label="روش پرداخت"><option value="">همهٔ روش‌ها</option><option value="ONLINE_GATEWAY">تتراپی</option><option value="CARD_TO_CARD">کارت‌به‌کارت</option><option value="WALLET">کیف پول</option></select>
+                <button id="promo-export" class="button subtle" disabled>دریافت CSV</button>
+              </div>
+            </div>
+            <div id="promo-stats" class="metrics"></div>
+            <div id="promo-report" tabindex="0" role="region" aria-label="فروش به تفکیک پلن و پیشنهاد"></div>
+            <p id="promo-period"></p>
+            <small>بر اساس تاریخ ثبت سفارش به وقت تهران. ارزش فروش از قیمت پایهٔ سفارش‌های تأییدشده پس از تخفیف محاسبه می‌شود. پرداخت آزمایشی، مبلغ شناسایی و سفارش برگشت‌خورده در ارزش فروش حساب نمی‌شوند.</small>
+          </div>
         </section>
         <section id="catalog" data-view hidden>
           <div class="page-heading page-heading-row"><div><h1>پلن‌ها</h1><p>قیمت، حجم و نمایش پلن‌های خرید</p></div>
@@ -230,12 +367,83 @@
             <div id="activity-pages" class="pagination"></div>
           </article>
         </section>
+        <section id="verification" data-view hidden>
+          <div class="page-heading page-heading-row">
+            <div><h1>تأیید هوشمند</h1><p>وضعیت پرداخت‌ها و پیگیری سفارش‌هایی که پاسخ قطعی ندارند</p></div>
+            <a href="#tetrapay" class="button subtle">تنظیمات تتراپی</a>
+          </div>
+          <div class="surface tetra-head">
+            <div class="section-head">
+              <div><h2>استعلام خودکار تتراپی</h2><p id="check-status" role="status">در حال دریافت وضعیت…</p></div>
+              <button id="check-toggle" class="button primary" disabled>تغییر وضعیت</button>
+            </div>
+            <dl class="tetra-state">
+              <div><dt>تطبیق بانکی در ۲۴ ساعت</dt><dd id="check-bank">—</dd></div>
+              <div><dt>تأیید واقعی تتراپی در ۲۴ ساعت</dt><dd id="check-online">—</dd></div>
+              <div><dt>در صف استعلام</dt><dd id="check-queue">—</dd></div>
+              <div><dt>نیازمند بررسی</dt><dd id="check-review">—</dd></div>
+            </dl>
+            <p>استعلام از ۳۰ ثانیه پس از ساخت لینک شروع می‌شود. در صورت قطعی، فاصلهٔ تلاش‌ها تا ۵ دقیقه افزایش می‌یابد. توقف استعلام خودکار روی وب‌هوک، استعلام دستی و تطبیق بانکی اثری ندارد.</p>
+            <div class="notice" role="status" id="check-notice" hidden></div>
+          </div>
+          <article class="surface tetra-head">
+            <div class="section-head"><div><h2>کارت‌به‌کارت</h2><p id="check-sms"></p></div>
+              <a class="button subtle" href="#deposits">واریزی‌ها</a>
+            </div>
+            <p>فقط پیام بانکی معتبر با مبلغ دقیق در مهلت سفارش باعث تأیید خودکار می‌شود. عکس رسید یا کد پیگیری به‌تنهایی کافی نیست.</p>
+          </article>
+          <div class="surface">
+            <div class="section-head">
+              <div><h2>پیگیری درگاه</h2><p>حداکثر ۵۰ مورد، ابتدا مغایرت‌ها و خطاها. استعلام مجدد سفارش تازه نمی‌سازد.</p></div>
+              <label class="check"><input type="checkbox" id="check-only">فقط نیازمند بررسی</label>
+            </div>
+            <div id="check-items"></div>
+          </div>
+        </section>
+        <section id="tetrapay" data-view hidden>
+          <article class="surface tetra-head">
+            <div class="section-head">
+              <div><h2>پرداخت آنلاین در اندروید و وب</h2><p id="tetra-summary">در حال دریافت وضعیت…</p></div>
+              <button type="button" id="tetra-disable" class="button subtle" hidden>غیرفعال‌کردن درگاه</button>
+            </div>
+            <dl class="tetra-state">
+              <div><dt>کلیدهای درگاه</dt><dd id="tetrapay-configured">—</dd></div>
+              <div><dt>پرداخت سفارش جدید</dt><dd id="tetrapay-enabled" role="status">—</dd></div>
+              <div><dt>محیط ذخیره‌شده</dt><dd id="tetrapay-mode">—</dd></div>
+            </dl>
+          </article>
+          <div class="settings-grid">
+            <article class="surface settings-form">
+              <h2>تنظیم و فعال‌سازی تتراپی</h2>
+              <form id="tetra-form" class="settings-form" autocomplete="off" method="post">
+                <label class="field">کلید API درگاه<input id="tetra-api" dir="ltr" type="password" maxlength="512" placeholder="tp_live_…" autocomplete="new-password"></label>
+                <label class="field">کلید امضای وب‌هوک<input id="tetra-secret" dir="ltr" type="password" maxlength="512" placeholder="whsec_…" autocomplete="new-password"></label>
+                <p id="tetra-keys"></p>
+                <label class="field">محیط پرداخت<select id="tetra-env"><option value="sandbox">آزمایشی (سندباکس)</option><option value="live">واقعی</option></select></label>
+                <p id="tetra-warning" role="status"></p>
+                <div class="tetra-actions">
+                  <button type="submit" class="button primary" id="tetra-activate" disabled>ذخیره و فعال‌سازی</button>
+                  <button type="submit" class="button subtle" id="tetra-save" disabled>فقط ذخیره</button>
+                </div>
+              </form>
+              <p id="tetra-notice" role="status" hidden></p>
+            </article>
+            <article class="surface settings-form">
+              <h2>اتصال به حساب پذیرنده</h2>
+              <p>در تنظیمات درگاه تتراپی، وب‌سایت را ثبت کنید، کلید وب‌هوک بسازید و آدرس وب‌هوک را وارد کنید. آدرس بازگشت همراه هر سفارش ارسال می‌شود.</p>
+              <div id="tetra-addresses"></div>
+              <p>کلید API و کلید وب‌هوک را از همان درگاه بگیرید. کلید وب‌هوک فقط یک‌بار در تتراپی نمایش داده می‌شود. کلید را در پیام یا تصویر ارسال نکنید.</p>
+              <p>پس از فعال‌سازی، صفحهٔ خرید را در اپ یا سایت دوباره باز کنید. تأیید اعتبار کلیدها با پرداخت آزمایشی انجام می‌شود.</p>
+            </article>
+          </div>
+        </section>
         <section id="settings" data-view hidden>
           <div class="page-heading"><h1>تنظیمات پرداخت</h1><p>کارت مقصد و اتصال به پنل پاسارگارد</p></div>
-          <div class="settings-work"><nav class="settings-menu" aria-label="بخش تنظیمات"><button type="button" class="button" data-settings="card" aria-controls="setting-card" aria-pressed="true">کارت مقصد</button><button type="button" class="button" data-settings="service" aria-controls="setting-service" aria-pressed="false">فعال‌سازی اشتراک</button><button type="button" class="button" data-settings="release" aria-controls="setting-release" aria-pressed="false">انتشار برنامه</button><button type="button" class="button" data-settings="panel-updates" aria-controls="setting-panel-updates" aria-pressed="false">آپدیت پنل</button><button type="button" class="button" data-settings="history" aria-controls="setting-history" aria-pressed="false">تاریخچهٔ کارت</button></nav><div class="settings-grid">
+          <div class="settings-work"><nav class="settings-menu" aria-label="بخش تنظیمات"><button type="button" class="button" data-settings="card" aria-controls="setting-card" aria-pressed="true">کارت مقصد</button><a class="button" href="#tetrapay">درگاه تتراپی</a><button type="button" class="button" data-settings="service" aria-controls="setting-service" aria-pressed="false">فعال‌سازی اشتراک</button><button type="button" class="button" data-settings="android-storefront" aria-controls="setting-android-storefront" aria-pressed="false">فروشگاه اندروید</button><button type="button" class="button" data-settings="release" aria-controls="setting-release" aria-pressed="false">انتشار برنامه</button><button type="button" class="button" data-settings="panel-updates" aria-controls="setting-panel-updates" aria-pressed="false">آپدیت پنل</button><button type="button" class="button" data-settings="history" aria-controls="setting-history" aria-pressed="false">تاریخچهٔ کارت</button></nav><div class="settings-grid">
             <article class="surface" id="setting-card">
               <div class="section-head"><div><h2>اطلاعات کارت مقصد</h2><p>تغییرات برای سفارش‌های بعدی اعمال می‌شوند.</p></div></div>
               <form id="card-form" class="settings-form">
+                <label class="field">انتخاب از ده کارت اخیر<select id="saved-cards"></select></label>
                 <label class="field">شماره کارت<input id="card-number" name="card-number" type="text" dir="ltr" inputmode="numeric" autocomplete="off" maxlength="32" required></label>
                 <div class="field-pair">
                   <label class="field">نام دارنده<input id="card-holder" name="card-holder" autocomplete="off" maxlength="100" required></label>
@@ -269,6 +477,60 @@
                   <button type="button" class="button primary" id="panel-update-install" disabled>نصب آخرین نسخه</button>
                 </div>
               </div>
+            </article>
+            <article class="surface" id="setting-android-storefront" hidden>
+              <div class="section-head">
+                <div><h2>فروشگاه اندروید و وب</h2><p>بنر، سؤالات، پلن پیشنهادی، مقایسه و قیمت واحد بین اپ و سایت مشترک‌اند. عنوان و چیدمان فقط در اپ تغییر می‌کنند.</p></div>
+                <a class="button subtle" href="#catalog">مدیریت قیمت و پلن‌ها</a>
+              </div>
+              <p id="storefront-notice" class="notice" role="status" hidden></p>
+              <form id="storefront-form" class="settings-form">
+                <fieldset id="storefront-editor" class="storefront-editor" disabled aria-label="تنظیمات فروشگاه">
+                  <fieldset class="storefront-group">
+                    <legend>چیدمان و انتخاب پلن</legend>
+                    <div class="field-pair">
+                      <label class="field">چیدمان پلن‌ها<select name="layout"><option value="LIST">فهرست</option><option value="GRID">شبکه‌ای</option></select></label>
+                      <label class="field">پلن پیشنهادی<select name="featured_plan_id" id="storefront-featured" aria-describedby="storefront-featured-help"><option value="">انتخاب خودکار برنامه</option></select></label>
+                    </div>
+                    <p class="storefront-help" id="storefront-featured-help">از میان پلن‌های قابل خرید انتخاب کنید. قیمت، حجم، مدت و ترتیب نمایش را در بخش پلن‌ها ویرایش کنید.</p>
+                    <div class="field-pair">
+                      <label class="check"><input name="show_unit_prices" type="checkbox" checked> نمایش قیمت هر روز و هر گیگابایت</label>
+                      <label class="check"><input name="show_compare" type="checkbox" checked> نمایش دکمهٔ مقایسهٔ پلن‌ها</label>
+                    </div>
+                  </fieldset>
+                  <fieldset class="storefront-group">
+                    <legend>عنوان و پیام فروشگاه</legend>
+                    <p class="storefront-help">برای استفاده از متن پیش‌فرض برنامه، عنوان و توضیح را خالی بگذارید.</p>
+                    <div class="field-pair">
+                      <label class="field">عنوان فارسی<input name="title_fa" maxlength="100" dir="rtl"></label>
+                      <label class="field">عنوان انگلیسی<input name="title_en" maxlength="100" lang="en" dir="ltr"></label>
+                    </div>
+                    <div class="field-pair">
+                      <label class="field">توضیح فارسی<textarea name="subtitle_fa" maxlength="280" rows="2" dir="rtl"></textarea></label>
+                      <label class="field">توضیح انگلیسی<textarea name="subtitle_en" maxlength="280" rows="2" lang="en" dir="ltr"></textarea></label>
+                    </div>
+                  </fieldset>
+                  <fieldset class="storefront-group">
+                    <legend>بنر بالای پلن‌ها</legend>
+                    <p class="storefront-help">برای پنهان کردن بنر، عنوان و متن آن را در هر دو زبان خالی بگذارید.</p>
+                    <div class="field-pair">
+                      <label class="field">عنوان فارسی بنر<input name="banner_title_fa" maxlength="100" dir="rtl"></label>
+                      <label class="field">عنوان انگلیسی بنر<input name="banner_title_en" maxlength="100" lang="en" dir="ltr"></label>
+                    </div>
+                    <div class="field-pair">
+                      <label class="field">متن فارسی بنر<textarea name="banner_body_fa" maxlength="280" rows="2" dir="rtl"></textarea></label>
+                      <label class="field">متن انگلیسی بنر<textarea name="banner_body_en" maxlength="280" rows="2" lang="en" dir="ltr"></textarea></label>
+                    </div>
+                  </fieldset>
+                  <fieldset class="storefront-group">
+                    <legend>پرسش‌های متداول</legend>
+                    <p class="storefront-help" id="storefront-faq-count" aria-live="polite"></p>
+                    <div id="storefront-faq" class="storefront-faq"></div>
+                    <button id="storefront-add-faq" class="button subtle" type="button">افزودن پرسش</button>
+                  </fieldset>
+                  <button type="submit" class="button primary">ذخیرهٔ فروشگاه</button>
+                </fieldset>
+              </form>
             </article>
             <article class="surface" id="setting-release" hidden>
               <div class="section-head"><div><h2>به‌روزرسانی اپ‌ها</h2><p>نسخهٔ قابل ارائه برای اندروید و آیفون</p></div></div>
@@ -323,14 +585,80 @@
   <dialog id="incident-dialog" aria-labelledby="incident-title">
     <header class="dialog-head"><h2 id="incident-title">اطلاعیهٔ سرویس</h2><form method="dialog"><button class="button subtle">بستن</button></form></header>
     <form id="incident-form" class="switcher">
-      <label class="field">عنوان<input name="title" required maxlength="140"></label>
-      <label class="field">شرح<textarea name="body" required maxlength="2000"></textarea></label>
-      <label class="field">اقدام پیشنهادی<input name="guidance" maxlength="500"></label>
-      <label class="field">بخش<select name="scope"><option value="connection">اتصال</option><option value="payment">پرداخت</option><option value="update">به‌روزرسانی</option></select></label>
-      <label class="field">نشانی سرورهای درگیر به شکل host:port (با کاما جدا کنید)<input name="server_ids"></label>
-      <label class="field">وضعیت<select name="status"><option value="investigating">در حال بررسی</option><option value="resolved">رفع‌شده</option></select></label>
-      <p class="notice" id="incident-notice" role="status" hidden></p>
-      <button class="button primary">ذخیره و انتشار</button>
+      <div class="dispatch-compose">
+        <div class="dispatch-authoring">
+          <label class="field" for="dispatch-preset">متن آماده</label>
+          <div class="dispatch-template">
+            <select id="dispatch-preset">
+              <option value="">انتخاب الگو</option>
+              <optgroup label="سرورها و اتصال">
+                <option value="hourly">معرفی سرورهای ساعتی</option>
+                <option value="hourlyLive">آغاز دسترسی به سرورهای ساعتی</option>
+                <option value="maintenance">تعمیرات برنامه‌ریزی‌شده</option>
+                <option value="outage">اختلال شبکه</option>
+                <option value="recovery">بازگشت سرویس</option>
+              </optgroup>
+              <optgroup label="برنامه و اشتراک">
+                <option value="update">نسخهٔ جدید</option>
+                <option value="promo">پیشنهاد ویژه</option>
+                <option value="renewal">یادآوری تمدید</option>
+                <option value="payment">اختلال پرداخت</option>
+                <option value="newPlans">پلن‌های تازه</option>
+              </optgroup>
+            </select>
+            <button type="button" id="dispatch-use-preset" class="button subtle" disabled>استفاده از الگو</button>
+          </div>
+          <details id="dispatch-import">
+            <summary>چسباندن و تشخیص متن</summary>
+            <div class="dispatch-import-fields">
+              <label class="field">متن آماده یا پیام خام
+                <textarea id="dispatch-source" rows="5" maxlength="4000" placeholder="عنوان: سرورهای ساعتی به‌زودی اضافه می‌شوند&#10;متن: …&#10;راهنما: …&#10;بخش: اخبار&#10;اولویت: عادی&#10;دکمه: انتخاب سرور"></textarea>
+              </label>
+              <p class="dispatch-hint">متن معمولی هم پذیرفته می‌شود. بخش و دکمهٔ پیشنهادی را پیش از انتشار بررسی کنید.</p>
+              <button type="button" id="dispatch-import-apply" class="button subtle">تشخیص و تکمیل فرم</button>
+              <p id="dispatch-import-status" class="dispatch-hint" role="status"></p>
+            </div>
+          </details>
+        </div>
+        <label class="field">عنوان<input name="title" required maxlength="140" placeholder="عنوان کوتاه اطلاعیه" autofocus></label>
+        <label class="field">متن پیام<textarea name="body" required maxlength="2000" rows="4" placeholder="جزئیات پیام را بنویسید"></textarea></label>
+        <label class="field">راهنمای کاربر (اختیاری)<input name="guidance" maxlength="500"></label>
+        <div class="dispatch-fields">
+          <label class="field">بخش<select name="scope"><option value="connection">اتصال</option><option value="payment">پرداخت</option><option value="update">به‌روزرسانی</option><option value="news">اخبار و پیشنهادها</option></select></label>
+          <label class="field">وضعیت<select name="status"><option value="investigating">در حال بررسی</option><option value="resolved">رفع‌شده</option></select></label>
+          <label class="field">اولویت<select name="priority"><option value="normal">عادی</option><option value="important">مهم</option><option value="urgent">فوری</option></select></label>
+          <label class="field">دکمهٔ اقدام<select name="action"><option value="none">بدون دکمه</option><option value="update">به‌روزرسانی</option><option value="support">پشتیبانی</option><option value="renew">تمدید اشتراک</option><option value="servers">انتخاب سرور</option></select></label>
+        </div>
+        <label class="field" id="dispatch-servers">سرورهای درگیر (اختیاری)<input name="server_ids" dir="ltr" placeholder="host:port, host:port"><small>حداکثر ۴۰ نشانی را با کاما جدا کنید. خالی یعنی همهٔ سرورها.</small></label>
+        <div>
+          <h3>زمان نمایش</h3>
+          <p class="dispatch-hint">تاریخ میلادی، ساعت تهران. شروع خالی برای انتشار فوری و پایان خالی برای نمایش بدون محدودیت است.</p>
+        </div>
+        <div class="dispatch-fields">
+          <label class="field">شروع<input type="datetime-local" dir="ltr" name="start_ms" min="2023-01-01T00:00" max="9999-12-31T23:59"></label>
+          <label class="field">پایان<input type="datetime-local" dir="ltr" name="end_ms" min="2023-01-01T00:00" max="9999-12-31T23:59"></label>
+        </div>
+        <div>
+          <label class="check"><input name="push" type="checkbox" checked>ارسال اعلان اندروید همراه پیام</label>
+          <p id="dispatch-delivery" class="dispatch-hint"></p>
+        </div>
+      </div>
+      <aside class="dispatch-preview" aria-label="پیش‌نمایش اطلاعیه">
+        <div class="dispatch-heading"><h3>پیش‌نمایش برنامه</h3><span id="dispatch-state"></span></div>
+        <article class="dispatch-screen">
+          <div class="dispatch-heading"><span id="dispatch-scope"></span><strong id="dispatch-priority"></strong></div>
+          <h3 id="dispatch-title" dir="auto"></h3>
+          <p id="dispatch-body" dir="auto"></p>
+          <p id="dispatch-guidance" dir="auto"></p>
+          <span id="dispatch-action"></span>
+        </article>
+        <p id="dispatch-period" class="dispatch-hint"></p>
+        <p id="dispatch-audience" class="dispatch-hint"></p>
+      </aside>
+      <div class="dispatch-submit">
+        <p class="notice" id="incident-notice" role="status" hidden></p>
+        <button id="dispatch-save" type="submit" class="button primary">ذخیره و انتشار</button>
+      </div>
     </form>
   </dialog>
   <dialog id="deposit-dialog" aria-labelledby="deposit-title">
@@ -345,8 +673,8 @@
       <button class="button primary" id="confirm-deposit-match" disabled>ثبت تطبیق و تأیید پرداخت</button>
     </form>
   </dialog>
-  <dialog id="order-dialog" aria-labelledby="detail-title">
-    <div class="dialog-head"><div class="dialog-title-group"><span class="dialog-icon"><i class="icon i-receipt" aria-hidden="true"></i></span><div><h2 id="detail-title">جزئیات سفارش</h2><p id="detail-id" dir="ltr"></p></div></div><form method="dialog"><button id="close-order" class="button subtle icon-button" type="submit" aria-label="بستن جزئیات سفارش"><i class="icon i-close" aria-hidden="true"></i></button></form></div>
+  <dialog id="order-dialog" class="reui-sheet" aria-labelledby="detail-title">
+    <div class="dialog-head"><div class="dialog-title-group"><span class="dialog-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22V3l3 2 4-2 4 2 3-2v19l-3-2-4 2-4-2z M9 10h6 M9 14h4"/></svg></span><div><h2 id="detail-title">جزئیات سفارش</h2><p id="detail-id" dir="ltr"></p></div></div><form method="dialog"><button id="close-order" class="button subtle icon-button" type="submit" aria-label="بستن جزئیات سفارش"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M5 19 19 5"/></svg></button></form></div>
     <div id="detail-content"></div>
   </dialog>
   <dialog id="plan-dialog" aria-labelledby="plan-dialog-title">

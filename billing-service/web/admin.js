@@ -7,16 +7,19 @@ const fullDate = new Intl.DateTimeFormat("fa-IR", { timeZone: "Asia/Tehran", dat
 const dayLabel = new Intl.DateTimeFormat("fa-IR", { timeZone: "Asia/Tehran", month: "numeric", day: "numeric" });
 const localClock = new Intl.DateTimeFormat("fa-IR", { timeZone: "Asia/Tehran", timeStyle: "short" });
 const today = new Intl.DateTimeFormat("fa-IR", { timeZone: "Asia/Tehran", dateStyle: "full" });
-const titles = { operations: "عملیات و پشتیبانی", overview: "نمای کلی", orders: "سفارش‌ها", receipts: "صف فیش‌ها", deposits: "واریزی‌ها", activity: "فعالیت‌ها", catalog: "پلن‌ها", settings: "تنظیمات" };
+const titles = { studio:"استودیوی دونینو", verification: "تأیید هوشمند", promotions: "فروش و تخفیف", tetrapay: "درگاه تتراپی", operations: "عملیات و پشتیبانی", overview: "نمای کلی", orders: "سفارش‌ها", receipts: "صف فیش‌ها", deposits: "واریزی‌ها", activity: "فعالیت‌ها", catalog: "پلن‌ها", settings: "تنظیمات" };
 const statusLabels = {
   AWAITING_RECEIPT: "در انتظار واریز", PENDING_REVIEW: "در انتظار بررسی",
   APPROVED: "تأییدشده", REJECTED: "ردشده", EXPIRED: "منقضی",
   matched: "دارای سفارش", unmatched: "بدون سفارش",
 };
-const decisionLabels = { ADMIN_MATCHED: "تطبیق دستی واریز و تأیید پرداخت", ADMIN_EXPEDITED: "تسریع فعال‌سازی توسط مدیر", ADMIN_CANCEL: "لغو سفارش پرداخت‌نشده توسط مدیر", SMS_APPROVED: "تأیید خودکار با پیامک بانک", ADMIN_APPROVED: "تأیید دستی مدیر", ADMIN_REJECTED: "رد دستی مدیر" };
+const decisionLabels = { TETRAPAY_PAID: "تأیید پرداخت از تتراپی", TETRAPAY_TEST_PAID: "تأیید آزمایشی از تتراپی", ADMIN_MATCHED: "تطبیق دستی واریز و تأیید پرداخت", ADMIN_EXPEDITED: "تسریع فعال‌سازی توسط مدیر", ADMIN_CANCEL: "لغو سفارش پرداخت‌نشده توسط مدیر", SMS_APPROVED: "تأیید خودکار با پیامک بانک", ADMIN_APPROVED: "تأیید دستی مدیر", ADMIN_REJECTED: "رد دستی مدیر" };
 const activityLabels = {
+  CHECKS_ENABLED: "فعال‌سازی استعلام خودکار", CHECKS_PAUSED: "توقف استعلام خودکار",
+  PROMO_CREATED: "ثبت تخفیف زمان‌دار", PROMO_CANCELLED: "لغو تخفیف زمان‌دار",
+  TETRAPAY_SETTINGS: "تنظیم درگاه تتراپی",
   ...decisionLabels, SUPPORT_REPLY: "پاسخ پشتیبان", SUPPORT_TRIAGE: "ارجاع و اولویت گفت‌وگو", SUPPORT_NOTE: "یادداشت داخلی", SUPPORT_STATUS: "تغییر وضعیت گفت‌وگو", SERVICE_INCIDENT: "انتشار اطلاعیه", LOGIN: "ورود به پنل", LOGOUT: "خروج از پنل",
-  RELEASE_UPDATED: "تغییر نسخهٔ برنامه", WALLET_PAID: "پرداخت از کیف پول", CUSTOMER_CANCELLED: "لغو اشتراک و ثبت اعتبار کیف پول", CATALOG_UPDATED: "تغییر پلن فروش", CARD_UPDATED: "تغییر کارت مقصد", PROVISIONING_UPDATED: "تغییر تنظیمات ساخت اشتراک",
+  RELEASE_UPDATED: "تغییر نسخهٔ برنامه", WALLET_PAID: "پرداخت از کیف پول", CUSTOMER_CANCELLED: "لغو اشتراک و ثبت اعتبار کیف پول", CATALOG_UPDATED: "تغییر پلن فروش", ANDROID_STOREFRONT_UPDATED: "تغییر فروشگاه اندروید", CARD_UPDATED: "تغییر کارت مقصد", PROVISIONING_UPDATED: "تغییر تنظیمات ساخت اشتراک",
 };
 const date = (value) => value ? fullDate.format(value) : "—";
 const money = (value) => fa.format(value) + " تومان";
@@ -85,8 +88,23 @@ async function request(path, options = {}) {
     }
     const detail = (await response.json().catch(() => null))?.detail;
     const messages = {
+      INCIDENT_CHANGED: "این پیام ویرایش شده است. فهرست را تازه کنید و آخرین نسخه را باز کنید.",
+      SERVER_SCOPE_REQUIRES_CONNECTION: "انتخاب سرور فقط در بخش اتصال مجاز است.",
+      CHECK_CLOSED: "سفارش باز نیست یا لینک پرداختی ندارد.",
+      CHECK_WAIT: "برای استعلام مجدد ۱۰ ثانیه صبر کنید.",
+      GATEWAY_UNAVAILABLE: "ارتباط با درگاه برقرار نشد. وضعیت کلیدها و اتصال را بررسی کنید.",
+      GATEWAY_INVALID_RESULT: "پاسخ درگاه معتبر نیست. سفارش را بررسی کنید.",
+      GATEWAY_PAYMENT_MISMATCH: "اطلاعات تراکنش مغایرت دارد. پرداخت را از پنل پذیرنده پیگیری کنید.",
+      PROMO_PLAN_CHANGED: "پلن تغییر کرده است. صفحه را تازه کنید.",
+      PROMO_TERMS: "قیمت ویژه و بازهٔ زمانی حداکثر ۹۰ روز را بررسی کنید.",
+      PROMO_OVERLAP: "در این بازه برای همین پلن پیشنهاد دیگری وجود دارد.",
+      PROMO_ENDED: "این پیشنهاد قبلاً تمام یا لغو شده است.",
+      GATEWAY_OPEN_ORDERS: "ابتدا سفارش‌های واقعی باز را تعیین تکلیف کنید.",
+      GATEWAY_INVALID_SETTINGS: "کلید API با tp_live_ و کلید وب‌هوک با whsec_ شروع می‌شود. هر دو را بررسی کنید.",
+      GATEWAY_KEY_UNAVAILABLE: "کلید رمزگذاری سرور تغییر کرده است. مقدار قبلی BILLING_KEY را بازیابی کنید.",
       APK_METADATA_MISMATCH: "نام بسته، نسخه، شمارهٔ ساخت یا معماری با اطلاعات فایل APK هماهنگ نیست.",
       INVALID_APK: "اطلاعات فایل APK معتبر یا قابل خواندن نیست.",
+      STOREFRONT_PLAN_NOT_OFFERED: "پلن پیشنهادی دیگر قابل خرید نیست. پلن دیگری یا انتخاب خودکار را برگزینید.",
       MATCH_UNAVAILABLE: "این واریز یا سفارش دیگر برای تطبیق در دسترس نیست.",
       DEPOSIT_BELOW_PLAN_PRICE: "مبلغ واریزی کمتر از قیمت پلن است.",
       DEPOSIT_ALREADY_ACCOUNTED: "سفارشی با مبلغ این واریز قبلاً تأیید شده است.",
@@ -113,12 +131,34 @@ function status(value) {
   return element;
 }
 
+function isGateway(order) {
+  return order.payment_method === "ONLINE_GATEWAY";
+}
+
+function methodLabel(order) {
+  if (isGateway(order)) return order.gateway_sandbox ? "تتراپی آزمایشی" : "درگاه تتراپی";
+  return order.payment_method === "WALLET" ? "کیف پول" : "کارت‌به‌کارت";
+}
+
+function orderStatus(order) {
+  const badge = status(order.status);
+  if (isGateway(order)) {
+    const labels = {
+      AWAITING_RECEIPT: "در انتظار پرداخت تتراپی",
+      PENDING_REVIEW: "در انتظار تأیید تتراپی",
+      APPROVED: order.gateway_sandbox ? "تأیید آزمایشی" : "تأیید تتراپی",
+    };
+    badge.textContent = labels[order.status] || badge.textContent;
+  }
+  return badge;
+}
+
 function table(target, columns, rows, empty) {
   if (!rows.length) {
     target.replaceChildren(node("p", empty, "empty"));
     return;
   }
-  const element = node("table");
+  const element = node("table", null, "reui-table");
   const header = element.createTHead().insertRow();
   columns.forEach(([label, className]) => {
     const cell = node("th", label, className);
@@ -141,13 +181,20 @@ function table(target, columns, rows, empty) {
 
 function ordersTable(target, orders, empty = "سفارشی در این فهرست پیدا نشد.") {
   table(target, [["اشتراک و پلن"], ["مبلغ"], ["وضعیت"], ["زمان ثبت", "optional"], ["جزئیات"]], orders.map((order) => {
-    const customer = node("div");
+    const customer = node("div", null, "order-identity");
     customer.append(node("strong", order.subscriber || "—"), node("p", order.plan_title_fa));
-    if (order.has_receipt_image) customer.append(node("span", "عکس فیش", "receipt-flag"));
+    if (target.id === "orders-table") {
+      const identifier = node("bdi", order.id.slice(-8).toUpperCase(), "order-reference");
+      identifier.title = "بخش پایانی شناسهٔ سفارش";
+      customer.append(identifier);
+    }
+    if (isGateway(order)) customer.append(node("span", methodLabel(order), "receipt-flag"));
+    else if (order.has_receipt_image) customer.append(node("span", "عکس فیش", "receipt-flag"));
+    const review = !isGateway(order) && order.status === "PENDING_REVIEW";
     return [
-      customer, money(order.final_price_toman), status(order.status), date(order.created_at_ms),
-      button(order.status === "PENDING_REVIEW" ? "بررسی فیش" : "جزئیات", () => showOrder(order.id),
-        order.status === "PENDING_REVIEW" ? "subtle" : "text-button"),
+      customer, node("strong", money(order.final_price_toman), "order-value"),
+      orderStatus(order), date(order.created_at_ms),
+      button(review ? "بررسی فیش" : "جزئیات", () => showOrder(order.id), review ? "subtle" : "text-button"),
     ];
   }), empty);
 }
@@ -203,6 +250,7 @@ function renderChart() {
 
 function renderReviewQueue(orders) {
   const queue = get("review-queue");
+  orders = orders.filter(order => !isGateway(order));
   if (!orders.length) {
     queue.replaceChildren(node("p", "رسیدی در صف بررسی نیست.", "empty"));
     return;
@@ -250,7 +298,11 @@ async function overview(signal) {
   renderReviewQueue(data.review_queue);
   chartSeries = data.series;
   renderChart();
-  await recentDeposits(signal);
+  if (data.analyst) {
+    for (const link of document.querySelectorAll('a[href^="#"]:not([href="#overview"])')) link.hidden=true;
+    get("recent-deposits").textContent="دسترسی تحلیلگر فقط به گزارش کلی است.";
+    get("global-search-form").hidden=true;
+  } else await recentDeposits(signal);
 }
 
 async function recentDeposits(signal) {
@@ -265,7 +317,9 @@ async function recentDeposits(signal) {
 
 function orderFilters() {
   return new URLSearchParams({
-    q: get("search").value.trim(), status: get("order-status").value, receipt: get("receipt-filter").value, activation: get("activation-filter").value,
+    q: get("search").value.trim(), status: get("order-status").value,
+    receipt: get("receipt-filter").value, activation: get("activation-filter").value,
+    payment_method: get("order-method").value, sort: get("order-sort").value,
   });
 }
 
@@ -274,12 +328,20 @@ async function orderList(signal) {
   query.set("page", orderPage);
   const data = await request("/api/orders?" + query, { signal });
   if (signal.aborted) return;
+  const last = Math.max(1, Math.ceil(data.total / data.page_size));
+  if (orderPage > last) {
+    orderPage = last;
+    return orderList(signal);
+  }
+  get("order-result-count").textContent = fa.format(data.total) + " سفارش";
   ordersTable(get("orders-table"), data.orders);
   pages(get("orders-pages"), data.total, data.page_size, orderPage, (page) => { orderPage = page; load(); });
 }
 
 async function receiptList(signal) {
-  const query = new URLSearchParams({ status: "PENDING_REVIEW", receipt: receiptFilter, page: receiptPage });
+  const query = new URLSearchParams({
+    status: "PENDING_REVIEW", payment_method: "CARD_TO_CARD", receipt: receiptFilter, page: receiptPage,
+  });
   const data = await request("/api/orders?" + query, { signal });
   if (signal.aborted) return;
   const last = Math.max(1, Math.ceil(data.total / data.page_size));
@@ -313,13 +375,14 @@ async function catalogList(signal) {
   if (signal.aborted) return;
   get("display-limit").value = data.maximum;
   const offered = new Set(data.offered);
+  const prices = new Map(Object.entries(data.current_prices || {}));
   const reasons = { hidden: "مخفی", category: "نوع پلن قابل فروش نیست", limit: "خارج از سقف نمایش" };
   function renderPreview() {
     get("preview-title").textContent = get("preview-mode").value === "new" ? "خرید اشتراک" : "تمدید اشتراک";
     const cards = data.offered.map(id => {
       const plan = data.plans.find(item => item.id === id);
       const card = node("article", null, "preview-plan");
-      card.append(node("strong", plan.title_fa), node("span", money(plan.price_toman)),
+      card.append(node("strong", plan.title_fa), node("span", money(prices.get(id) ?? plan.price_toman)),
         node("span", fa.format(plan.duration_days) + " روز · " +
           (plan.data_limit_gb == null ? "نامحدود" : fa.format(plan.data_limit_gb) + " گیگابایت")),
         button("ویرایش پلن", () => editPlan(plan), "text-button"));
@@ -345,8 +408,10 @@ async function catalogList(signal) {
         facts.append(line);
       }
       card.append(heading, node("strong", money(plan.price_toman), "plan-price"), facts, button("ویرایش پلن", () => editPlan(plan), "subtle full"));
-      if (offered.has(plan.id) && data.amount_capacity?.[plan.price_toman] != null) {
-        card.append(node("p", fa.format(data.amount_capacity[plan.price_toman]) + " مبلغ قابل رزرو در بازهٔ این قیمت", "text-muted"));
+      const currentPrice = prices.get(plan.id) ?? plan.price_toman;
+      if (currentPrice !== plan.price_toman) card.append(node("b", "قیمت ویژهٔ فروش " + money(currentPrice)));
+      if (offered.has(plan.id) && data.amount_capacity?.[currentPrice] != null) {
+        card.append(node("p", fa.format(data.amount_capacity[currentPrice]) + " مبلغ قابل رزرو برای قیمت فروش", "text-muted"));
       }
       card.append(button("ساخت پلن مشابه", () => editPlan({...plan, id: "", title_fa: plan.title_fa + " (کپی)", visible: false}), "text-button"));
       return card;
@@ -359,11 +424,15 @@ async function catalogList(signal) {
 
 for (const control of document.querySelectorAll("[data-settings]")) {
   control.addEventListener("click", () => {
+    if (control.getAttribute("aria-pressed") === "true") return;
+    const needsOwnLoad = ["android-storefront"];
+    const wasSeparate = needsOwnLoad.some(key => !get("setting-" + key).hidden);
     for (const item of document.querySelectorAll("[data-settings]")) {
       const active = item === control;
       item.setAttribute("aria-pressed", String(active));
       get(item.getAttribute("aria-controls")).hidden = !active;
     }
+    if (wasSeparate || needsOwnLoad.includes(control.dataset.settings)) load();
   });
 }
 
@@ -478,7 +547,304 @@ function last4(value) {
   return element;
 }
 
+const storefrontPath = "/api/android-storefront";
+const storefrontForm = get("storefront-form");
+const storefrontEditor = get("storefront-editor");
+const storefrontFaq = get("storefront-faq");
+const storefrontAddFaq = get("storefront-add-faq");
+const storefrontNotice = get("storefront-notice");
+const storefrontFeatured = get("storefront-featured");
+const storefrontTextFields = [
+  "title_fa", "title_en", "subtitle_fa", "subtitle_en",
+  "banner_title_fa", "banner_title_en", "banner_body_fa", "banner_body_en",
+];
+const faqLimit = 8;
+let storefrontSaving = false;
+
+function syncFaqControls() {
+  const rows = [...storefrontFaq.children];
+  for (const [index, row] of rows.entries()) {
+    row.querySelector("legend").textContent = "پرسش " + fa.format(index + 1);
+    row.querySelector("[data-faq-up]").disabled = index === 0;
+    row.querySelector("[data-faq-down]").disabled = index === rows.length - 1;
+  }
+  storefrontAddFaq.disabled = rows.length >= faqLimit;
+  get("storefront-faq-count").textContent = fa.format(rows.length) + " پرسش از " + fa.format(faqLimit) + " پرسش مجاز. برای هر پرسش، هر دو زبان را وارد کنید.";
+}
+
+function createFaqRow(values = {}) {
+  const row = node("fieldset", null, "storefront-group storefront-faq-item");
+  row.append(node("legend"));
+  for (const [part, title] of [["question", "پرسش"], ["answer", "پاسخ"]]) {
+    const pair = node("div", null, "field-pair");
+    for (const [lang, language] of [["fa", "فارسی"], ["en", "انگلیسی"]]) {
+      const field = node("label", title + " " + language, "field");
+      const control = node(part === "answer" ? "textarea" : "input");
+      const name = part + "_" + lang;
+      control.dataset.faqField = name;
+      control.lang = lang;
+      control.dir = lang === "en" ? "ltr" : "rtl";
+      control.required = true;
+      control.maxLength = part === "answer" ? 500 : 120;
+      if (part === "answer") control.rows = 2;
+      control.value = values[name] ?? "";
+      control.addEventListener("input", () => control.setCustomValidity(""));
+      field.append(control);
+      pair.append(field);
+    }
+    row.append(pair);
+  }
+
+  const actions = node("div", null, "storefront-actions");
+  const up = button("انتقال به بالا", () => {
+    const previous = row.previousElementSibling;
+    if (!previous) return;
+    previous.before(row);
+    syncFaqControls();
+    (up.disabled ? down : up).focus();
+  });
+  const down = button("انتقال به پایین", () => {
+    const next = row.nextElementSibling;
+    if (!next) return;
+    next.after(row);
+    syncFaqControls();
+    (down.disabled ? up : down).focus();
+  });
+  up.dataset.faqUp = "";
+  down.dataset.faqDown = "";
+  actions.append(up, down, button("حذف پرسش", () => {
+    const neighbor = row.nextElementSibling || row.previousElementSibling;
+    row.remove();
+    syncFaqControls();
+    (neighbor?.querySelector("input") || storefrontAddFaq).focus();
+  }, "text-button"));
+  row.append(actions);
+  return row;
+}
+
+function fillFeaturedChoices(catalog, selected) {
+  const offered = new Set(catalog.offered);
+  storefrontFeatured.replaceChildren(new Option("انتخاب خودکار برنامه", ""));
+  for (const plan of catalog.plans) {
+    if (offered.has(plan.id)) storefrontFeatured.add(new Option(plan.title_fa + " · " + money(plan.price_toman), plan.id));
+  }
+  const stale = Boolean(selected && !offered.has(selected));
+  if (stale) {
+    const unavailable = new Option("پلن فعلی قابل خرید نیست (" + selected + ")", selected);
+    unavailable.disabled = true;
+    storefrontFeatured.add(unavailable);
+  }
+  storefrontFeatured.value = selected ?? "";
+  get("storefront-featured-help").textContent = stale
+    ? "پلن پیشنهادی قبلی از فهرست فروش خارج شده است. پلن دیگری یا انتخاب خودکار را برگزینید."
+    : "از میان پلن‌های قابل خرید انتخاب کنید. قیمت، حجم، مدت و ترتیب نمایش را در بخش پلن‌ها ویرایش کنید.";
+}
+
+async function loadStorefront(signal) {
+  if (storefrontSaving) return;
+  storefrontEditor.disabled = true;
+  setNotice("در حال دریافت تنظیمات فروشگاه…", false, storefrontNotice);
+  try {
+    const [config, catalog] = await Promise.all([
+      request(storefrontPath, { signal }), request("/api/catalog", { signal }),
+    ]);
+    if (signal.aborted) return;
+    for (const name of storefrontTextFields) storefrontForm.elements.namedItem(name).value = config[name] ?? "";
+    storefrontForm.elements.namedItem("layout").value = config.layout;
+    for (const name of ["show_unit_prices", "show_compare"]) storefrontForm.elements.namedItem(name).checked = config[name];
+    fillFeaturedChoices(catalog, config.featured_plan_id);
+    storefrontFaq.replaceChildren(...config.faq.map(createFaqRow));
+    syncFaqControls();
+    storefrontEditor.disabled = false;
+    setNotice("", false, storefrontNotice);
+  } catch (error) {
+    if (!signal.aborted) {
+      setNotice("دریافت تنظیمات فروشگاه ممکن نشد. دوباره بارگیری کنید.", true, storefrontNotice);
+      throw error;
+    }
+  }
+}
+
+storefrontAddFaq.addEventListener("click", () => {
+  if (storefrontFaq.children.length >= faqLimit) return;
+  const row = createFaqRow();
+  storefrontFaq.append(row);
+  syncFaqControls();
+  row.querySelector("input").focus();
+});
+
+storefrontForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (storefrontEditor.disabled) return;
+  if (storefrontFeatured.selectedOptions[0]?.disabled) {
+    setNotice("برای ذخیره، یک پلن قابل خرید یا انتخاب خودکار را برگزینید.", true, storefrontNotice);
+    storefrontFeatured.focus();
+    return;
+  }
+  const faq = [];
+  for (const row of storefrontFaq.children) {
+    const fields = {};
+    for (const control of row.querySelectorAll("[data-faq-field]")) {
+      const value = control.value.trim();
+      if (!value) {
+        control.setCustomValidity("این قسمت را تکمیل کنید.");
+        control.reportValidity();
+        return;
+      }
+      fields[control.dataset.faqField] = value;
+    }
+    faq.push(fields);
+  }
+  const formData = new FormData(storefrontForm);
+  const data = Object.fromEntries(storefrontTextFields.map(name => [name, formData.get(name).trim()]));
+  Object.assign(data, {
+    layout: formData.get("layout"),
+    featured_plan_id: formData.get("featured_plan_id") || null,
+    show_unit_prices: formData.has("show_unit_prices"),
+    show_compare: formData.has("show_compare"),
+    faq,
+  });
+  storefrontSaving = true;
+  storefrontEditor.disabled = true;
+  setNotice("در حال ذخیرهٔ تنظیمات…", false, storefrontNotice);
+  try {
+    await request(storefrontPath, {
+      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
+    });
+    setNotice("ذخیره شد. کاربران با باز کردن دوبارهٔ فروشگاه در نسخهٔ سازگار برنامه، تغییرات را می‌بینند.", false, storefrontNotice);
+  } catch (error) {
+    if (error.code === "STOREFRONT_PLAN_NOT_OFFERED") {
+      const catalog = await request("/api/catalog").catch(() => null);
+      if (catalog) fillFeaturedChoices(catalog, data.featured_plan_id);
+    }
+    setNotice(error.message, true, storefrontNotice);
+  } finally {
+    storefrontSaving = false;
+    storefrontEditor.disabled = false;
+  }
+});
+
+const tetraForm = get("tetra-form");
+const tetraMessage = get("tetra-notice");
+let gatewayState;
+let savingGateway = false;
+function gatewayControls() {
+  const live = get("tetra-env").value === "live";
+  const enabled = gatewayState?.enabled;
+  const button = get("tetra-activate");
+  const mode = live ? "واقعی" : "آزمایشی";
+  const unchanged = enabled && gatewayState.mode === get("tetra-env").value;
+  button.textContent = unchanged ? "ذخیرهٔ تغییرات درگاه فعال" : "ذخیره و فعال‌سازی " + mode;
+  get("tetra-save").hidden = !!enabled;
+  get("tetra-disable").hidden = !enabled;
+  for (const id of ["tetra-activate", "tetra-save", "tetra-disable", "tetra-api", "tetra-secret", "tetra-env"]) {
+    get(id).disabled = savingGateway || !gatewayState;
+  }
+  get("tetra-warning").textContent = live
+    ? "در حالت واقعی، پس از تأیید پرداخت کامل، سفارش برای فعال‌سازی اشتراک ارسال می‌شود."
+    : "سندباکس را در تتراپی هم روشن کنید. با فعال‌سازی آزمایشی، همهٔ کاربران اندروید و وب گزینهٔ آزمایشی می‌بینند و اشتراک واقعی تحویل نمی‌گیرند.";
+}
+get("tetra-env").onchange = gatewayControls;
+
+function displayGateway(data) {
+  gatewayState = data;
+  get("tetra-env").value = data.mode || "sandbox";
+  get("tetra-api").required = get("tetra-secret").required = !data.configured;
+  get("tetra-keys").textContent = data.configured
+    ? "هر دو کلید ذخیره شده‌اند. برای حفظ آن‌ها فیلدها را خالی بگذارید."
+    : "در اولین ثبت، هر دو کلید لازم است. پیشوند کلیدها را حذف نکنید.";
+  get("tetra-summary").textContent = data.enabled
+    ? (data.mode === "live" ? "درگاه واقعی برای سفارش‌های جدید فعال است." : "درگاه آزمایشی فعال است. اشتراک واقعی تحویل داده نمی‌شود.")
+    : (data.configured ? "کلیدها ذخیره شده‌اند. برای نمایش درگاه در برنامه، آن را فعال کنید." : "برای اضافه کردن درگاه، کلیدهای پذیرنده را وارد کنید.");
+  get("tetrapay-enabled").toggleAttribute("data-live", data.enabled && data.mode === "live");
+  get("tetra-addresses").replaceChildren();
+  for (const [label, url] of [["وب‌سایت", data.website], ["بازگشت (Callback)", data.callback_url], ["وب‌هوک (Webhook)", data.webhook_url]]) {
+    const field = node("label", label, "field");
+    const input = document.createElement("input");
+    input.dir = "ltr";
+    input.readOnly = true;
+    input.value = url;
+    field.append(input);
+    const copy = node("button", "کپی", "button subtle");
+    copy.type = "button";
+    copy.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(url);
+        setNotice("آدرس " + label + " کپی شد.", false, tetraMessage);
+      } catch {
+        input.select();
+        setNotice("آدرس انتخاب شد. آن را کپی کنید.", false, tetraMessage);
+      }
+    };
+    get("tetra-addresses").append(field, copy);
+  }
+  gatewayControls();
+}
+
+async function changeGateway(action) {
+  if (!gatewayState || savingGateway) return;
+  const stop = action === "disable";
+  const mode = stop ? gatewayState.mode : get("tetra-env").value;
+  const enabled = action === "activate";
+  if (enabled && mode === "live" && !confirm("پرداخت واقعی برای کاربران اندروید و وب فعال شود؟")) return;
+  if (stop && !confirm("پذیرش سفارش جدید متوقف شود؟ کلیدها و پیگیری پرداخت‌های قبلی حفظ می‌شوند.")) return;
+  const body = {mode, enabled, api_key: stop ? "" : get("tetra-api").value,
+    webhook_secret: stop ? "" : get("tetra-secret").value};
+  savingGateway = true;
+  gatewayControls();
+  setNotice("در حال ثبت…", false, tetraMessage);
+  try {
+    await request("/api/tetrapay/settings", {
+      method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body),
+    });
+    tetraForm.reset();
+    if (active !== "tetrapay") return;
+    await load();
+    if (!gatewayState || gatewayState.enabled !== enabled || gatewayState.mode !== mode) {
+      setNotice("وضعیت جدید تأیید نشد. صفحه را تازه‌سازی کنید.", true, tetraMessage);
+      return;
+    }
+    const message = stop ? "درگاه غیرفعال شد. سفارش‌های قبلی همچنان قابل پیگیری هستند."
+      : enabled ? "فعال‌سازی ثبت شد. صفحهٔ خرید را در اپ دوباره باز کنید." : "کلیدها ذخیره شدند. درگاه هنوز غیرفعال است.";
+    setNotice(message, false, tetraMessage);
+  } catch (error) {
+    setNotice(error.message, true, tetraMessage);
+  } finally {
+    savingGateway = false;
+    gatewayControls();
+  }
+}
+
+tetraForm.onsubmit = event => {
+  event.preventDefault();
+  changeGateway(event.submitter?.id === "tetra-activate" ? "activate" : "save");
+};
+get("tetra-disable").onclick = () => changeGateway("disable");
+
+async function loadTetrapayStatus(signal) {
+  gatewayState = null;
+  tetraForm.reset();
+  gatewayControls();
+  get("tetra-summary").textContent = "در حال دریافت وضعیت…";
+  setNotice("", false, tetraMessage);
+  get("tetrapay-configured").textContent = "در حال دریافت…";
+  get("tetrapay-enabled").textContent = "—";
+  get("tetrapay-mode").textContent = "—";
+  try {
+    const data = await request("/api/tetrapay/status", { signal });
+    if (signal.aborted) return;
+    displayGateway(data);
+    get("tetrapay-configured").textContent = data.configured ? "تنظیم شده" : "تنظیم نشده";
+    get("tetrapay-enabled").textContent = data.enabled ? "فعال" : "غیرفعال";
+    get("tetrapay-mode").textContent = data.mode === "live" ? "واقعی" : data.mode === "sandbox" ? "آزمایشی (سندباکس)" : "—";
+  } catch (error) {
+    if (!signal.aborted) get("tetrapay-configured").textContent = "وضعیت در دسترس نیست";
+    throw error;
+  }
+}
+
 async function settings(signal) {
+  if (!get("setting-android-storefront").hidden) return loadStorefront(signal);
   const [data, provision, appReleases, library] = await Promise.all([
     request("/api/card", { signal }), request("/api/provisioning", { signal }),
     request("/api/releases", { signal }), request("/api/apk", { signal }),
@@ -495,6 +861,15 @@ async function settings(signal) {
   get("provision-key").value = "";
   get("provision-key").placeholder = provision.configured ? "خالی بگذارید تا کلید فعلی استفاده شود" : "";
   resetGroupOptions();
+  const cards = get("saved-cards");
+  cards.replaceChildren(new Option("کارت جاری",""),...(data.saved || []).map((c,i)=>new Option(c.bank + " · " + c.number.slice(-4),i)));
+  cards.onchange = () => {
+    const card = cards.value === "" ? data.card : data.saved[Number(cards.value)];
+    get("card-number").value = card.number;
+    get("card-holder").value = card.holder;
+    get("card-bank").value = card.bank;
+    get("same-account").checked = false;
+  };
   get("card-number").value = data.card.number.replace(/(.{4})(?=.)/g, "$1 ");
   get("card-holder").value = data.card.holder;
   get("card-bank").value = data.card.bank;
@@ -679,7 +1054,7 @@ const supportPriorities = {normal: "عادی", urgent: "فوری"};
 const supportCategories = {connection: "اتصال", payment: "پرداخت", subscription: "اشتراک", other: "سایر"};
 const supportDrafts = new Map();
 let supportPage = 1;
-const incidentScopes = {connection: "اتصال", payment: "پرداخت", update: "به‌روزرسانی"};
+const incidentScopes = {news: "اخبار و پیشنهادها", connection: "اتصال", payment: "پرداخت", update: "به‌روزرسانی"};
 let operationPage = 1;
 let incidentEditing;
 let supportVersion = 0;
@@ -718,10 +1093,13 @@ async function operationsPage(signal) {
       button("باز کردن گفت‌وگو", () => showSupport(thread.id)),
     ]), "گفت‌وگویی با این فیلتر پیدا نشد.");
   pages(get("support-pages"), threads.total, 25, supportPage, page => { supportPage = page; load(); });
-  get("incidents-list").replaceChildren(...incidents.map(incident =>
-    button(incident.title + " · " + incidentScopes[incident.scope] + " · " +
-      (incident.status === "resolved" ? "رفع‌شده" : "در حال بررسی"), () => editIncident(incident))
-  ));
+  pushConfigured = queue.push_configured === true;
+  get("dispatch-fcm").textContent = pushConfigured
+    ? "پوش تنظیم شده است. پذیرش در FCM به معنی مشاهدهٔ پیام توسط کاربر نیست."
+    : "برای ارسال اعلان اندروید، مسیر فایل حساب سرویس Firebase را در FCM_SERVICE_ACCOUNT_FILE سرور تنظیم کنید. پیام‌ها داخل برنامه قابل دریافت‌اند.";
+  get("incidents-list").replaceChildren(...(incidents.length
+    ? incidents.map(incidentItem) : [node("p", "هنوز اطلاعیه‌ای ثبت نشده است.", "empty")]));
+  if (get("incident-dialog").open) previewIncident();
 }
 
 async function showSupport(id) {
@@ -786,6 +1164,11 @@ async function showSupport(id) {
       const row = node("article", null, "panel");
       row.append(node("strong", (message.sender === "staff" ? "پشتیبان" : "کاربر") + " · " + date(message.created)),
         node("p", message.body));
+      if (message.has_image) {
+        const link=node("a","مشاهدهٔ تصویر پیوست","button subtle");
+        link.href="/admin"+path+"/image/"+message.sequence;
+        link.target="_blank";link.rel="noopener noreferrer";row.append(link);
+      }
       if (message.diagnostic) row.append(node("p", Object.values(message.diagnostic).join(" · ")));
       return row;
     };
@@ -825,6 +1208,21 @@ async function showSupport(id) {
         } catch (error) { report(error); }
         finally { input.disabled = send.disabled = false; }
       }, kind === "messages" ? "primary" : "subtle");
+      if (kind === "messages") {
+        const canned = node("select");
+        canned.setAttribute("aria-label","پاسخ‌های آماده");
+        canned.add(new Option("پاسخ آماده…",""));
+        for (const [title,value] of [
+          ["تأخیر پرداخت","سلام، وضعیت سفارش شما را بررسی می‌کنیم. لطفاً تا مشخص شدن نتیجه، دوباره پرداخت نکنید."],
+          ["عیب‌یابی","لطفاً زمان بروز مشکل و نوع اینترنت را بفرستید. نیازی به ارسال لینک اشتراک یا رمز عبور نیست."],
+          ["به‌روزرسانی","از تنظیمات برنامه، بررسی به‌روزرسانی را بزنید و نتیجه را همین‌جا اطلاع دهید."],
+          ["پایان بررسی","بررسی انجام شد. لطفاً یک بار دیگر امتحان کنید و اگر مشکل ادامه داشت همین گفتگو را باز کنید."]
+        ]) canned.add(new Option(title,value));
+        canned.onchange=()=>{ if (canned.value) {
+          input.value=(input.value+" "+canned.value).trim().slice(0,4000); input.oninput(); input.focus(); canned.value="";
+        } };
+        return [canned,input,send];
+      }
       return [input, send];
     };
     const notes = node("details");
@@ -846,15 +1244,206 @@ function operationWrite(path, method, data) {
   return request(path, {method, headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)});
 }
 
+const incidentForm = get("incident-form");
+const incidentField = name => incidentForm.elements.namedItem(name);
+const incidentPriorities = { normal: "عادی", important: "مهم", urgent: "فوری" };
+const incidentPresets = {
+  hourly: { scope: "news", priority: "normal", action: "none", title: "سرورهای ساعتی به‌زودی اضافه می‌شوند",
+    body: "به‌زودی مسیرهای تازه‌ای به بخش «سرورها» اضافه می‌کنیم که در بازه‌های مشخص برای سرعت بهتر بهینه شده‌اند. ساعت‌های دسترسی را پس از فعال‌شدن اعلام می‌کنیم.", guidance: "بعد از فعال‌شدن، در ساعت اعلام‌شده وارد بخش «سرورها» شوید و یکی از مسیرهای ساعتی را انتخاب کنید." },
+  hourlyLive: { scope: "news", priority: "normal", action: "servers", title: "سرورهای ساعتی فعال شدند",
+    body: "اکنون می‌توانید مسیرهای ساعتی را در بخش «سرورها» ببینید. این مسیرها در بازه‌های اعلام‌شده برای سرعت بهتر بهینه شده‌اند.", guidance: "در ساعت اعلام‌شده، یکی از سرورهای ساعتی را انتخاب کنید." },
+  maintenance: { scope: "connection", priority: "important", action: "servers", title: "تعمیرات برنامه‌ریزی‌شدهٔ سرورها",
+    body: "در بازهٔ اعلام‌شده ممکن است اتصال به سرورهای در حال تعمیر برای مدتی قطع شود.", guidance: "در این بازه می‌توانید از مسیر دیگری استفاده کنید." },
+  outage: { scope: "connection", priority: "urgent", action: "servers", title: "اختلال در اتصال به برخی سرورها",
+    body: "تیم فنی در حال بررسی اختلال است. نتیجه را از همین بخش اعلام می‌کنیم.", guidance: "تا رفع مشکل، یک سرور دیگر انتخاب کنید." },
+  recovery: { scope: "news", priority: "normal", action: "servers", title: "اتصال به سرورها برقرار شد",
+    body: "اختلال اعلام‌شده برطرف شده و مسیرها دوباره در دسترس هستند.", guidance: "اگر همچنان مشکل اتصال دارید، سرور را دوباره انتخاب کنید." },
+  update: { scope: "news", priority: "important", action: "update", title: "نسخهٔ جدید برنامه منتشر شد",
+    body: "نسخهٔ تازه برای دریافت آماده است.", guidance: "برای دریافت نسخهٔ جدید، بخش به‌روزرسانی را باز کنید." },
+  promo: { scope: "news", priority: "normal", action: "renew", title: "پیشنهاد ویژهٔ تمدید",
+    body: "بسته‌های ویژهٔ تمدید را در فروشگاه ببینید و قیمت و حجم آن‌ها را مقایسه کنید.", guidance: "" },
+  renewal: { scope: "news", priority: "normal", action: "renew", title: "یادآوری تمدید اشتراک",
+    body: "اگر زمان اشتراکتان رو به پایان است، می‌توانید پلن‌های تمدید را در برنامه بررسی کنید.", guidance: "برای دیدن اعتبار باقی‌مانده، صفحهٔ اشتراک خود را باز کنید." },
+  payment: { scope: "payment", priority: "important", action: "support", title: "اختلال موقت در پرداخت",
+    body: "ممکن است ثبت پرداخت با تأخیر انجام شود. اگر از حساب شما مبلغی کسر شده، ابتدا وضعیت همان سفارش را بررسی کنید.", guidance: "اگر وضعیت سفارش تغییر نکرد، شناسهٔ سفارش را برای پشتیبانی بفرستید." },
+  newPlans: { scope: "news", priority: "normal", action: "renew", title: "پلن‌های تازه در فروشگاه",
+    body: "بسته‌های تازه به فروشگاه اضافه شده‌اند. اکنون می‌توانید مدت، حجم و قیمت پلن‌ها را کنار هم مقایسه کنید.", guidance: "" },
+};
+const incidentLabels = { عنوان: "title", متن: "body", پیام: "body", راهنما: "guidance", بخش: "scope", اولویت: "priority", دکمه: "action" };
+const incidentChoices = {
+  scope: { news: "خبر|اخبار|اخبار و پیشنهادها", connection: "اتصال|شبکه", payment: "پرداخت", update: "به روزرسانی|به روز رسانی" },
+  priority: { normal: "عادی", important: "مهم", urgent: "فوری" },
+  action: { none: "هیچ|بدون دکمه", servers: "سرورها|انتخاب سرور", update: "به روزرسانی|به روز رسانی", renew: "تمدید|تمدید اشتراک", support: "پشتیبانی" },
+};
+const normalizeNotice = value => value.replaceAll("ي", "ی").replaceAll("ك", "ک").replaceAll("\u200c", " ").trim().replace(/\s+/g, " ");
+function parseIncidentText(raw) {
+  const fields = {};
+  const sections = { body: [] };
+  let current = "body";
+  for (const line of raw.trim().split(/\r?\n/)) {
+    const header = /^\s*(?:[-•]\s+)?(?:\*\*)?(عنوان|متن|پیام|راهنما|بخش|اولویت|دکمه)(?:\*\*)?\s*[:：](?:\*\*)?\s*(.*)$/.exec(line);
+    if (header) {
+      current = incidentLabels[header[1]];
+      if (current in fields) throw new Error("«" + header[1] + "» باید یک بار در متن بیاید.");
+      fields[current] = true;
+      sections[current] ??= [];
+      sections[current].push(header[2]);
+    } else {
+      sections[current].push(line);
+    }
+  }
+  const data = Object.fromEntries(Object.entries(sections).map(([key, lines]) => [key, lines.join("\n").trim()]));
+  if (!Object.keys(fields).length) {
+    const [opening, ...rest] = sections.body;
+    const first = opening.trim().replace(/^#{1,6}\s+/, "");
+    if (first.length <= 90 && !/[.!؟?؛،]$/.test(first) && rest.join("").trim()) {
+      data.title = first;
+      data.body = rest.join("\n").trim();
+    }
+  }
+  if (!data.body) throw new Error("متن پیام را وارد کنید. برای متن برچسب‌دار، بدنه را با «متن:» شروع کنید.");
+  const words = normalizeNotice((data.title || "") + " " + data.body);
+  const purpose = /ساعتی|بازه های (دسترسی|مشخص)/.test(words)
+    ? (/فعال (شدند|شده اند)|در دسترس قرار گرفتند/.test(words) ? "hourlyLive" : "hourly")
+    : /تعمیرات|نگهداری برنامه/.test(words) ? "maintenance"
+    : /اختلال.{0,28}پرداخت|پرداخت.{0,28}(خطا|اختلال)/.test(words) ? "payment"
+    : /رفع اختلال|اختلال.{0,28}(رفع|برطرف)|اتصال.{0,28}برقرار شد/.test(words) ? "recovery"
+    : /اختلال|قطعی|کندی/.test(words) ? "outage"
+    : /نسخه[ٔی]?\s*(جدید|تازه)|به روزرسانی/.test(words) ? "update"
+    : /تخفیف|پیشنهاد ویژه/.test(words) ? "promo"
+    : /تمدید/.test(words) ? "renewal" : null;
+  const suggestion = incidentPresets[purpose];
+  for (const [name, options] of Object.entries(incidentChoices)) {
+    const value = normalizeNotice(data[name] || "");
+    if (!value) {
+      data[name] = name === "priority" ? "normal" : suggestion?.[name] || (name === "scope" ? "news" : "none");
+      continue;
+    }
+    const match = Object.keys(options).find(key => key === value || options[key].split("|").includes(value));
+    if (!match) throw new Error("مقدار «" + value + "» در بخش، اولویت یا دکمه شناخته نشد.");
+    data[name] = match;
+  }
+  const topicTitles = { hourly: "خبر سرورهای ساعتی", hourlyLive: "خبر سرورهای ساعتی", maintenance: "تعمیرات سرورها",
+    payment: "اطلاعیهٔ پرداخت", recovery: "وضعیت اتصال", outage: "وضعیت اتصال", update: "به‌روزرسانی برنامه",
+    promo: "پیشنهاد ویژه", renewal: "تمدید اشتراک" };
+  data.title ||= topicTitles[purpose] || "اطلاعیهٔ سرویس";
+  data.guidance ||= "";
+  for (const name of ["title", "body", "guidance"]) {
+    if (data[name].length > incidentField(name).maxLength) {
+      throw new Error("عنوان، متن و راهنما به‌ترتیب حداکثر ۱۴۰، ۲۰۰۰ و ۵۰۰ نویسه دارند.");
+    }
+  }
+  return data;
+}
+let pushConfigured = false;
+// datetime-local has no offset. Use Tehran's fixed UTC+03:30 since 2023, independently of browser timezone.
+const incidentTime = ms => ms ? new Date(ms + 12600000).toISOString().slice(0, 16) : "";
+function incidentState(item) {
+  const news = item.scope === "news";
+  if (item.status === "resolved") return news ? "پایان‌یافته" : "رفع‌شده";
+  if (item.end_ms && item.end_ms <= Date.now()) return "منقضی";
+  if (item.start_ms > Date.now()) return "زمان‌بندی‌شده";
+  return news ? "منتشرشده" : "در حال بررسی";
+}
+function incidentPeriod(item) {
+  return (item.start_ms ? date(item.start_ms) : "شروع فوری") + " تا " + (item.end_ms ? date(item.end_ms) : "بدون محدودیت");
+}
+function incidentItem(item) {
+  const row = node("article", null, "dispatch-item");
+  const content = node("div");
+  const header = node("div", null, "dispatch-tools");
+  header.append(node("strong", item.title), node("span", incidentState(item), "dispatch-tag"));
+  content.append(header, node("p", [incidentScopes[item.scope], incidentPriorities[item.priority || "normal"], incidentPeriod(item)].join(" · "), "dispatch-hint"));
+  const counts = node("div", null, "dispatch-tools dispatch-counts");
+  for (const [key,label] of [["queued","در صف"],["sent","پذیرش در FCM"],["failed","ناموفق"]]) {
+    counts.append(node("span", label + " " + fa.format(item[key] || 0)));
+  }
+  if (item.push === false || item.push === 0) counts.append(node("span", "بدون پوش"));
+  content.append(counts);
+  row.append(content, button("ویرایش", () => editIncident(item)));
+  return row;
+}
+function readIncident() {
+  const data = Object.fromEntries(new FormData(incidentForm));
+  for (const name of ["title","body","guidance"]) data[name] = data[name].trim();
+  data.push = incidentField("push").checked;
+  data.server_ids = data.scope === "connection" ? data.server_ids.split(/[,،]/).map(value => value.trim()).filter(Boolean) : [];
+  for (const name of ["start_ms","end_ms"]) {
+    const original = incidentEditing?.[name] || 0;
+    data[name] = data[name] === incidentTime(original) ? original : promoTime(data[name]);
+  }
+  data.expected_revision = incidentEditing?.revision || 0;
+  return data;
+}
+function previewIncident() {
+  const data = readIncident();
+  const status = incidentField("status");
+  const news = data.scope === "news";
+  status.options[0].textContent = news ? "انتشار" : "در حال بررسی";
+  status.options[1].textContent = news ? "پایان انتشار" : "رفع‌شده";
+  get("dispatch-servers").hidden = data.scope !== "connection";
+  get("dispatch-state").textContent = incidentState(data);
+  get("dispatch-title").textContent = data.title || "عنوان اطلاعیه";
+  get("dispatch-body").textContent = data.body || "پیش‌نمایش متن پیام اینجا نمایش داده می‌شود.";
+  get("dispatch-guidance").textContent = data.guidance;
+  get("dispatch-guidance").hidden = !data.guidance;
+  get("dispatch-action").textContent = incidentField("action").selectedOptions[0].text;
+  get("dispatch-action").hidden = data.action === "none";
+  get("dispatch-scope").textContent = incidentScopes[data.scope];
+  get("dispatch-priority").textContent = incidentPriorities[data.priority];
+  get("dispatch-priority").dataset.level = data.priority;
+  get("dispatch-period").textContent = incidentPeriod(data);
+  get("dispatch-audience").textContent = data.server_ids.length
+    ? "محدود به " + fa.format(data.server_ids.length) + " سرور انتخابی" : "بدون محدودیت سرور";
+  get("dispatch-delivery").textContent = !data.push ? "فقط داخل برنامه نمایش داده می‌شود."
+    : pushConfigured ? "پوش برای دستگاه‌های ثبت‌شده و واجد شرایط درخواست می‌شود."
+      : "اتصال FCM تنظیم نشده است. ارسال پوش به تنظیم حساب سرویس Firebase روی سرور نیاز دارد.";
+  get("dispatch-save").textContent = data.status === "resolved" ? "ذخیرهٔ پایان اطلاعیه"
+    : data.start_ms > Date.now() ? "ذخیره و زمان‌بندی" : "ذخیره و انتشار";
+}
+incidentForm.addEventListener("input", previewIncident);
+incidentForm.addEventListener("change", previewIncident);
+function applyIncidentDraft(draft) {
+  if (["title", "body", "guidance"].some(key => incidentField(key).value) &&
+      !confirm("عنوان، متن، راهنما، بخش، اولویت و دکمهٔ فعلی جایگزین شوند؟")) return false;
+  for (const [key, value] of Object.entries(draft)) incidentField(key).value = value;
+  previewIncident();
+  incidentField("title").focus();
+  return true;
+}
+get("dispatch-preset").addEventListener("change", event => {
+  get("dispatch-use-preset").disabled = !event.target.value;
+});
+get("dispatch-use-preset").addEventListener("click", () => {
+  applyIncidentDraft(incidentPresets[get("dispatch-preset").value]);
+});
+get("dispatch-import-apply").addEventListener("click", () => {
+  const status = get("dispatch-import-status");
+  status.textContent = "";
+  try {
+    if (applyIncidentDraft(parseIncidentText(get("dispatch-source").value))) {
+      status.textContent = "فرم تکمیل شد. متن و تنظیمات پیشنهادی قابل ویرایش‌اند.";
+    }
+  } catch (error) {
+    status.textContent = error.message;
+  }
+});
 function editIncident(incident = null) {
   incidentEditing = incident;
-  const fields = get("incident-form").elements;
-  get("incident-form").reset();
+  incidentForm.reset();
+  get("dispatch-import").open = false;
+  get("dispatch-import-status").textContent = "";
+  get("dispatch-use-preset").disabled = true;
   if (incident) {
-    for (const name of ["title","body","guidance","scope","status"]) fields[name].value = incident[name];
-    fields.server_ids.value = incident.server_ids.join(", ");
+    for (const name of ["title","body","guidance","scope","status","priority","action"]) {
+      if (incident[name] != null) incidentField(name).value = incident[name];
+    }
+    incidentField("server_ids").value = incident.server_ids.join(", ");
+    incidentField("push").checked = incident.push ?? true;
+    for (const name of ["start_ms","end_ms"]) incidentField(name).value = incidentTime(incident[name]);
   }
   setNotice("", false, get("incident-notice"));
+  previewIncident();
   get("incident-dialog").showModal();
 }
 
@@ -862,16 +1451,18 @@ get("support-filters").addEventListener("submit", event => { event.preventDefaul
 for (const id of ["support-status", "support-team"]) get(id).addEventListener("change", () => { supportPage = 1; load(); });
 get("operations-kind").addEventListener("change", () => { operationPage = 1; load(); });
 get("new-incident").addEventListener("click", () => editIncident());
-get("incident-form").addEventListener("submit", async event => {
+incidentForm.addEventListener("submit", async event => {
   event.preventDefault();
-  const fields = new FormData(event.currentTarget);
-  const submit = event.submitter;
-  if (submit?.disabled) return;
-  if (submit) submit.disabled = true;
+  const submit = get("dispatch-save");
+  if (submit.disabled) return;
+  const data = readIncident();
+  const invalid = message => setNotice(message, true, get("incident-notice"));
+  if (!data.title || !data.body) return invalid("عنوان و متن پیام را وارد کنید.");
+  if (data.server_ids.length > 40) return invalid("حداکثر ۴۰ نشانی سرور مجاز است.");
+  if (data.end_ms && data.end_ms <= data.start_ms) return invalid("زمان پایان باید بعد از شروع باشد.");
+  if (data.status !== "resolved" && data.end_ms && data.end_ms <= Date.now()) return invalid("زمان پایان انتشار گذشته است.");
+  submit.disabled = true;
   const id = incidentEditing?.id || crypto.randomUUID().replaceAll("-", "");
-  const data = Object.fromEntries(fields);
-  data.server_ids = data.server_ids.split(/[,،]/).map(value => value.trim()).filter(Boolean);
-  data.expected_revision = incidentEditing?.revision || 0;
   try {
     await operationWrite("/api/operations/incidents/" + id, "PUT", data);
     get("incident-dialog").close();
@@ -880,7 +1471,445 @@ get("incident-form").addEventListener("submit", async event => {
   finally { if (submit) submit.disabled = false; }
 });
 
-const loaders = { operations: operationsPage, overview, orders: orderList, receipts: receiptList, deposits: depositList, activity: activityList, catalog: catalogList, settings };
+const promoStatus = { active: "فعال", scheduled: "زمان‌بندی شده", cancelled: "لغو شده", ended: "پایان یافته", suspended: "معلق · مشخصات پلن تغییر کرده" };
+const promoColumns = ["پلن", "پیشنهاد", "پرداخت", "سفارش", "موفق", "برگشتی", "ارزش فروش (تومان)", "تخفیف (تومان)"];
+let promoData, promoRows = [];
+const promoPlan = () => promoData?.plans.find(p => p.id === get("promo-plan").value);
+const promoTime = value => value ? Date.parse(value + "+03:30") : 0;
+
+function previewPromotion() {
+  const plan = promoPlan();
+  const price = get("promo-price");
+  price.max = plan ? plan.price - 1 : "";
+  const value = Number(price.value);
+  const fraction = plan ? (plan.price - value) / plan.price : 0;
+  get("promo-preview").textContent = !plan ? "ابتدا یک پلن قابل فروش بسازید." :
+    !price.validity.valid ? "قیمت پایه " + money(plan.price) + " · قیمت پایین‌تری وارد کنید." :
+    money(plan.price) + " ← " + money(value) + " · " + fa.format(Math.round(fraction * 1000) / 10) + "٪ تخفیف";
+}
+get("promo-price").oninput = previewPromotion;
+get("promo-plan").onchange = () => { get("promo-price").value = ""; previewPromotion(); };
+for (const pct of [10, 15, 20, 30]) {
+  get("promo-presets").append(button(fa.format(pct) + "٪", () => {
+    const plan = promoPlan();
+    if (plan) get("promo-price").value = Math.round(plan.price * (100 - pct) / 100);
+    previewPromotion();
+  }));
+}
+
+function promoReport() {
+  const method = get("promo-method").value;
+  const rows = promoData.sales.filter(row => !method || row.method === method);
+  const campaigns = new Map(promoData.campaigns.map(c => [c.id, c.title_fa]));
+  promoRows = rows.map(r => [r.title || r.plan, r.promo ? (campaigns.get(r.promo) || "ویژه") + " · " + r.promo.slice(0, 6) : "عادی",
+    methodLabel({payment_method:r.method}), r.orders, r.paid, r.refunded, r.value_toman, r.savings_toman]);
+  const stats = get("promo-stats");
+  stats.replaceChildren();
+  for (const [label, field] of [["کل سفارش‌ها","orders"], ["فروش موفق","paid"], ["ارزش فروش · تومان","value_toman"], ["تخفیف · تومان","savings_toman"]]) {
+    const metric = node("div", null, "metric");
+    metric.append(node("span", label), node("strong", fa.format(rows.reduce((sum, r) => sum + r[field], 0))));
+    stats.append(metric);
+  }
+  const table = node("table");
+  const heading = table.createTHead().insertRow();
+  for (const title of promoColumns) heading.append(node("th", title));
+  const body = table.createTBody();
+  for (const values of promoRows) {
+    const row = body.insertRow();
+    for (const v of values) row.append(node("td", typeof v === "number" ? fa.format(v) : v));
+  }
+  get("promo-report").replaceChildren(rows.length ? table : node("p", "در این بازه سفارشی با این روش ثبت نشده است.", "empty"));
+  get("promo-export").disabled = !rows.length;
+  get("promo-period").textContent = "از " + date(promoData.since_ms) + " تا " + date(promoData.now_ms);
+}
+
+get("promo-window").onchange = load;
+get("promo-method").onchange = () => { if (promoData) promoReport(); };
+get("promo-export").onclick = () => {
+  const cell = v => {
+    const s = String(v);
+    const safe = /^[\s\u0000-\u001f\ufeff]*[=+@-]/.test(s) ? "'" + s : s;
+    return '"' + safe.replaceAll('"', '""') + '"';
+  };
+  const csv = [promoColumns, ...promoRows].map(row => row.map(cell).join(",")).join("\r\n");
+  const a = node("a");
+  a.href = URL.createObjectURL(new Blob(["\ufeff", csv], {type:"text/csv;charset=utf-8"}));
+  a.download = "sales-" + promoData.now_ms + ".csv";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
+
+get("reward-random").onclick = () => {
+  get("reward-code").value = Array.from(crypto.getRandomValues(new Uint8Array(8)),
+    n => n.toString(16).padStart(2, "0")).join("").toUpperCase();
+};
+
+async function writeReward(path, button, body) {
+  button.disabled = true;
+  try {
+    await request("/api/rewards" + path, { method: "POST", headers: {"Content-Type":"application/json"},
+      body: JSON.stringify(body) });
+    if (body) get("reward-form").reset();
+    if (active === "promotions") await load();
+    setNotice(body ? "کد ثبت شد." : "کد متوقف شد.", false, get("reward-notice"));
+  } catch (e) {
+    setNotice("تغییر ثبت نشد. اتصال و تکراری نبودن کد را بررسی کنید.", true, get("reward-notice"));
+  } finally { button.disabled = false; }
+}
+
+get("reward-form").onsubmit = event => {
+  event.preventDefault();
+  writeReward("", event.currentTarget.querySelector(".primary"), {
+    code:get("reward-code").value.toUpperCase(), percent:Number(get("reward-percent").value),
+    min_orders:Number(get("reward-min").value), max_uses:Number(get("reward-cap").value)
+  });
+};
+
+function renderRewards(rules) {
+  const box = get("reward-list");
+  box.replaceChildren();
+  if (!rules.length) box.append(node("small","هنوز کدی نساخته‌اید."));
+  for (const rule of rules) {
+    const row = node("div", "", "section-head");
+    const stop = node("button", "توقف", "button subtle");
+    stop.onclick = () => {
+      if (confirm("کد " + rule.code + " برای سفارش‌های جدید غیرفعال شود؟")) {
+        writeReward("/" + rule.code + "/stop", stop);
+      }
+    };
+    row.append(node("bdi", rule.code), node("small", fa.format(rule.percent) + "٪ · سقف " +
+      fa.format(rule.max_uses) + " · حداقل خرید قبلی " + fa.format(rule.min_orders)), stop);
+    box.append(row);
+  }
+}
+
+async function loadPromotions(signal) {
+  const rules = await request("/api/rewards", {signal});
+  if (!signal.aborted) renderRewards(rules);
+  get("promo-submit").disabled = get("promo-export").disabled = true;
+  const data = await request("/api/promotions?days=" + get("promo-window").value, {signal});
+  if (signal.aborted) return;
+  const previous = promoPlan();
+  promoData = data;
+  const plans = get("promo-plan");
+  plans.replaceChildren(...data.plans.map(p => new Option(p.title + " · " + money(p.price), p.id)));
+  if (previous && data.plans.some(p => p.id === previous.id && p.revision === previous.revision)) {
+    plans.value = previous.id;
+  } else get("promo-price").value = "";
+  get("promo-submit").disabled = !data.plans.length;
+  if (!get("promo-until").value) {
+    get("promo-until").value = new Date(data.now_ms + (24 + 3.5) * 3600000).toISOString().slice(0,16);
+  }
+  previewPromotion();
+  const titles = new Map(data.plans.map(p => [p.id, p.title]));
+  get("promo-count").textContent = fa.format(data.campaigns.filter(c => c.status === "active").length) + " فعال";
+  const list = get("promo-list");
+  list.replaceChildren();
+  if (!data.campaigns.length) list.append(node("p", "هنوز پیشنهادی ثبت نکرده‌اید.", "empty"));
+  for (const c of data.campaigns) {
+    const row = node("article");
+    row.dataset.status = c.status;
+    const heading = node("div", null, "promo-actions");
+    heading.append(node("strong", c.title_fa + " · " + c.id.slice(0,6)), node("small", promoStatus[c.status]));
+    row.append(heading, node("span", titles.get(c.plan_id) || c.plan_id),
+      node("b", money(c.original) + " ← " + money(c.price_toman)), node("small", date(c.start_ms) + " تا " + date(c.end_ms)));
+    if (!["ended", "cancelled"].includes(c.status)) {
+      const cancel = button("لغو پیشنهاد", async () => {
+        if (!confirm("پیشنهاد «" + c.title_fa + "» برای " + (titles.get(c.plan_id) || c.plan_id) + " لغو شود؟")) return;
+        cancel.disabled = true;
+        try {
+          await request("/api/promotions/" + encodeURIComponent(c.id) + "/cancel", {method:"POST"});
+          if (active === "promotions") { await load(); setNotice("پیشنهاد لغو شد.", false, get("promo-notice")); }
+        } catch (e) { cancel.disabled = false; setNotice(e.message, true, get("promo-notice")); }
+      });
+      row.append(cancel);
+    }
+    list.append(row);
+  }
+  promoReport();
+}
+
+get("promo-form").onsubmit = async event => {
+  event.preventDefault();
+  const plan = promoPlan();
+  if (!plan) return;
+  const body = { plan_id:plan.id, revision:plan.revision, title_fa:get("promo-fa").value, title_en:get("promo-en").value,
+    price_toman:Number(get("promo-price").value), start_ms:promoTime(get("promo-from").value), end_ms:promoTime(get("promo-until").value) };
+  get("promo-submit").disabled = true;
+  try {
+    await request("/api/promotions", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
+    get("promo-price").value = "";
+    if (active === "promotions") {
+      await load();
+      setNotice("پیشنهاد ثبت شد.", false, get("promo-notice"));
+    }
+  } catch (e) {
+    get("promo-submit").disabled = false;
+    setNotice(e.message, true, get("promo-notice"));
+  }
+};
+
+const checksPath = "/api/verification";
+let checks;
+const checkLabels = {WAIT:"در انتظار پاسخ", RETRY:"تلاش دوباره", REVIEW:"نیازمند بررسی"};
+function drawChecks() {
+  const box = get("check-items");
+  box.replaceChildren();
+  for (const item of checks.queue) {
+    if (get("check-only").checked && item.state !== "REVIEW") continue;
+    const row = node("article", null, "check-item");
+    row.dataset.state = item.state;
+    const info = node("div");
+    const id = node("bdi", item.order_id, "check-id");
+    id.dir = "ltr";
+    info.append(node("strong", checkLabels[item.state] + " · " + money(item.amount) +
+      (item.mode === "sandbox" ? " · آزمایشی" : "")), id);
+    const times = node("div");
+    times.append(node("small", fa.format(item.attempts) + " استعلام · آخرین تلاش " + date(item.last_ms)));
+    if (item.state !== "REVIEW" && checks.enabled) {
+      times.append(node("small", "نوبت بعدی " + date(item.next_ms)));
+    }
+    const actions = node("div", null, "promo-actions");
+    const verify = button("استعلام", async () => {
+      verify.disabled = true;
+      try {
+        await request(checksPath + "/" + encodeURIComponent(item.order_id) + "/check", {method:"POST"});
+        if (active === "verification") await showOrder(item.order_id);
+      } catch (e) { setNotice(e.message, true, get("check-notice")); }
+      finally {
+        if (active === "verification") await load();
+        verify.disabled = false;
+      }
+    });
+    actions.append(verify, button("جزئیات", () => showOrder(item.order_id), "subtle"));
+    row.append(info, times, actions);
+    box.append(row);
+  }
+  if (!box.childElementCount) box.append(node("p", "سفارشی برای نمایش وجود ندارد.", "empty"));
+}
+get("check-only").onchange = () => { if (checks) drawChecks(); };
+get("check-toggle").onclick = async () => {
+  get("check-toggle").disabled = true;
+  try {
+    await request(checksPath, {method:"PUT", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({enabled:!checks.enabled})});
+    if (active === "verification") {
+      setNotice("", false, get("check-notice"));
+      await load();
+    }
+  } catch (e) {
+    setNotice(e.message, true, get("check-notice"));
+    get("check-toggle").disabled = false;
+  }
+};
+async function loadChecks(signal) {
+  get("check-toggle").disabled = true;
+  const data = await request(checksPath, {signal});
+  if (signal.aborted) return;
+  checks = data;
+  get("check-toggle").disabled = false;
+  get("check-toggle").textContent = data.enabled ? "توقف استعلام خودکار" : "فعال‌سازی استعلام خودکار";
+  get("check-status").textContent = data.enabled
+    ? "فعال · لینک‌های پرداخت صادرشده حتی پس از بستن برنامه پیگیری می‌شوند."
+    : "متوقف · استعلام از سمت سرور به درخواست کاربر یا مدیر انجام می‌شود.";
+  get("check-bank").textContent = fa.format(data.bank_approved);
+  get("check-online").textContent = fa.format(data.online_approved);
+  get("check-queue").textContent = fa.format(data.total - data.reviews);
+  get("check-review").textContent = fa.format(data.reviews);
+  get("check-sms").textContent = !data.bank_configured ? "دریافت پیام بانکی در سرور تنظیم نشده است." :
+    data.bank_last_ms ? "آخرین پیام واریز دریافتی " + date(data.bank_last_ms) :
+    "الگوی پیام تنظیم شده، ولی هنوز پیام واریز معتبری دریافت نشده است.";
+  drawChecks();
+}
+
+const studioFlags = {autopay:"تمدید خودکار کیف پول",wheel:"گردونهٔ باشگاه", gifts:"خرید هدیه", planner:"بودجهٔ مصرف", radar:"رادار مسیرها", club:"باشگاه و دعوت", card:"کارت به کارت",
+  gateway:"درگاه آنلاین", wallet:"کیف پول", pause_updates:"توقف پیشنهاد آپدیت", stop_sales:"توقف سفارش جدید"};
+let studioData, studioDraft = [], noteRecipient, noteKey;
+const studioField = key => get("studio-" + key);
+for (const [key,label] of Object.entries(studioFlags)) {
+  const box = node("input");
+  box.type = "checkbox"; box.id = "studio-" + key;
+  const line = node("label");
+  line.append(box, label);
+  studioField("flags").append(line);
+}
+function studioPreview() {
+  studioField("preview").replaceChildren(...studioDraft.map(s => {
+    const card = node("article",null,s.art);
+    if(s.poster) {
+      const poster=node("img");
+      poster.alt=s.title;poster.src="/admin/api/studio/images/"+s.poster;card.append(poster);
+    }
+    card.append(node("strong",s.title),node("p",s.body),node("small",s.label));
+    return card;
+  }));
+  if (!studioDraft.length) studioField("preview").append(node("small","خانه بدون داستان نمایش داده می‌شود."));
+}
+function studioEditors() {
+  studioField("stories").replaceChildren(...studioDraft.map((story,i) => {
+    const row = node("div");
+    for (const [key,label,limit] of [["title","عنوان",70],["body","توضیح",240],["label","متن دکمه",26],
+        ["action","مقصد",{store:"فروشگاه",servers:"سرورها",stats:"آمار",diagnostics:"عیب‌یابی"}],
+        ["art","تصویر",{ocean:"اقیانوس",violet:"بنفش",sunset:"غروب"}],["until","پایان نمایش",0]]) {
+      const field = node("label",label,"field");
+      const input = node(typeof limit === "object" ? "select" : key==="body" ? "textarea" : "input");
+      if (typeof limit === "object") for (const [k,v] of Object.entries(limit)) input.add(new Option(v,k));
+      else if (limit) input.maxLength = limit;
+      input.required = key !== "until";
+      if (key === "until") {
+        input.type = "datetime-local";
+        if (story.until) input.value = new Date(story.until-new Date(story.until).getTimezoneOffset()*60000).toISOString().slice(0,16);
+      } else input.value = story[key];
+      input.oninput = () => {
+        story[key] = key==="until" ? (input.value ? new Date(input.value).getTime() : 0) : input.value;
+        studioPreview();
+      };
+      field.append(input); row.append(field);
+    }
+    const media=node("label","پوستر عمومی اختیاری · JPEG، PNG یا WebP","field");
+    const file=node("input");file.type="file";file.accept="image/png,image/webp,image/jpeg";
+    file.onchange=async()=>{
+      if (!file.files.length) return;
+      file.disabled=true;
+      studioField("save").disabled=true;
+      try {
+        const bitmap=await createImageBitmap(file.files[0]);
+        const canvas=node("canvas");
+        const scale=Math.min(1,1200/bitmap.width,800/bitmap.height);
+        canvas.width=Math.max(1,Math.round(bitmap.width*scale)); canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+        canvas.getContext("2d").drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
+        const jpeg=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.79));
+        if(!jpeg || jpeg.size>512*1024) throw Error("حجم پوستر بالاست. تصویر کوچک‌تری انتخاب کنید.");
+        const form=new FormData();form.append("image",jpeg,"poster.jpg");
+        story.poster=(await request("/api/studio/images",{method:"POST",body:form})).poster;
+        studioEditors();
+      } catch(e){setNotice(e.message,true,studioField("feedback"));}
+      finally {file.disabled=false;studioField("save").disabled=false;}
+    };
+    media.append(file);row.append(media);
+    if(story.poster) row.append(button("بازگشت به منظرهٔ برنامه",()=>{story.poster="";studioEditors();}));
+    const remove = node("button","حذف از پیش‌نویس","button subtle");
+    remove.type="button"; remove.onclick=()=>{ studioDraft.splice(i,1); studioEditors(); };
+    row.append(remove); return row;
+  }));
+  studioField("add").disabled = studioDraft.length>=6;
+  studioPreview();
+}
+studioField("add").onclick = () => {
+  studioDraft.push({title:"پیشنهاد ویژهٔ دونینو",body:"پلن‌های اشتراک را با هم مقایسه کنید.",label:"دیدن پلن‌ها",art:"ocean",action:"store",until:0});
+  studioEditors();
+};
+function showProgram(p) {
+  studioDraft = p.stories.map(s => ({...s}));
+  for (const k of Object.keys(studioFlags)) studioField(k).checked = p[k];
+  for (const k of ["cost","percent","maintenance","minimum","rollout","palette","milestone","bonus_gb","expiry_discount"]) studioField(k).value=p[k];
+  studioField("order").value=p.order.join(", ");
+  studioEditors();
+}
+async function studioProfile(customer) {
+  const box=studioField("profile");
+  box.replaceChildren();
+  const url="/api/studio/customer/"+encodeURIComponent(customer.id);
+  try {
+    const data=await request(url);
+    if(noteRecipient!==customer) return;
+    const history=node("div");
+    table(history,[["زمان"],["پلن"],["مبلغ"],["وضعیت"]],data.orders.map(order=>[
+      date(order.created),order.title,money(order.price),status(order.status)]),"بدون خرید");
+    box.append(history);
+    for(const entry of data.messages) box.append(node("p",date(entry.created)+" · "+entry.message+
+        " · "+fa.format(entry.bonus)+" امتیاز · "+money(entry.credit)));
+    for(const rule of data.rules) box.append(node("p",rule.original.slice(0,8)+" · "+(rule.expires ? "انقضا "+date(rule.expires)+" · " : "")+
+        (rule.mode==="wallet" ? "تمدید خودکار "+money(rule.price) : "فقط یادآوری")));
+    for(const expiry of data.sessions) box.append(node("p","اعتبار نشست تا "+date(expiry)));
+    box.append(button("خروج همهٔ دستگاه‌های این کاربر",async()=>{
+      if (!confirm("همهٔ نشست‌های "+customer.email+" بسته شود؟")) return;
+      try {await operationWrite(url+"/revoke","POST",{});await studioProfile(customer);}
+      catch(e){setNotice(e.message,true);}
+    }));
+  }catch(e){setNotice(e.message,true);}
+}
+studioField("campaign").onsubmit=async e=>{
+  e.preventDefault();
+  const body={days:Number(studioField("days").value),message:studioField("return").value,preview:true};
+  const url="/api/studio/campaign";
+  try {
+    const result=await operationWrite(url,"POST",body);
+    if(!result.audience || result.audience>500) return setNotice("گروه باید بین ۱ تا ۵۰۰ نفر باشد.",true);
+    if(confirm("ثبت پیام در حساب "+fa.format(result.audience)+" عضو؟\n"+body.message)){
+      await operationWrite(url,"POST",{...body,preview:false,signature:result.signature});
+      setNotice("پیام در حساب اعضا ثبت شد.");
+    }
+  }catch(e){setNotice(e.message,true);}
+};
+function studioClients(data) {
+  table(studioField("clients"),[["حساب"],["خرید"],["ارزش پلن‌ها"],["دعوت موفق"],["امتیاز"],["آخرین خرید"],["نشست"],["اقدام"]],
+    data.clients.map(c=>{
+      const btn = node("button","پیام و هدیه","button subtle");
+      btn.onclick=()=>{
+        noteRecipient=c; noteKey=crypto.randomUUID(); studioProfile(c);
+        studioField("note").reset(); studioField("note").hidden=false;
+        studioField("target").textContent=c.email; studioField("message").focus();
+      };
+      return [c.email,fa.format(c.paid),money(c.total),fa.format(c.invited),fa.format(c.points),c.activity ? date(c.activity) : "—",fa.format(c.sessions),btn];
+    }),"حسابی پیدا نشد.");
+}
+async function loadStudio(signal) {
+  const data = await request("/api/studio?q="+encodeURIComponent(studioField("query").value),{signal});
+  if (signal.aborted) return;
+  studioData=data;
+  studioField("builds").textContent="نسخه‌های گزارش‌شده با رضایت کاربران · " +
+      (Object.entries(data.builds).map(([v,n])=>"ساخت "+v+" ("+fa.format(n)+")").join("  /  ") || "بدون گزارش");
+  studioField("numbers").replaceChildren(...[["حساب‌ها",fa.format(data.customers)],["خرید ۳۰ روز",fa.format(data.sales)],
+      ["ارزش پلن‌ها · ۳۰ روز",money(data.revenue)],["اشتراک پایش‌شده · ۲ ساعت",fa.format(data.tracked)],["تا ۳ روز مانده",fa.format(data.expiring)],
+      ["منقضی در پایش",fa.format(data.expired)],["خریداران باشگاه",data.visitors ? fa.format(100*data.buyers/data.visitors)+"٪" : "—"],
+      ["برآورد ۷ روز با میانگین ۳۰ روز",money(Math.round(data.revenue*7/30))],["نشست مدیریت",fa.format(data.sessions)]].map(([label,v])=>{
+        const tile=node("div",label,"surface");tile.append(node("b",v));return tile;
+      }));
+  studioField("history").replaceChildren(new Option("نسخهٔ جاری",""), ...data.versions.map((v,i)=>new Option(date(v.created)+" · "+v.revision,i)));
+  showProgram(data.program); studioClients(data); studioField("save").disabled=false;
+}
+studioField("history").onchange = e => showProgram(e.target.value==="" ? studioData.program : studioData.versions[Number(e.target.value)].program);
+studioField("form").onsubmit = async e => {
+  e.preventDefault();
+  const program = {palette:studioField("palette").value,stories:studioDraft,maintenance:studioField("maintenance").value,
+    order:studioField("order").value.split(/[,،]/).map(s=>s.trim()).filter(Boolean)};
+  for(const key of Object.keys(studioFlags)) program[key]=studioField(key).checked;
+  for(const key of ["cost","percent","minimum","rollout","milestone","bonus_gb","expiry_discount"]) program[key]=Number(studioField(key).value);
+  if(studioData.program.autopay && !program.autopay &&
+     !confirm("تمدیدهای خودکار کاربران لغو می‌شوند. فعال‌سازی مجدد به رضایت تازه نیاز دارد. ادامه می‌دهید؟")) return;
+  if (!confirm(program.stop_sales ? "ثبت سفارش جدید متوقف شود؟" : "تنظیمات برای کاربران منتشر شود؟")) return;
+  studioField("save").disabled=true;
+  try {
+    await operationWrite("/api/studio","POST",{revision:studioData.revision,program});
+    await load(); setNotice("تنظیمات منتشر شد.",false,studioField("feedback"));
+  } catch(e) {setNotice(e.message,true,studioField("feedback"));}
+  finally {studioField("save").disabled=false;}
+};
+studioField("search").onsubmit = async e => {
+  e.preventDefault();
+  try {studioClients(await request("/api/studio?q="+encodeURIComponent(studioField("query").value)));}
+  catch(e) {setNotice(e.message,true);}
+};
+studioField("note").onsubmit = async e => {
+  e.preventDefault();
+  const form=e.currentTarget, btn=e.submitter || form.querySelector("button");
+  if (!noteRecipient || !confirm("ارسال به "+noteRecipient.email+" با اعتبار "+money(Number(studioField("credit").value))+"؟")) return;
+  btn.disabled=true;
+  try {
+    await operationWrite("/api/studio/note","POST",{customer:noteRecipient.id,message:studioField("message").value,
+      credit:Number(studioField("credit").value),bonus:Number(studioField("bonus").value),key:noteKey});
+    form.hidden=true; studioField("search").requestSubmit();setNotice("پیام در حساب مشتری ثبت شد.");
+  } catch(e) {setNotice(e.message,true);}
+  finally {btn.disabled=false;}
+};
+studioField("end").onclick=async()=>{
+  if (!confirm("همهٔ نشست‌های دیگر مدیریت بسته شوند؟")) return;
+  try {await operationWrite("/api/studio/signout","POST",{});await load();}
+  catch(e) {setNotice(e.message,true);}
+};
+
+const loaders = { studio:loadStudio, verification: loadChecks, promotions: loadPromotions, tetrapay: loadTetrapayStatus, operations: operationsPage, overview, orders: orderList, receipts: receiptList, deposits: depositList, activity: activityList, catalog: catalogList, settings };
 
 async function load() {
   activeLoad?.abort();
@@ -916,6 +1945,7 @@ function navigate() {
   const hash = location.hash.slice(1);
   const tab = Object.hasOwn(titles, hash) ? hash : "overview";
   if (active === tab) return;
+  if (active === "tetrapay") tetraForm.reset();
   active = tab;
   get("title").textContent = titles[tab];
   window.scrollTo(0, 0);
@@ -934,14 +1964,16 @@ function navigate() {
 function detailList(order) {
   const list = node("dl", null, "details-list");
   const fields = [
-    ["وضعیت", status(order.status)], ["اشتراک", order.subscriber],
+    ["وضعیت", orderStatus(order)], ["روش پرداخت", methodLabel(order)], ["اشتراک", order.subscriber],
     ...(order.new_subscription ? [["ساخت اشتراک", order.activation_status === "READY" ? "آماده" :
       order.activation_status === "PENDING" ? "در صف فعال‌سازی" : "پس از تأیید پرداخت"]] : []),
     ["پلن", order.plan_title_fa],
-    ["شماره پیگیری", order.tracking_number], ["چهار رقم کارت پرداخت‌کننده", order.payer_card_last4],
-    ["کارت مقصد هنگام ثبت", order.destination_card?.card_number ? last4(order.destination_card.card_number.slice(-4)) : "—"],
-    ["دلیل تطبیق دستی", order.reconciliation_reason],
-    ["زمان ثبت رسید", order.submitted_at_ms ? date(order.submitted_at_ms) : "—"],
+    ...(!isGateway(order) ? [
+      ["شماره پیگیری", order.tracking_number], ["چهار رقم کارت پرداخت‌کننده", order.payer_card_last4],
+      ["کارت مقصد هنگام ثبت", order.destination_card?.card_number ? last4(order.destination_card.card_number.slice(-4)) : "—"],
+      ["دلیل تطبیق دستی", order.reconciliation_reason],
+      ["زمان ثبت رسید", order.submitted_at_ms ? date(order.submitted_at_ms) : "—"],
+    ] : []),
     ["زمان تصمیم", order.reviewed_at_ms ? date(order.reviewed_at_ms) : "—"],
     ["آماده‌شدن اشتراک", order.activation_ready_at_ms ? date(order.activation_ready_at_ms) : "—"],
     ["زمان ثبت", date(order.created_at_ms)], ["مهلت پرداخت", date(order.expires_at_ms)],
@@ -991,10 +2023,16 @@ async function showOrder(orderId, message = "") {
     amount.append(node("span", "مبلغ سفارش"), node("strong", money(data.order.final_price_toman)));
     facts.append(amount, detailList(data.order));
     const receiptArea = node("section", null, "receipt-preview");
-    receiptArea.append(node("h3", "رسید پرداخت"));
+    const gateway = isGateway(data.order);
+    receiptArea.append(node("h3", gateway ? "تأیید درگاه" : "رسید پرداخت"));
     let approve;
     let viewedReceipt = !data.order.has_receipt_image;
-    if (data.order.has_receipt_image) {
+    if (gateway) {
+      const guidance = data.order.gateway_sandbox
+        ? "سفارش آزمایشی در تتراپی است و اشتراک را فعال نمی‌کند."
+        : "وضعیت این سفارش با پاسخ درگاه تتراپی به‌روز می‌شود.";
+      receiptArea.append(node("p", guidance, "text-muted"));
+    } else if (data.order.has_receipt_image) {
       const receipt = node("a");
       const revision = data.order.receipt_revision;
       const params = Number.isInteger(revision) ? "?" + new URLSearchParams({ revision }) : "";
@@ -1058,7 +2096,7 @@ async function showOrder(orderId, message = "") {
       }
       content.append(panel);
     }
-    if (["PENDING_REVIEW", "AWAITING_RECEIPT"].includes(data.order.status)) {
+    if (!gateway && ["PENDING_REVIEW", "AWAITING_RECEIPT"].includes(data.order.status)) {
       const actionTray = node("section", null, "order-decisions");
       actionTray.setAttribute("aria-label", "ثبت تصمیم");
       const actions = node("div", null, "dialog-actions");
@@ -1193,7 +2231,7 @@ for (const tab of document.querySelectorAll("[data-receipt-filter]")) {
   });
 }
 get("order-filters").addEventListener("submit", (event) => { event.preventDefault(); orderPage = 1; load(); });
-for (const id of ["order-status", "receipt-filter", "activation-filter"]) {
+for (const id of ["order-status", "receipt-filter", "activation-filter", "order-method", "order-sort"]) {
   get(id).addEventListener("change", () => { syncOrderTabs(); orderPage = 1; load(); });
 }
 get("global-search-form").addEventListener("submit", (event) => {
@@ -1202,6 +2240,8 @@ get("global-search-form").addEventListener("submit", (event) => {
   get("order-status").value = "";
   get("receipt-filter").value = "";
   get("activation-filter").value = "";
+  get("order-method").value = "";
+  get("order-sort").value = "";
   orderPage = 1;
   if (active === "orders") { syncOrderTabs(); load(); }
   else location.hash = "orders";
@@ -1236,6 +2276,8 @@ function applyStatus(status) {
   get("order-status").value = status;
   get("receipt-filter").value = "";
   get("activation-filter").value = "";
+  get("order-method").value = "";
+  get("order-sort").value = "";
   orderPage = 1;
   syncOrderTabs();
 }
@@ -1248,16 +2290,16 @@ for (const id of ["pending-link", "review-metric-link"]) {
 }
 get("paid-link").addEventListener("click", () => applyStatus("APPROVED"));
 get("awaiting-link").addEventListener("click", () => applyStatus("AWAITING_RECEIPT"));
-get("export-orders").addEventListener("click", async (event) => {
+for (const kind of ["csv","xlsx"]) get(kind==="csv" ? "export-orders" : "export-xlsx").addEventListener("click", async (event) => {
   const trigger = event.currentTarget;
   trigger.disabled = true;
   setNotice();
   try {
-    const response = await request("/api/exports/orders?" + orderFilters(), { raw: true });
+    const response = await request("/api/exports/orders?kind="+kind+"&" + orderFilters(), { raw: true });
     const download = node("a");
     const url = URL.createObjectURL(await response.blob());
     download.href = url;
-    download.download = "pasarguard-orders.csv";
+    download.download = "pasarguard-orders."+kind;
     document.body.append(download);
     download.click();
     download.remove();
