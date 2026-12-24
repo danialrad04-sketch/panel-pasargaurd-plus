@@ -7,6 +7,10 @@
 !billing-service/tetrapay.py
 !billing-service/promotions.py
 !billing-service/payment_checks.py
+!billing-service/studio.py
+!billing-service/safeguards.py
+!billing-service/restore-backup.py
+!billing-service/community_feed.py
 !billing-service/customer_accounts.py
 !billing-service/provisioning.py
 !billing-service/requirements.txt
