@@ -5,14 +5,16 @@ import os
 import re
 import secrets
 import smtplib
+import sqlite3
 import ssl
 from email.message import EmailMessage
+from email.utils import formataddr
 from threading import BoundedSemaphore
 from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 COOKIE = "__Host-pasarguard-customer"
 SESSION_SECONDS = 7 * 24 * 60 * 60
@@ -64,19 +66,37 @@ def password_ok(password, stored):
     return hmac.compare_digest(derive(password, bytes.fromhex(salt)), expected)
 
 
+def email_available():
+    return bool(os.getenv("CUSTOMER_SMTP_HOST", "").strip() and os.getenv("CUSTOMER_SMTP_FROM", "").strip())
+
+
 def send_code(email, code):
-    host = os.getenv("CUSTOMER_SMTP_HOST")
-    sender = os.getenv("CUSTOMER_SMTP_FROM")
+    host = os.getenv("CUSTOMER_SMTP_HOST", "").strip()
+    sender = os.getenv("CUSTOMER_SMTP_FROM", "").strip()
     if not host or not sender:
         raise HTTPException(503, "CUSTOMER_EMAIL_UNAVAILABLE")
     message = EmailMessage()
-    message["From"] = sender
+    message["From"] = formataddr(("Donino Plus", sender))
     message["To"] = email
-    message["Subject"] = "Donino Plus verification code"
-    message.set_content(f"کد تأیید حساب دونینو پلاس: {code}\nاین کد تا ۱۰ دقیقه اعتبار دارد.")
+    message["Subject"] = "کد تأیید دونینو پلاس | Donino Plus code"
+    message.set_content(
+        f"کد تأیید حساب دونینو پلاس: {code}\n"
+        "این کد تا ۱۰ دقیقه اعتبار دارد. اگر این درخواست از طرف شما نبوده، این ایمیل را نادیده بگیرید.\n\n"
+        f"Your Donino Plus verification code is {code}. It expires in 10 minutes."
+    )
     try:
-        with smtplib.SMTP_SSL(host, int(os.getenv("CUSTOMER_SMTP_PORT", "465")),
-                              timeout=8, context=ssl.create_default_context()) as smtp:
+        port = int(os.getenv("CUSTOMER_SMTP_PORT", "465"))
+        context = ssl.create_default_context()
+        if port == 465:
+            smtp = smtplib.SMTP_SSL(host, port, timeout=8, context=context)
+        else:
+            smtp = smtplib.SMTP(host, port, timeout=8)
+        with smtp:
+            if port != 465:
+                smtp.ehlo()
+                if smtp.has_extn("starttls"):
+                    smtp.starttls(context=context)
+                    smtp.ehlo()
             if username := os.getenv("CUSTOMER_SMTP_USER"):
                 smtp.login(username, os.getenv("CUSTOMER_SMTP_PASSWORD", ""))
             smtp.send_message(message)
@@ -92,6 +112,29 @@ class Login(Address):
     password: str = Field(min_length=1, max_length=128)
 
 
+class Register(Address):
+    password: str = Field(min_length=12, max_length=128)
+
+    @field_validator("password")
+    @classmethod
+    def not_blank(cls, value):
+        if not value.strip():
+            raise ValueError("Password cannot be blank")
+        return value
+
+
+class ChangePassword(BaseModel):
+    current: str = Field(min_length=1, max_length=128)
+    password: str = Field(min_length=12, max_length=128)
+
+    @field_validator("password")
+    @classmethod
+    def not_blank(cls, value):
+        if not value.strip():
+            raise ValueError("Password cannot be blank")
+        return value
+
+
 class Verify(Address):
     password: str = Field(min_length=12, max_length=128)
     code: str = Field(pattern=r"^[0-9]{6}$")
@@ -105,11 +148,17 @@ class CustomerAccounts:
         self.source = source
         self.verify_origin = verify_origin
         self.router = APIRouter(prefix="/v1/customer")
+        self.router.add_api_route("/config", self.config, methods=["GET"])
         self.router.add_api_route("/code", self.issue_code, methods=["POST"])
+        self.router.add_api_route("/register", self.register, methods=["POST"])
         self.router.add_api_route("/verify", self.verify, methods=["POST"])
         self.router.add_api_route("/login", self.login, methods=["POST"])
+        self.router.add_api_route("/password", self.change_password, methods=["POST"])
         self.router.add_api_route("/logout", self.logout, methods=["POST"])
         self.router.add_api_route("/me", self.me, methods=["GET"])
+
+    def config(self):
+        return {"email_verification": email_available(), "direct_signup": True}
 
     @staticmethod
     def native(request):
@@ -207,6 +256,40 @@ class CustomerAccounts:
         if not password_ok(body.password, account["password_hash"] if account else None):
             raise HTTPException(401, "INVALID_CUSTOMER_LOGIN")
         return self.start_session(account["id"], request, account["password_hash"])
+
+    def register(self, body: Register, request: Request):
+        self.protect(request)
+        email = gmail(body.email)
+        self.rate(request, "register", email, source_limit=20, email_limit=10, window=CODE_MS)
+        hashed = password_hash(body.password)
+        account_id = uuid4().hex
+        try:
+            with self.transaction() as db:
+                if db.execute("SELECT 1 FROM customer_accounts WHERE email=?", (email,)).fetchone():
+                    raise HTTPException(409, "ACCOUNT_EXISTS")
+                db.execute("INSERT INTO customer_accounts VALUES (?, ?, ?, ?)",
+                           (account_id, email, hashed, self.now()))
+        except sqlite3.IntegrityError:
+            raise HTTPException(409, "ACCOUNT_EXISTS") from None
+        return self.start_session(account_id, request, hashed)
+
+    def change_password(self, body: ChangePassword, request: Request):
+        self.protect(request)
+        account = self.require(request)
+        self.rate(request, "password", account["email"], source_limit=20, email_limit=10, window=CODE_MS)
+        with self.transaction(write=False) as db:
+            stored = db.execute("SELECT password_hash FROM customer_accounts WHERE id=?", (account["id"],)).fetchone()
+        if not stored or not password_ok(body.current, stored["password_hash"]):
+            raise HTTPException(401, "INVALID_CURRENT_PASSWORD")
+        hashed = password_hash(body.password)
+        with self.transaction() as db:
+            updated = db.execute("UPDATE customer_accounts SET password_hash=? WHERE id=? AND password_hash=?",
+                                 (hashed, account["id"], stored["password_hash"]))
+            if updated.rowcount != 1:
+                raise HTTPException(409, "PASSWORD_CHANGED")
+            db.execute("DELETE FROM customer_sessions WHERE customer_id=? AND digest IS NOT ?",
+                       (account["id"], self.session_digest(request)))
+        return Response(status_code=204)
 
     def start_session(self, account_id, request, expected_hash):
         token = secrets.token_urlsafe(32)

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f6f3ec">
+  <meta name="theme-color" content="#060a14">
   <meta name="robots" content="noindex,nofollow">
   <title>حساب من | دونینو پلاس</title>
   <link rel="stylesheet" href="/checkout.css">
@@ -15,72 +15,88 @@
   <a class="skip-link" href="#main">پرش به حساب کاربری</a>
   <header class="site-header">
     <div class="wrap">
-    <a class="brand" href="/" aria-label="دونینو پلاس، صفحهٔ اصلی">
-      <span class="brand-tile" aria-hidden="true"><svg viewBox="0 0 36 36"><path fill="currentColor" d="M1 30 14 5h21L24 25H14l4-8h3l2-4h-5L9 30Z"/></svg></span>
-      <span class="brand-name">دونینو <strong>پلاس</strong></span>
-    </a>
-    <nav aria-label="ناوبری حساب">
-      <a class="nav-plain" href="/">فروشگاه</a>
-      <a href="/renew" class="nav-action">تمدید با لینک</a>
-    </nav>
+      <a class="brand" href="/" aria-label="دونینو پلاس، صفحهٔ اصلی">
+        <span class="brand-tile" aria-hidden="true"><svg viewBox="0 0 36 36"><path fill="currentColor" d="M1 30 14 5h21L24 25H14l4-8h3l2-4h-5L9 30Z"/></svg></span>
+        <span class="brand-name">دونینو <strong>پلاس</strong></span>
+      </a>
+      <nav class="ac-topnav" aria-label="ناوبری حساب">
+        <a class="plain" href="/">فروشگاه</a>
+        <a class="plain ac-hide-sm" href="/renew">تمدید با لینک</a>
+        <a href="/download/android.apk" class="nav-action">اپ اندروید</a>
+      </nav>
     </div>
   </header>
 
-  <main id="main">
-    <p role="status" id="notice">در حال بررسی حساب…</p>
+  <main id="main" class="ac-main">
+    <p role="status" id="notice" aria-live="polite" hidden></p>
     <noscript>جاوااسکریپت مرورگر را فعال کنید.</noscript>
 
-    <section id="signin" hidden aria-labelledby="signin-title">
-      <div class="scenery">
-        <svg class="scenery-route" viewBox="0 0 440 440" fill="none" aria-hidden="true">
-          <circle cx="336" cy="338" r="168" stroke="#f6f3ec" stroke-opacity=".07" stroke-width="1.5"/>
-          <circle cx="336" cy="338" r="112" stroke="#f6f3ec" stroke-opacity=".12" stroke-width="1.5" stroke-dasharray="2 10"/>
-          <path d="M336 338C250 338 236 186 92 88" stroke="url(#sceneryGrad)" stroke-width="4.5" stroke-linecap="round"/>
-          <path d="M336 338C396 246 226 258 92 88" stroke="#ff5c2b" stroke-opacity=".5" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="3 10"/>
-          <circle cx="336" cy="338" r="20" stroke="#f6f3ec" stroke-opacity=".3" stroke-width="1.5"/>
-          <circle cx="336" cy="338" r="10" fill="#f6f3ec"/>
-          <circle cx="232" cy="208" r="32" fill="#2b46ff" fill-opacity=".16"/>
-          <circle cx="232" cy="208" r="19" fill="#0b1224" stroke="#7f95ff" stroke-opacity=".6" stroke-width="1.5"/>
-          <circle cx="232" cy="208" r="6" fill="#f6f3ec"/>
-          <circle cx="92" cy="88" r="13" fill="#ff5c2b"/>
-          <circle cx="92" cy="88" r="26" stroke="#ff5c2b" stroke-opacity=".4" stroke-width="1.5"/>
+    <section id="signin" class="ac-auth" hidden aria-labelledby="signin-title">
+      <div class="ac-auth-art">
+        <svg class="ac-route" viewBox="0 0 460 460" fill="none" aria-hidden="true">
+          <circle cx="352" cy="352" r="176" stroke="#f6f3ec" stroke-opacity=".07" stroke-width="1.5"/>
+          <circle cx="352" cy="352" r="118" stroke="#f6f3ec" stroke-opacity=".12" stroke-width="1.5" stroke-dasharray="2 10"/>
+          <path d="M352 352C262 352 246 192 96 92" stroke="url(#acGrad)" stroke-width="4.5" stroke-linecap="round"/>
+          <path d="M352 352C414 258 236 268 96 92" stroke="#ff5c2b" stroke-opacity=".5" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="3 10"/>
+          <circle cx="352" cy="352" r="20" stroke="#f6f3ec" stroke-opacity=".3" stroke-width="1.5"/>
+          <circle cx="352" cy="352" r="10" fill="#f6f3ec"/>
+          <circle cx="243" cy="217" r="34" fill="#2b46ff" fill-opacity=".18"/>
+          <circle cx="243" cy="217" r="20" fill="#0b1224" stroke="#7f95ff" stroke-opacity=".6" stroke-width="1.5"/>
+          <circle cx="243" cy="217" r="6" fill="#f6f3ec"/>
+          <rect x="228" y="202" width="30" height="30" rx="9" fill="#2b46ff" fill-opacity=".9"/>
+          <path transform="translate(236 210) scale(.46)" fill="#f6f3ec" d="M1 30 14 5h21L24 25H14l4-8h3l2-4h-5L9 30Z"/>
+          <circle cx="96" cy="92" r="13" fill="#ff5c2b"/>
+          <circle cx="96" cy="92" r="27" stroke="#ff5c2b" stroke-opacity=".4" stroke-width="1.5"/>
           <defs>
-            <linearGradient id="sceneryGrad" x1="336" y1="338" x2="92" y2="88" gradientUnits="userSpaceOnUse">
+            <linearGradient id="acGrad" x1="352" y1="352" x2="96" y2="92" gradientUnits="userSpaceOnUse">
               <stop stop-color="#7f95ff"/><stop offset="1" stop-color="#ff6a3d"/>
             </linearGradient>
           </defs>
         </svg>
-        <div class="scenery-copy">
-          <p class="scenery-eyebrow"><span class="scenery-dot" aria-hidden="true"></span>حساب دونینو پلاس</p>
-          <h1 id="signin-title">سفارش‌ها، کیف پول و اشتراکت؛ <span>یک‌جا</span></h1>
-          <p class="scenery-lead">خرید، تمدید و پیگیری پرداخت‌ها را در وب و اپلیکیشن دنبال کن؛ هر سفارش از ثبت تا فعال‌سازی همین‌جاست.</p>
-          <ul class="scenery-points">
+        <div class="ac-auth-copy">
+          <p class="ac-eyebrow ac-eyebrow-light"><span class="ac-pulse" aria-hidden="true"></span>حساب دونینو پلاس</p>
+          <h2>سفارش‌ها، کیف پول و اشتراکت؛ <span>یک‌جا</span></h2>
+          <p class="ac-auth-lead">خرید، تمدید و پیگیری پرداخت‌ها را در وب و اپلیکیشن دنبال کن؛ هر سفارش از ثبت تا فعال‌سازی همین‌جاست.</p>
+          <ul class="ac-auth-points">
             <li>ثبت سفارش و دریافت شمارهٔ کارت مقصد</li>
-            <li>کیف پول و پرداخت مستقیم از موجودی</li>
-            <li>وضعیت فعال‌سازی و دریافت لینک اشتراک</li>
+            <li>کیف پول، گردش حساب و پرداخت مستقیم از موجودی</li>
+            <li>وضعیت فعال‌سازی، دریافت لینک اشتراک و لغو با بازگشت وجه</li>
+            <li>باشگاه مشتریان، کد تخفیف و پشتیبانی آنلاین</li>
           </ul>
+          <div class="ac-auth-chips" aria-hidden="true">
+            <span>پرداخت امن</span><span>پشتیبانی فارسی</span><span>اپ اندروید</span>
+          </div>
         </div>
       </div>
 
-      <div class="credentials">
-        <span class="credentials-icon" aria-hidden="true">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2"/></svg>
-        </span>
-        <h2>ورود به حساب</h2>
-        <p class="credentials-sub">با جیمیل وارد شو یا حساب تازه بساز؛ همهٔ سفارش‌ها و کیف پولت همین‌جاست.</p>
-        <form id="login" method="post">
-          <label for="email">نشانی جیمیل
-            <input placeholder="name@gmail.com" id="email" type="email" dir="ltr" autocomplete="username" required maxlength="128">
+      <div class="ac-auth-card">
+        <div class="ac-auth-head">
+          <span class="ac-eyebrow">ورود و عضویت</span>
+          <h2 id="signin-title">ورود به حساب</h2>
+          <p id="auth-lead">با جیمیل وارد شو یا حساب تازه بساز؛ همهٔ سفارش‌ها و کیف پولت همین‌جاست.</p>
+        </div>
+        <div class="ac-auth-tabs" role="tablist" aria-label="روش ورود یا ثبت‌نام">
+          <button type="button" class="ac-auth-tab" data-auth="login" role="tab" aria-selected="true">ورود</button>
+          <button type="button" class="ac-auth-tab" data-auth="signup" role="tab" aria-selected="false">ساخت حساب</button>
+          <button type="button" class="ac-auth-tab" data-auth="reset" role="tab" aria-selected="false" id="reset-tab">بازیابی رمز</button>
+        </div>
+        <form id="login" method="post" novalidate>
+          <label id="email-field" for="email">نشانی جیمیل
+            <input placeholder="name@gmail.com" id="email" type="email" dir="ltr" autocomplete="username" required maxlength="128" spellcheck="false">
           </label>
           <label id="code-label" for="code" hidden>کد شش‌رقمی ایمیل
-            <input id="code" dir="ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+            <input id="code" dir="ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="۱۲۳۴۵۶" spellcheck="false">
           </label>
-          <label for="password"><span id="password-label">رمز عبور</span>
+          <label id="password-field" for="password"><span id="password-label">رمز عبور</span>
             <input id="password" placeholder="••••••••••••" type="password" dir="ltr" autocomplete="current-password" maxlength="128" required>
           </label>
+          <label id="confirm-label" for="password-confirm" hidden>تکرار رمز عبور
+            <input id="password-confirm" placeholder="••••••••••••" type="password" dir="ltr" autocomplete="new-password" maxlength="128">
+          </label>
+          <p class="ac-auth-hint" id="auth-hint" hidden></p>
           <button id="submit-login" type="submit">ورود به حساب</button>
-          <button type="button" class="secondary" id="send">ثبت‌نام یا بازیابی رمز با کد ایمیل</button>
-          <button type="button" class="secondary" id="back" hidden>بازگشت به ورود</button>
+          <button type="button" class="secondary ac-wide" id="send" hidden>ارسال دوباره کد</button>
+          <button type="button" class="secondary ac-wide" id="back" hidden>بازگشت</button>
         </form>
         <p class="credentials-note">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10V7a5 5 0 1 1 10 0v3M5 10h14v11H5z"/></svg>
@@ -92,9 +108,7 @@
     <div id="account" hidden>
       <div class="identity-bar">
         <div class="identity-id">
-          <span class="identity-avatar" aria-hidden="true">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 6 0 0 1 16 0v2"/></svg>
-          </span>
+          <span class="identity-avatar" id="identity-avatar" aria-hidden="true">د</span>
           <div>
             <h1>حساب من</h1>
             <bdi id="identity"></bdi>
@@ -102,65 +116,453 @@
         </div>
         <div class="identity-actions">
           <a class="nav-action" href="/">بازگشت به فروشگاه</a>
-          <button id="logout" class="secondary">خروج از حساب</button>
+          <button id="logout" class="secondary" type="button">خروج از حساب</button>
         </div>
       </div>
-      <div class="workspace">
-        <div class="sidebar">
-          <section class="wallet" aria-label="کیف پول">
-            <div class="wallet-label">
-              <span class="wallet-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11V8a2 2 0 0 0-2-2H5a2 2 0 0 1 0-4h11v4M3 4v15a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-3"/><rect x="14" y="11" width="8" height="5" rx="2"/><circle cx="17" cy="13.5" r=".4"/></svg></span>
-              موجودی کیف پول
+
+      <div class="ac-layout">
+        <aside class="ac-side">
+          <nav class="ac-nav" aria-label="بخش‌های حساب">
+            <a class="ac-nav-item" href="#overview" data-view="overview">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>
+              <span>نمای کلی</span>
+            </a>
+            <a class="ac-nav-item" href="#orders" data-view="orders">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2Z"/><path d="M9 7h6M9 11h6M9 15h3"/></svg>
+              <span>سفارش‌ها</span>
+              <span class="ac-badge" id="nav-order-count" hidden></span>
+            </a>
+            <a class="ac-nav-item" href="#wallet" data-view="wallet">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11V8a2 2 0 0 0-2-2H5a2 2 0 0 1 0-4h11v4M3 4v15a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-3"/><rect x="14" y="11" width="8" height="5" rx="2"/></svg>
+              <span>کیف پول</span>
+            </a>
+            <a class="ac-nav-item" href="#club" data-view="club">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 16.9 6.6 19.8l1.1-6.1L3.2 9.4l6.1-.8Z"/></svg>
+              <span>باشگاه و جوایز</span>
+              <span class="ac-badge ac-badge-gold" id="nav-club-tier" hidden></span>
+            </a>
+            <a class="ac-nav-item" href="#support" data-view="support">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-4.2-7.6L21 3l-1.4 4.4A8.9 8.9 0 0 1 21 12Z"/><path d="M8 11h8M8 15h5"/></svg>
+              <span>پشتیبانی</span>
+              <span class="ac-badge" id="nav-support-unread" hidden></span>
+            </a>
+            <a class="ac-nav-item" href="#settings" data-view="settings">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h.1a1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
+              <span>تنظیمات حساب</span>
+            </a>
+          </nav>
+          <div class="ac-side-card">
+            <span class="ac-side-label">موجودی کیف پول</span>
+            <strong id="side-balance">…</strong>
+            <a href="#wallet" class="ac-side-link">مشاهده گردش حساب ←</a>
+          </div>
+          <div class="ac-side-card ac-side-help">
+            <strong>به کمک نیاز داری؟</strong>
+            <p>تیم پشتیبانی دونینو پلاس در کنارته؛ تیکت بزن و پاسخ را همین‌جا ببین.</p>
+            <a href="#support" class="ac-side-link">ثبت درخواست پشتیبانی ←</a>
+          </div>
+        </aside>
+
+        <div class="ac-content">
+          <section class="ac-view" id="view-overview" data-view-panel="overview">
+            <div class="ac-view-head">
+              <div>
+                <p class="ac-eyebrow">نمای کلی حساب</p>
+                <h1>سلام، <span id="greeting-name">دوست خوب</span> 👋</h1>
+                <p class="ac-view-sub">وضعیت سفارش‌ها، کیف پول و باشگاهت را یک‌جا ببین.</p>
+              </div>
+              <button id="refresh" type="button" class="secondary">به‌روزرسانی</button>
             </div>
-            <strong id="balance">…</strong>
-            <p class="wallet-note">برای خرید و تمدید، هزینهٔ سفارش را مستقیم از همین موجودی پرداخت کن.</p>
+
+            <div class="ac-stats" aria-label="خلاصه حساب">
+              <article class="ac-stat ac-stat-wallet">
+                <span class="ac-stat-label">موجودی کیف پول</span>
+                <strong id="balance">…</strong>
+                <a href="#wallet" class="ac-stat-link">گردش حساب ←</a>
+              </article>
+              <article class="ac-stat">
+                <span class="ac-stat-label">اشتراک‌های فعال</span>
+                <strong id="stat-active">—</strong>
+                <span class="ac-stat-note">سفارش‌های فعال‌شده</span>
+              </article>
+              <article class="ac-stat">
+                <span class="ac-stat-label">کل سفارش‌ها</span>
+                <strong id="stat-orders">—</strong>
+                <span class="ac-stat-note">از ابتدای عضویت</span>
+              </article>
+              <article class="ac-stat">
+                <span class="ac-stat-label">امتیاز باشگاه</span>
+                <strong id="stat-points">—</strong>
+                <a href="#club" class="ac-stat-link">باشگاه و جوایز ←</a>
+              </article>
+            </div>
+
+            <div class="ac-overview-grid">
+              <section class="surface ac-purchase-card">
+                <div class="ac-card-head">
+                  <div>
+                    <h2>خرید و تمدید</h2>
+                    <p class="surface-sub">بستهٔ تازه بردار یا اشتراک فعلی را با لینکش تمدید کن.</p>
+                  </div>
+                  <span class="ac-tag">پرداخت امن</span>
+                </div>
+                <p id="web-checkout-help" hidden>در حال حاضر روش پرداختی در دسترس نیست.</p>
+                <form id="purchase" method="post">
+                  <label for="kind">نوع سفارش
+                    <select id="kind"><option value="new">اشتراک جدید</option><option value="renew">تمدید اشتراک</option></select>
+                  </label>
+                  <label id="link-label" for="link" hidden>لینک یا توکن اشتراک
+                    <input id="link" dir="ltr" type="password" autocomplete="off" maxlength="2048" placeholder="https://…/sub/…" spellcheck="false">
+                  </label>
+                  <label for="plan">پلن
+                    <select id="plan" required></select>
+                  </label>
+                  <p class="ac-plan-meta" id="plan-meta" hidden></p>
+                  <label for="discount-code" id="discount-field" hidden>کد تخفیف باشگاه (ویژهٔ تمدید)
+                    <span class="ac-input-row">
+                      <input id="discount-code" dir="ltr" maxlength="32" placeholder="D5-XXXXXXXXXXXX" autocomplete="off" spellcheck="false">
+                      <button type="button" class="secondary" id="apply-discount">اعمال کد</button>
+                    </span>
+                  </label>
+                  <p class="ac-plan-meta" id="discount-meta" hidden></p>
+                  <label for="method">روش پرداخت
+                    <select id="method"><option value="CARD_TO_CARD">کارت‌به‌کارت</option><option value="WALLET">کیف پول</option></select>
+                  </label>
+                  <div class="total"><span>قیمت پلن</span><strong id="price">…</strong></div>
+                  <button id="buy" type="submit" class="primary" disabled>ثبت سفارش</button>
+                </form>
+              </section>
+
+              <section class="surface ac-recent">
+                <div class="orders-heading">
+                  <div>
+                    <h2>سفارش‌های من</h2>
+                    <p class="surface-sub">وضعیت پرداخت، بررسی رسید و فعال‌سازی هر سفارش را اینجا ببین.</p>
+                  </div>
+                  <a class="ac-inline-link" href="#orders">همه سفارش‌ها ←</a>
+                </div>
+                <div id="empty" hidden class="ac-empty">
+                  <span class="empty-icon" aria-hidden="true"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2Z"/><path d="M9 7h6M9 11h6M9 15h3"/></svg></span>
+                  <h3>هنوز سفارشی نداری</h3>
+                  <p>پس از انتخاب پلن، جزئیات پرداخت و وضعیت فعال‌سازی را همین‌جا می‌بینی.</p>
+                </div>
+                <div id="orders" class="ac-orders"></div>
+              </section>
+            </div>
+
+            <section class="ac-quick" aria-label="دسترسی سریع">
+              <a href="#wallet" class="ac-quick-card">
+                <span class="ac-quick-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11V8a2 2 0 0 0-2-2H5a2 2 0 0 1 0-4h11v4M3 4v15a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-3"/><rect x="14" y="11" width="8" height="5" rx="2"/></svg></span>
+                <strong>کیف پول</strong><small>موجودی، واریز و بازگشت وجه</small>
+              </a>
+              <a href="#club" class="ac-quick-card">
+                <span class="ac-quick-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 16.9 6.6 19.8l1.1-6.1L3.2 9.4l6.1-.8Z"/></svg></span>
+                <strong>باشگاه مشتریان</strong><small>امتیاز، کد تخفیف و دعوت دوستان</small>
+              </a>
+              <a href="#support" class="ac-quick-card">
+                <span class="ac-quick-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-4.2-7.6L21 3l-1.4 4.4A8.9 8.9 0 0 1 21 12Z"/><path d="M8 11h8M8 15h5"/></svg></span>
+                <strong>پشتیبانی</strong><small>ثبت تیکت و پیگیری پاسخ‌ها</small>
+              </a>
+              <a href="/renew" class="ac-quick-card">
+                <span class="ac-quick-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 2v6h-6M3 22v-6h6"/><path d="M21 8a9 9 0 0 0-15.5-3.5L3 8M3 16a9 9 0 0 0 15.5 3.5L21 16"/></svg></span>
+                <strong>تمدید با لینک</strong><small>تمدید سریع بدون ورود به حساب</small>
+              </a>
+            </section>
           </section>
 
-          <section class="surface">
-            <h2>خرید و تمدید</h2>
-            <p class="surface-sub">بستهٔ تازه بردار یا اشتراک فعلی را با لینکش تمدید کن.</p>
-            <p id="web-checkout-help" hidden>در حال حاضر روش پرداختی در دسترس نیست.</p>
-            <form id="purchase" method="post">
-              <label for="kind">نوع سفارش
-                <select id="kind"><option value="new">اشتراک جدید</option><option value="renew">تمدید اشتراک</option></select>
+          <section class="ac-view" id="view-orders" data-view-panel="orders" hidden>
+            <div class="ac-view-head">
+              <div>
+                <p class="ac-eyebrow">تاریخچه خرید</p>
+                <h1>سفارش‌ها</h1>
+                <p class="ac-view-sub">همهٔ سفارش‌ها، رسیدها و وضعیت فعال‌سازی را با فیلتر ببین.</p>
+              </div>
+              <button id="refresh-orders" type="button" class="secondary">به‌روزرسانی</button>
+            </div>
+            <div class="ac-toolbar">
+              <div class="ac-chips" role="group" aria-label="فیلتر وضعیت سفارش">
+                <button type="button" class="ac-chip" data-order-filter="all" aria-pressed="true">همه</button>
+                <button type="button" class="ac-chip" data-order-filter="AWAITING_RECEIPT" aria-pressed="false">در انتظار پرداخت</button>
+                <button type="button" class="ac-chip" data-order-filter="PENDING_REVIEW" aria-pressed="false">در حال بررسی</button>
+                <button type="button" class="ac-chip" data-order-filter="APPROVED" aria-pressed="false">فعال‌شده</button>
+                <button type="button" class="ac-chip" data-order-filter="CLOSED" aria-pressed="false">پایان‌یافته</button>
+              </div>
+              <label class="ac-search" for="order-search">جست‌وجو
+                <input id="order-search" type="search" placeholder="عنوان پلن یا شناسه سفارش" maxlength="100" autocomplete="off">
               </label>
-              <label id="link-label" for="link" hidden>لینک یا توکن اشتراک
-                <input id="link" dir="ltr" type="password" autocomplete="off" maxlength="2048">
-              </label>
-              <label for="plan">پلن
-                <select id="plan" required></select>
-              </label>
-              <label for="method">روش پرداخت
-                <select id="method"><option value="CARD_TO_CARD">کارت‌به‌کارت</option><option value="WALLET">کیف پول</option></select>
-              </label>
-              <div class="total"><span>قیمت پلن</span><strong id="price">…</strong></div>
-              <button id="buy" type="submit" class="primary" disabled>ثبت سفارش</button>
-            </form>
+            </div>
+            <div id="empty-all" hidden class="ac-empty">
+              <h3>سفارشی با این فیلتر پیدا نشد</h3>
+              <p>فیلتر یا عبارت جست‌وجو را تغییر بده.</p>
+            </div>
+            <div id="orders-all" class="ac-orders ac-orders-full"></div>
+          </section>
+
+          <section class="ac-view" id="view-wallet" data-view-panel="wallet" hidden>
+            <div class="ac-view-head">
+              <div>
+                <p class="ac-eyebrow">کیف پول</p>
+                <h1>موجودی و گردش حساب</h1>
+                <p class="ac-view-sub">واریزها، پرداخت‌های کیف پول و بازگشت وجه‌ها را شفاف دنبال کن.</p>
+              </div>
+              <button id="refresh-wallet" type="button" class="secondary">به‌روزرسانی</button>
+            </div>
+            <div class="ac-wallet-grid">
+              <article class="ac-wallet-hero">
+                <div class="ac-wallet-top"><span>موجودی قابل استفاده</span><span class="ac-wallet-chip">تومان</span></div>
+                <strong id="wallet-balance">…</strong>
+                <p>هزینهٔ خرید و تمدید را می‌توانی مستقیم از همین موجودی پرداخت کنی؛ مبلغ لغو اشتراک هم به کیف پول برمی‌گردد.</p>
+              </article>
+              <article class="surface ac-wallet-info">
+                <h2>کیف پول چطور کار می‌کند؟</h2>
+                <ul>
+                  <li>بازگشت وجه لغو اشتراک به‌صورت خودکار به کیف پول اضافه می‌شود.</li>
+                  <li>شارژ کیف پول توسط پشتیبانی انجام می‌شود؛ برای شارژ دستی تیکت بزن.</li>
+                  <li>پرداخت از کیف پول بلافاصله ثبت و برای فعال‌سازی بررسی می‌شود.</li>
+                </ul>
+              </article>
+            </div>
+            <section class="surface ac-ledger-card">
+              <div class="ac-card-head">
+                <div>
+                  <h2>گردش حساب</h2>
+                  <p class="surface-sub">واریز، بازگشت وجه و پرداخت‌های کیف پول</p>
+                </div>
+              </div>
+              <div id="ledger-empty" hidden class="ac-empty small">
+                <h3>هنوز تراکنشی نداری</h3>
+                <p>هر واریز، بازگشت وجه یا پرداخت از کیف پول اینجا ثبت می‌شود.</p>
+              </div>
+              <ul id="ledger" class="ac-ledger"></ul>
+            </section>
+            <section class="surface ac-refunds-card">
+              <div class="ac-card-head">
+                <div>
+                  <h2>درخواست‌های بازگشت وجه</h2>
+                  <p class="surface-sub">وضعیت لغو اشتراک و مبلغ برگشتی به کیف پول</p>
+                </div>
+              </div>
+              <div id="refunds-empty" hidden class="ac-empty small">
+                <h3>درخواست بازگشت وجهی نداری</h3>
+                <p>اگر اشتراک تازه‌ات را لغو کنی، وضعیتش اینجا نمایش داده می‌شود.</p>
+              </div>
+              <ul id="refunds" class="ac-refunds"></ul>
+            </section>
+          </section>
+
+          <section class="ac-view" id="view-club" data-view-panel="club" hidden>
+            <div class="ac-view-head">
+              <div>
+                <p class="ac-eyebrow">باشگاه مشتریان</p>
+                <h1>امتیاز، جایزه و دعوت دوستان</h1>
+                <p class="ac-view-sub">با هر خرید موفق امتیاز بگیر، به دوستانت معرفی کن و کد تخفیف بگیر.</p>
+              </div>
+            </div>
+            <div id="club-disabled" hidden class="surface ac-club-off">
+              <h2>باشگاه مشتریان فعلاً غیرفعال است</h2>
+              <p>به‌محض فعال شدن دوباره، امتیازها، کدهای تخفیف و جوایزت همین‌جا نمایش داده می‌شوند.</p>
+            </div>
+            <div id="club-content">
+              <div class="ac-club-grid">
+                <article class="ac-tier-card">
+                  <span class="ac-tier-label">سطح باشگاه</span>
+                  <strong id="club-tier">—</strong>
+                  <p id="club-tier-note">با خریدهای موفق به سطح بالاتر برو.</p>
+                  <progress class="ac-progress" id="club-progress" max="100" value="0" aria-label="پیشرفت سطح باشگاه"></progress>
+                  <div class="ac-tier-stats">
+                    <div><b id="club-paid">۰</b><span>خرید موفق</span></div>
+                    <div><b id="club-invited">۰</b><span>دعوت موفق</span></div>
+                    <div><b id="club-points">۰</b><span>امتیاز</span></div>
+                  </div>
+                </article>
+                <article class="surface ac-invite-card">
+                  <h2>دعوت از دوستان</h2>
+                  <p class="surface-sub">کد یا لینک دعوتت را برای دوستانت بفرست؛ با اولین خریدشان امتیاز بگیر.</p>
+                  <div class="ac-code-row">
+                    <code id="club-invite" dir="ltr">—</code>
+                    <button type="button" class="secondary" id="copy-invite">کپی لینک دعوت</button>
+                  </div>
+                  <p id="club-share" class="ac-mini-note ac-ltr" dir="ltr"></p>
+                  <form id="club-join" hidden>
+                    <label for="club-join-code">کد دعوت دوستت
+                      <input id="club-join-code" dir="ltr" maxlength="12" placeholder="مثلاً A1B2C3D4E5F6" autocomplete="off" spellcheck="false">
+                    </label>
+                    <button type="submit" class="secondary">ثبت کد دعوت</button>
+                  </form>
+                  <p id="club-join-note" class="ac-mini-note" hidden></p>
+                </article>
+              </div>
+              <div class="ac-club-grid">
+                <article class="surface ac-redeem-card">
+                  <h2>تبدیل امتیاز به کد تخفیف</h2>
+                  <p class="surface-sub">با <b id="club-cost">—</b> امتیاز، کد تخفیف <b id="club-percent">—</b>٪ برای خرید بعدی بگیر.</p>
+                  <button type="button" id="club-redeem" class="primary">دریافت کد تخفیف</button>
+                  <p id="club-redeem-note" class="ac-mini-note" hidden></p>
+                  <ul id="club-codes" class="ac-code-list"></ul>
+                </article>
+                <article class="surface ac-wheel-card" id="club-wheel-card" hidden>
+                  <h2>گردونه شانس</h2>
+                  <p class="surface-sub">به ازای هر <b id="club-milestone">—</b> خرید موفق یک شانس داری؛ جایزه بین ۱۰ تا ۴۰ امتیاز است.</p>
+                  <div class="ac-wheel" aria-hidden="true"><span>شانس</span></div>
+                  <button type="button" id="club-spin" class="primary">چرخاندن گردونه</button>
+                  <p id="club-spin-note" class="ac-mini-note" hidden></p>
+                </article>
+              </div>
+              <section class="surface ac-gift-card" id="club-gift-card" hidden>
+                <div class="ac-card-head">
+                  <div>
+                    <h2>هدیه به دوستان</h2>
+                    <p class="surface-sub">با موجودی کیف پولت یک اشتراک برای دوستت بخر.</p>
+                  </div>
+                  <span class="ac-tag">از کیف پول</span>
+                </div>
+                <form id="club-gift" class="ac-gift-form">
+                  <label for="gift-recipient">کد دعوت دوستت
+                    <input id="gift-recipient" dir="ltr" maxlength="12" placeholder="کد دعوت ۱۲ نویسه‌ای" autocomplete="off" spellcheck="false">
+                  </label>
+                  <label for="gift-plan">پلن هدیه
+                    <select id="gift-plan"></select>
+                  </label>
+                  <button type="submit" class="primary" id="gift-submit">ارسال هدیه</button>
+                </form>
+                <p id="gift-note" class="ac-mini-note" hidden></p>
+              </section>
+              <section class="surface ac-club-notes">
+                <h2>پیام‌ها و جایزه‌ها</h2>
+                <p class="surface-sub">هدیه‌های مدیریت، جایزه‌های گردونه و اطلاع‌رسانی‌های باشگاه</p>
+                <ul id="club-messages" class="ac-notes"></ul>
+                <p id="club-messages-empty" class="ac-mini-note" hidden>هنوز پیامی نداری.</p>
+              </section>
+            </div>
+          </section>
+
+          <section class="ac-view" id="view-support" data-view-panel="support" hidden>
+            <div class="ac-view-head">
+              <div>
+                <p class="ac-eyebrow">پشتیبانی دونینو پلاس</p>
+                <h1>درخواست‌های پشتیبانی</h1>
+                <p class="ac-view-sub">سوال یا مشکلی داری؟ تیکت بزن و گفتگو را همین‌جا دنبال کن.</p>
+              </div>
+              <button type="button" id="support-new-toggle" class="primary">درخواست جدید</button>
+            </div>
+            <div id="support-list-wrap">
+              <section class="surface ac-new-ticket" id="support-new" hidden>
+                <div class="ac-card-head">
+                  <div>
+                    <h2>درخواست پشتیبانی جدید</h2>
+                    <p class="surface-sub">مشکل یا سوالت را بنویس؛ تیم پشتیبانی در همین صفحه پاسخ می‌دهد.</p>
+                  </div>
+                  <button type="button" class="secondary" id="support-new-close">بستن</button>
+                </div>
+                <form id="support-form">
+                  <div class="ac-form-row">
+                    <label for="ticket-category">دسته‌بندی
+                      <select id="ticket-category">
+                        <option value="connection">اتصال و سرعت</option>
+                        <option value="payment">پرداخت و رسید</option>
+                        <option value="subscription">اشتراک و تمدید</option>
+                        <option value="other">سایر</option>
+                      </select>
+                    </label>
+                    <label for="ticket-order">سفارش مرتبط
+                      <select id="ticket-order"><option value="">بدون سفارش خاص</option></select>
+                    </label>
+                  </div>
+                  <label for="ticket-subject">موضوع
+                    <input id="ticket-subject" maxlength="120" required placeholder="مثلاً قطعی اتصال روی سرور">
+                  </label>
+                  <label for="ticket-body">توضیح کامل
+                    <textarea id="ticket-body" rows="5" maxlength="4000" required placeholder="جزئیات مشکل، زمان بروز و پیام خطا را بنویس."></textarea>
+                  </label>
+                  <button type="submit" class="primary" id="ticket-submit">ارسال درخواست</button>
+                </form>
+              </section>
+              <div id="support-empty" hidden class="ac-empty">
+                <h3>هنوز درخواستی نداری</h3>
+                <p>برای شروع، دکمهٔ «درخواست جدید» را بزن.</p>
+              </div>
+              <div id="support-list" class="ac-tickets"></div>
+            </div>
+            <div id="support-thread" hidden>
+              <div class="ac-thread-head">
+                <button type="button" class="secondary" id="thread-back">بازگشت به درخواست‌ها</button>
+                <div class="ac-thread-title">
+                  <h2 id="thread-subject"></h2>
+                  <p id="thread-meta" class="ac-mini-note"></p>
+                </div>
+                <span id="thread-status" class="ac-pill"></span>
+              </div>
+              <div id="thread-messages" class="ac-messages"></div>
+              <div class="ac-thread-actions">
+                <button type="button" class="secondary" id="thread-toggle">بستن درخواست</button>
+                <span id="thread-hint" class="ac-mini-note"></span>
+              </div>
+              <form id="thread-reply" class="ac-reply-form">
+                <label for="thread-body">پاسخ به پشتیبانی
+                  <textarea id="thread-body" rows="3" maxlength="4000" required placeholder="پاسخ یا توضیح تکمیلی‌ات را بنویس…"></textarea>
+                </label>
+                <div class="ac-reply-actions">
+                  <button type="submit" class="primary" id="thread-send">ارسال پاسخ</button>
+                  <label class="ac-attach" for="thread-image">
+                    <span>پیوست تصویر (حداکثر ۵۱۲ کیلوبایت)</span>
+                    <input id="thread-image" type="file" accept="image/jpeg,image/png,image/webp">
+                  </label>
+                </div>
+                <p class="ac-mini-note" id="thread-image-name" hidden></p>
+              </form>
+            </div>
+          </section>
+
+          <section class="ac-view" id="view-settings" data-view-panel="settings" hidden>
+            <div class="ac-view-head">
+              <div>
+                <p class="ac-eyebrow">تنظیمات حساب</p>
+                <h1>امنیت و اطلاعات حساب</h1>
+                <p class="ac-view-sub">نشست‌های فعال را مدیریت کن و رمز عبورت را عوض کن.</p>
+              </div>
+            </div>
+            <div class="ac-settings-grid">
+              <section class="surface">
+                <h2>اطلاعات حساب</h2>
+                <dl class="ac-facts">
+                  <div><dt>نشانی جیمیل</dt><dd id="settings-email" dir="ltr"></dd></div>
+                  <div><dt>نشست‌های فعال</dt><dd id="settings-sessions">—</dd></div>
+                  <div><dt>روش ورود</dt><dd>جیمیل و رمز عبور</dd></div>
+                </dl>
+                <button type="button" class="secondary" id="logout-others">خروج از نشست‌های دیگر</button>
+                <p class="ac-mini-note" id="logout-others-note" hidden></p>
+              </section>
+              <section class="surface">
+                <h2>تغییر رمز عبور</h2>
+                <p class="surface-sub">پس از تغییر رمز، نشست‌های دیگر بسته می‌شوند.</p>
+                <form id="password-form">
+                  <label for="current-password">رمز فعلی
+                    <input id="current-password" type="password" dir="ltr" autocomplete="current-password" required maxlength="128">
+                  </label>
+                  <label for="new-password">رمز جدید (حداقل ۱۲ نویسه)
+                    <input id="new-password" type="password" dir="ltr" autocomplete="new-password" required minlength="12" maxlength="128">
+                  </label>
+                  <label for="new-password-confirm">تکرار رمز جدید
+                    <input id="new-password-confirm" type="password" dir="ltr" autocomplete="new-password" required minlength="12" maxlength="128">
+                  </label>
+                  <button type="submit" class="primary">ذخیره رمز جدید</button>
+                </form>
+              </section>
+              <section class="surface ac-settings-danger">
+                <h2>خروج از حساب</h2>
+                <p class="surface-sub">اگر از دستگاه مشترک استفاده می‌کنی، از حساب خارج شو.</p>
+                <button type="button" class="secondary danger" id="logout-settings">خروج از حساب</button>
+              </section>
+            </div>
           </section>
         </div>
-
-        <section class="surface orders-surface">
-          <div class="orders-heading">
-            <div>
-              <h2>سفارش‌های من</h2>
-              <p class="surface-sub">وضعیت پرداخت، بررسی رسید و فعال‌سازی هر سفارش را اینجا ببین.</p>
-            </div>
-            <button id="refresh" type="button" class="secondary">به‌روزرسانی</button>
-          </div>
-          <div id="empty" hidden>
-            <span class="empty-icon" aria-hidden="true"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2Z"/><path d="M9 7h6M9 11h6M9 15h3"/></svg></span>
-            <h3>هنوز سفارشی ندارید</h3>
-            <p>پس از انتخاب پلن، جزئیات پرداخت و وضعیت فعال‌سازی را همین‌جا می‌بینید.</p>
-          </div>
-          <div id="orders"></div>
-        </section>
       </div>
     </div>
 
     <template id="receipt">
       <form method="post">
         <label>شماره پیگیری یا تصویر رسید
-          <input dir="ltr" placeholder="شماره پیگیری" inputmode="numeric" maxlength="64">
+          <input dir="ltr" placeholder="شماره پیگیری" inputmode="numeric" maxlength="64" autocomplete="off">
         </label>
         <label>تصویر رسید تا ۵۱۲ کیلوبایت
           <input type="file" accept="image/jpeg,image/webp,image/png">
@@ -169,6 +571,13 @@
       </form>
     </template>
   </main>
+
+  <footer class="ac-footer">
+    <div class="wrap">
+      <span>© دونینو پلاس — اشتراک گیمینگ و کاهش پینگ</span>
+      <span>پشتیبانی از طریق حساب کاربری</span>
+    </div>
+  </footer>
 
   <dialog id="decision" aria-labelledby="question" aria-describedby="explanation">
     <p class="decision-eyebrow">تأیید پرداخت</p>

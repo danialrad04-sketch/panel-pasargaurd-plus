@@ -1857,7 +1857,34 @@ def customer_wallet(request: IncomingRequest):
                requested, finished FROM customer_refunds WHERE customer_id=? ORDER BY requested DESC LIMIT 100""",
             (account["id"],),
         )]
-    return {"balance_toman": balance, "refunds": refunds}
+        entries = []
+        for row in db.execute(
+            """SELECT m.amount, COALESCE(n.created, 0) AS created, COALESCE(n.message, 'شارژ کیف پول') AS title
+               FROM manual_credit m LEFT JOIN club_notes n ON n.key=m.key WHERE m.customer_id=?""",
+            (account["id"],),
+        ):
+            entries.append({"kind": "credit", "amount": row["amount"], "created": row["created"],
+                            "title": row["title"], "source": "manual"})
+        for row in db.execute(
+            """SELECT e.order_id, e.amount, e.created,
+                      COALESCE(json_extract(o.details, '$.plan_title_fa'), 'سفارش') AS title
+               FROM wallet_entries e LEFT JOIN orders o ON o.id=e.order_id WHERE e.customer_id=?""",
+            (account["id"],),
+        ):
+            entries.append({"kind": "credit", "amount": row["amount"], "created": row["created"],
+                            "title": "بازگشت وجه · " + row["title"], "source": "refund",
+                            "order_id": row["order_id"]})
+        for row in db.execute(
+            """SELECT d.order_id, d.amount, d.created,
+                      COALESCE(json_extract(o.details, '$.plan_title_fa'), 'سفارش') AS title
+               FROM wallet_debits d LEFT JOIN orders o ON o.id=d.order_id WHERE d.customer_id=?""",
+            (account["id"],),
+        ):
+            entries.append({"kind": "debit", "amount": row["amount"], "created": row["created"],
+                            "title": "پرداخت از کیف پول · " + row["title"], "source": "order",
+                            "order_id": row["order_id"]})
+        entries.sort(key=lambda item: item["created"], reverse=True)
+    return {"balance_toman": balance, "refunds": refunds, "entries": entries[:100]}
 
 
 @app.post("/v1/billing/orders/{order_id}/transfer-ticket")
