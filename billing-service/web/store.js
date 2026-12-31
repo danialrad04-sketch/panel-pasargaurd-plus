@@ -154,7 +154,7 @@
   if (!art || !bar) return;
   const routes = {
     direct: { label: "مسیر مستقیم", latency: 134 },
-    plus: { label: "مسیر پاسارگارد", latency: 48 },
+    plus: { label: "مسیر دونینو", latency: 48 },
   };
   const number = new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 0 });
   const buttons = [...bar.querySelectorAll("[data-route-btn]")];

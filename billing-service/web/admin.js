@@ -2299,7 +2299,7 @@ for (const kind of ["csv","xlsx"]) get(kind==="csv" ? "export-orders" : "export-
     const download = node("a");
     const url = URL.createObjectURL(await response.blob());
     download.href = url;
-    download.download = "pasarguard-orders."+kind;
+    download.download = "donino-orders."+kind;
     document.body.append(download);
     download.click();
     download.remove();

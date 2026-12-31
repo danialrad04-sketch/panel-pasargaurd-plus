@@ -72,8 +72,8 @@ def send_code(email, code):
     message = EmailMessage()
     message["From"] = sender
     message["To"] = email
-    message["Subject"] = "PasarGuard verification code"
-    message.set_content(f"کد تأیید حساب پاسارگارد: {code}\nاین کد تا ۱۰ دقیقه اعتبار دارد.")
+    message["Subject"] = "Donino Plus verification code"
+    message.set_content(f"کد تأیید حساب دونینو پلاس: {code}\nاین کد تا ۱۰ دقیقه اعتبار دارد.")
     try:
         with smtplib.SMTP_SSL(host, int(os.getenv("CUSTOMER_SMTP_PORT", "465")),
                               timeout=8, context=ssl.create_default_context()) as smtp:

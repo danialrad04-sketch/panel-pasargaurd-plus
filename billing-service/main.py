@@ -1,4 +1,4 @@
-"""Independent PasarGuard billing service."""
+"""Independent Donino Plus billing service."""
 import asyncio
 import base64
 import csv
@@ -628,10 +628,10 @@ def invitation(invite: str):
 <html lang="fa" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#070b16">
-<title>دعوت به دونینو | پاسارگارد پلاس</title>
+<title>دعوت به دونینو | دونینو پلاس</title>
 <link rel="stylesheet" href="/store.css"></head>
 <body class="invite-body"><main class="invite-page"><div class="wrap invite-inner">
-<a class="brand" href="/" aria-label="پاسارگارد پلاس، صفحهٔ اصلی"><span class="brand-tile" aria-hidden="true"><svg viewBox="0 0 36 36"><path fill="currentColor" d="M1 30 14 5h21L24 25H14l4-8h3l2-4h-5L9 30Z"/></svg></span><span class="brand-name">پاسارگارد <strong>پلاس</strong></span></a>
+<a class="brand" href="/" aria-label="دونینو پلاس، صفحهٔ اصلی"><span class="brand-tile" aria-hidden="true"><svg viewBox="0 0 36 36"><path fill="currentColor" d="M1 30 14 5h21L24 25H14l4-8h3l2-4h-5L9 30Z"/></svg></span><span class="brand-name">دونینو <strong>پلاس</strong></span></a>
 <p class="hero-kicker"><span class="pulse-dot" aria-hidden="true"></span>دعوت‌نامهٔ دونینو</p>
 <h1>با این کد، <span class="hero-accent">هم‌مسیر</span> شو</h1>
 <p class="invite-lead">پیش از اولین سفارش، این کد را در باشگاه داخل اپلیکیشن دونینو وارد کن.</p>
@@ -640,7 +640,7 @@ def invitation(invite: str):
 <a class="cta cta-orange" href="/download/android.apk">دریافت اپلیکیشن اندروید <span class="cta-arrow" aria-hidden="true">←</span></a>
 <a class="cta cta-ghost" href="/">مشاهدهٔ فروشگاه</a>
 </div>
-<p class="invite-note">اپلیکیشن دونینو برای اندروید؛ فایل APK مستقیم از سرور پاسارگارد پلاس.</p>
+<p class="invite-note">اپلیکیشن دونینو برای اندروید؛ فایل APK مستقیم از سرور دونینو پلاس.</p>
 </div></main></body></html>""", headers=CHECKOUT_HEADERS)
 
 
@@ -2684,7 +2684,7 @@ def download_apk(filename: str):
     path = apk_directory() / filename
     if not path.is_file():
         raise HTTPException(404)
-    return FileResponse(path, media_type="application/vnd.android.package-archive", filename="PasarGuard.apk",
+    return FileResponse(path, media_type="application/vnd.android.package-archive", filename="DoninoPlus.apk",
                         headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 
