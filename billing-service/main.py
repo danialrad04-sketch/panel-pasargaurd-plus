@@ -611,12 +611,17 @@ def store_card(plan, featured):
     <article class="plan-card{' featured' if featured else ''}" data-plan="{escape(plan['id'])}"
              data-price="{price}" data-old="{old or price}" data-days="{days or 0}"
              data-gb="{volume or 0}" data-devices="{devices or 0}" data-end="{end}">
-      <header class="plan-head"><h3>{escape(plan["title_fa"])}</h3>{badge_html}</header>
+      <header class="plan-head">
+        <div class="plan-title">
+          <span class="plan-mark" aria-hidden="true"><svg viewBox="0 0 36 36"><path fill="currentColor" d="M1 30 14 5h21L24 25H14l4-8h3l2-4h-5L9 30Z"/></svg></span>
+          <h3>{escape(plan["title_fa"])}</h3>
+        </div>
+        {badge_html}
+      </header>
       <div class="specs">{"".join(f"<span>{spec}</span>" for spec in specs)}</div>
-      <div class="price">{old_html}
-      <strong>{fa_number(price)}</strong> <span class="price-cur">تومان</span></div>
-      <ul>{details}</ul>
-      <a class="btn" href="/customer?plan={quote(plan['id'], safe='')}">انتخاب و خرید <span aria-hidden="true">←</span></a>
+      <div class="price">{old_html}<strong>{fa_number(price)}</strong><span class="price-cur">تومان</span></div>
+      <ul class="plan-features">{details}</ul>
+      <a class="btn" href="/customer?plan={quote(plan['id'], safe='')}"><span>انتخاب و خرید</span><span class="btn-arrow" aria-hidden="true">←</span></a>
     </article>"""
 
 
@@ -627,17 +632,19 @@ def invitation(invite: str):
     return HTMLResponse(f"""<!doctype html>
 <html lang="fa" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#070b16">
+<meta name="theme-color" content="#090D12">
+<meta name="robots" content="noindex,nofollow">
 <title>دعوت به دونینو | دونینو پلاس</title>
 <link rel="stylesheet" href="/store.css"></head>
-<body class="invite-body"><main class="invite-page"><div class="wrap invite-inner">
-<a class="brand" href="/" aria-label="دونینو پلاس، صفحهٔ اصلی"><span class="brand-tile" aria-hidden="true"><svg viewBox="0 0 36 36"><path fill="currentColor" d="M1 30 14 5h21L24 25H14l4-8h3l2-4h-5L9 30Z"/></svg></span><span class="brand-name">دونینو <strong>پلاس</strong></span></a>
-<p class="hero-kicker"><span class="pulse-dot" aria-hidden="true"></span>دعوت‌نامهٔ دونینو</p>
+<body class="invite-body"><main class="invite-page"><div class="invite-grid" aria-hidden="true"></div>
+<div class="wrap invite-inner">
+<a class="brand" href="/" aria-label="دونینو پلاس، صفحهٔ اصلی"><span class="brand-tile" aria-hidden="true"><svg viewBox="0 0 36 36"><path fill="currentColor" d="M1 30 14 5h21L24 25H14l4-8h3l2-4h-5L9 30Z"/></svg></span><span class="brand-name">دونینو <strong>پلاس</strong><small>DONINO PLUS</small></span></a>
+<p class="hero-eyebrow"><span class="pulse-dot" aria-hidden="true"></span>دعوت‌نامهٔ دونینو</p>
 <h1>با این کد، <span class="hero-accent">هم‌مسیر</span> شو</h1>
-<p class="invite-lead">پیش از اولین سفارش، این کد را در باشگاه داخل اپلیکیشن دونینو وارد کن.</p>
+<p class="invite-lead">این کد دعوت را پیش از اولین سفارش، در باشگاه مشتریان اپلیکیشن دونینو وارد کن تا با اولین خریدت امتیاز بگیریم.</p>
 <div class="invite-code"><small>کد دعوت</small><strong dir="ltr">{escape(invite)}</strong></div>
 <div class="hero-actions">
-<a class="cta cta-orange" href="/download/android.apk">دریافت اپلیکیشن اندروید <span class="cta-arrow" aria-hidden="true">←</span></a>
+<a class="cta cta-primary" href="/download/android.apk">دریافت اپلیکیشن اندروید <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></a>
 <a class="cta cta-ghost" href="/">مشاهدهٔ فروشگاه</a>
 </div>
 <p class="invite-note">اپلیکیشن دونینو برای اندروید؛ فایل APK مستقیم از سرور دونینو پلاس.</p>
@@ -653,10 +660,14 @@ def store():
     cards = "".join(store_card(p, p["id"] == featured) for p in plans)
     banner = ""
     if config.banner_title_fa or config.banner_body_fa:
-        banner = (f'<aside class="store-banner"><b>{escape(config.banner_title_fa)}</b>'
-                  f'<div>{escape(config.banner_body_fa)}</div></aside>')
+        banner = (f'<aside class="store-banner" role="status"><span class="store-banner-mark" aria-hidden="true">'
+                  f'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" '
+                  f'stroke-linejoin="round"><path d="M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1ZM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg></span>'
+                  f'<div class="store-banner-copy"><b>{escape(config.banner_title_fa)}</b>'
+                  f'<p>{escape(config.banner_body_fa)}</p></div></aside>')
     questions = "".join(
-        f"<details><summary>{escape(q.question_fa)}</summary><p>{escape(q.answer_fa)}</p></details>"
+        f'<details class="faq-item"><summary>{escape(q.question_fa)}</summary>'
+        f'<div class="faq-answer"><p>{escape(q.answer_fa)}</p></div></details>'
         for q in config.faq)
     page = (customer_html("store.html")
             .replace("<!--compare-->", str(int(config.show_compare)))
