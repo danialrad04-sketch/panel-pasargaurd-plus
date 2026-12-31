@@ -12,6 +12,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import com.pasarguard.vpn.BrandConfig
 import com.pasarguard.vpn.ui.components.MotionCheck
 import com.pasarguard.vpn.ui.theme.rememberReduceMotion
 import kotlin.math.*
@@ -35,21 +36,25 @@ internal fun passTilt(): Modifier {
     }
 }
 
+/**
+ * Donino billing plan landscape art: cobalt→orange sky with an orange sun. Days > 90 gets a
+ * cobalt-violet sky, > 30 an orange sky, else teal-blue.
+ */
 @Composable
 internal fun PlanLandscape(id: String, days: Int) {
     val seed = (id.hashCode() and 255) / 255f
     val sky = when {
-        days > 90 -> Color(0xFFA887FF)
-        days > 30 -> Color(0xFFFF986D)
-        else -> Color(0xFF53DFC7)
+        days > 90 -> Color(0xFF6C84FF)   // cobalt light
+        days > 30 -> BrandConfig.orange   // orange
+        else -> Color(0xFF3DDC97)         // jade teal
     }
     Canvas(Modifier.fillMaxWidth().height(72.dp).clip(RoundedCornerShape(16.dp))) {
         val w = size.width
         val h = size.height
-        drawRect(Brush.verticalGradient(listOf(Color(0xFF121D43), sky)))
+        drawRect(Brush.verticalGradient(listOf(Color(0xFF0B1533), sky)))
         val sun = Offset(w * (.18f + seed * .64f), h * .43f)
         repeat(3) { drawCircle(Color.White.copy(.08f), h * (.22f + it * .10f), sun) }
-        drawCircle(Color(0xFFFFF3DC), h * .15f, sun)
+        drawCircle(BrandConfig.orangeSoft, h * .15f, sun)
         repeat(26) {
             drawCircle(Color.White.copy(.6f), .7.dp.toPx(), Offset(w * ((it * .618f + seed) % 1), h * ((it * 17) % 39) / 100))
         }
@@ -66,7 +71,7 @@ internal fun PlanLandscape(id: String, days: Int) {
                 lineTo(w, h)
                 close()
             }
-            drawPath(ridge, lerp(sky, Color(0xFF07152A), .38f + layer * .2f))
+            drawPath(ridge, lerp(sky, Color(0xFF050812), .38f + layer * .2f))
         }
     }
 }
@@ -85,7 +90,7 @@ internal fun SuccessSeal(tint: Color) {
             repeat(12) {
                 val angle = it * PI.toFloat() / 6
                 val ray = Offset(cos(angle), sin(angle)) * size.width
-                drawLine(if (it % 2 == 0) tint else Color(0xFFFFBD65),
+                drawLine(if (it % 2 == 0) tint else BrandConfig.orange,
                     center + ray * (.29f + f * .42f), center + ray * (.39f + f * .35f),
                     2.dp.toPx(), StrokeCap.Round, alpha = sin(f * PI.toFloat()).coerceIn(0f, 1f))
             }

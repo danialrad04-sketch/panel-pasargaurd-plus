@@ -17,6 +17,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.pasarguard.vpn.BrandConfig
 import com.pasarguard.vpn.R
 import com.pasarguard.vpn.domain.model.VpnServer
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +26,10 @@ import kotlinx.coroutines.withContext
 // Offline, equirectangular dots and label positions from Natural Earth 1:110m countries.
 private data class Atlas(val dots: List<Offset>, val positions: Map<String, Offset>)
 
+/**
+ * Server map / route atlas retinted to Donino night + cobalt/orange. Pins glow orange for the
+ * selected country, cobalt otherwise.
+ */
 @Composable
 internal fun RouteAtlas(servers: List<VpnServer>, country: String, onCountry: (String) -> Unit,
                         onInspect: (String) -> Unit) {
@@ -52,9 +57,10 @@ internal fun RouteAtlas(servers: List<VpnServer>, country: String, onCountry: (S
             .take(3)
     }
     val best = leaders.firstOrNull()
-    val mint = Color(0xFF72F1CF)
+    val mint = BrandConfig.cobalt
+    val countryAccent = BrandConfig.orange
     Column(Modifier.fillMaxWidth().background(
-        Brush.linearGradient(listOf(Color(0xFF091C33), Color(0xFF143D53))), RoundedCornerShape(24.dp)
+        Brush.linearGradient(listOf(Color(0xFF0B1533), Color(0xFF17224A))), RoundedCornerShape(24.dp)
     ).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.atlas_heading, servers.size), color = Color.White, style = MaterialTheme.typography.titleMedium)
         Canvas(Modifier.fillMaxWidth().aspectRatio(2.4f).pointerInput(pins, country) {
@@ -65,9 +71,9 @@ internal fun RouteAtlas(servers: List<VpnServer>, country: String, onCountry: (S
             }
         }) {
             fun project(p: Offset) = Offset(p.x * size.width, p.y * size.height)
-            atlas?.dots?.forEach { drawCircle(Color(0xFF547C97), size.width / 365, project(it)) }
+            atlas?.dots?.forEach { drawCircle(Color(0xFF2B46FF).copy(.20f), size.width / 365, project(it)) }
             pins.forEach { (code, point) ->
-                val color = if (code == country) Color(0xFFFFBC70) else mint
+                val color = if (code == country) countryAccent else mint
                 drawCircle(color.copy(.20f), 10.dp.toPx(), project(point))
                 drawCircle(color, 4.dp.toPx(), project(point))
             }
@@ -76,9 +82,9 @@ internal fun RouteAtlas(servers: List<VpnServer>, country: String, onCountry: (S
             groups.forEach { (code, rows) ->
                 val active = code == country
                 Surface(onClick = { onCountry(if (active) "" else code) }, shape = RoundedCornerShape(12.dp),
-                    color = if (active) mint else Color.White.copy(.1f)) {
+                    color = if (active) countryAccent.copy(.15f) else Color.White.copy(.08f)) {
                     Text("${rows.first().flagEmoji}  $code · ${rows.size}", Modifier.padding(10.dp),
-                        color = if (active) Color.Black else Color.White)
+                        color = if (active) Color.Black else Color.White.copy(.85f))
                 }
             }
         }
@@ -92,7 +98,7 @@ internal fun RouteAtlas(servers: List<VpnServer>, country: String, onCountry: (S
                 }
                 androidx.compose.animation.AnimatedVisibility(visible = compare) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(stringResource(R.string.four_metrics), color = Color(0xFFCED8EB),
+                        Text(stringResource(R.string.four_metrics), color = BrandConfig.cobalt.copy(.85f),
                             style = MaterialTheme.typography.bodySmall)
                         val slowest = leaders.maxOf { it.pingMs ?: 1 }
                         leaders.forEach { server ->

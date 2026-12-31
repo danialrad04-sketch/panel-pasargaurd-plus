@@ -371,19 +371,19 @@ fun SubscriptionScreen(
                                     )
                                     val fill = (meter.value * count - i).coerceIn(0f, 1f)
                                     if (fill > 0f) drawRoundRect(
-                                        color = Color(0xFFB4E6FF).copy(alpha = fill), topLeft = at, size = segment,
+                                        color = BrandConfig.cobalt.copy(alpha = fill), topLeft = at, size = segment,
                                         cornerRadius = CornerRadius(pitch)
                                     )
                                 }
                             }
                             Text(
                                 Formatters.toPersianDigitsIfNeeded("${(fraction * 100).roundToInt()}%", persianDigits),
-                                style = MaterialTheme.typography.titleMedium, color = Color(0xFFB4E6FF)
+                                style = MaterialTheme.typography.titleMedium, color = BrandConfig.cobalt
                             )
                         }
                         sub.remainingTrafficBytes?.let { remaining ->
                             Text(stringResource(R.string.notice_remaining, Formatters.formatBytes(remaining, persianDigits)),
-                                color = if (fraction >= .9f) Color(0xFFFFDF9F) else Color(0xFFB4E6FF),
+                                color = if (fraction >= .9f) BrandConfig.orangeSoft else BrandConfig.cobalt,
                                 style = MaterialTheme.typography.titleSmall)
                         }
                     } else Spacer(Modifier.height(12.dp))

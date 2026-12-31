@@ -61,6 +61,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import com.pasarguard.vpn.BrandConfig
 import com.pasarguard.vpn.R
 import com.pasarguard.vpn.domain.model.CatalogPlan
 import com.pasarguard.vpn.domain.model.OrderStatus
@@ -90,7 +91,7 @@ internal fun StorefrontHero(config: StorefrontConfig, isPersian: Boolean, guest:
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFF9E9DF))
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = BrandConfig.orangeSoft)
             }
         }
         if (campaignTitle.isNotBlank() || campaignBody.isNotBlank()) {
@@ -98,8 +99,8 @@ internal fun StorefrontHero(config: StorefrontConfig, isPersian: Boolean, guest:
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(15.dp),
-                color = Color(0xFFAFEADF).copy(alpha = .14f),
-                contentColor = Color(0xFFD6FFF1)
+                color = BrandConfig.cobaltSoft.copy(alpha = .35f),
+                contentColor = BrandConfig.cobalt
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (campaignTitle.isNotBlank()) {
@@ -150,9 +151,9 @@ internal fun StorefrontPlanCard(
 ) {
     val scheme = MaterialTheme.colorScheme
     val colors = PasarGuardTheme.colors
-    val accent = if (featured) Color(0xFFFFC291) else scheme.primary
+    val accent = if (featured) BrandConfig.orange else scheme.primary
     val primaryInk = if (featured) Color.White else scheme.onSurface
-    val secondaryInk = if (featured) Color(0xFFF9E9DF) else scheme.onSurfaceVariant
+    val secondaryInk = if (featured) BrandConfig.orangeSoft else scheme.onSurfaceVariant
     val favoriteScale = remember(plan.id) { Animatable(1f) }
     val reduceMotion = rememberReduceMotion()
     var wasFavorite by remember(plan.id) { mutableStateOf(favorite) }
@@ -191,7 +192,7 @@ internal fun StorefrontPlanCard(
                 discount?.let {
                     StorefrontBadge(
                         stringResource(R.string.storefront_discount, displayNumber(it.toLong())),
-                        if (featured) Color(0xFFFFC5B8) else colors.statusDanger
+                        if (featured) BrandConfig.orangeSoft else colors.statusDanger
                     )
                 }
             }

@@ -1,42 +1,82 @@
 package com.pasarguard.vpn.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
-import com.pasarguard.vpn.domain.model.GraphicsQuality
-import com.pasarguard.vpn.ui.theme.crystalQuality
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
+import com.pasarguard.vpn.BrandConfig
 import com.pasarguard.vpn.domain.model.ConnectionStatus
+import com.pasarguard.vpn.domain.model.GraphicsQuality
+import com.pasarguard.vpn.ui.theme.MotionSpec
+import com.pasarguard.vpn.ui.theme.crystalQuality
 import com.pasarguard.vpn.ui.theme.rememberReduceMotion
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.sin
 
+private val DialNightTop = Color(0xFF0B1533)
+private val DialNightBottom = Color(0xFF050812)
+private val DialCobalt = Color(0xFF2B46FF)
+private val DialCobaltLight = Color(0xFF6C84FF)
+private val DialOrange = Color(0xFFFF5C2B)
+
+/**
+ * Donino Orbit dial: the hero power control of the home screen.
+ *
+ * A night-glass card with a dotted grid, a cobalt→orange progress arc around a glowing power
+ * orb and two satellites orbiting the core. Connected, connecting and error states each have
+ * their own colour temperature. All rotation and pulsing is suspended when Reduce Motion is on.
+ */
 @Composable
 fun ConnectionDial(
     status: ConnectionStatus,
@@ -48,176 +88,307 @@ fun ConnectionDial(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val busy = status == ConnectionStatus.CONNECTING || status == ConnectionStatus.DISCONNECTING
-    val travel by animateFloatAsState(
-        if (pressed && !reduceMotion) .94f else 1f,
-        tween(if (reduceMotion) 0 else 130), label = "power press"
-    )
     val connected = status == ConnectionStatus.CONNECTED
-    val hour by produceState(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)) {
-        while (true) {
-            kotlinx.coroutines.delay(60_000)
-            value = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-        }
-    }
-    val night = hour < 6 || hour >= 20
-    val sky by animateColorAsState(
-        when {
-            connected -> Color(0xFF05444E)
-            night -> Color(0xFF0C1033)
-            hour in 9..16 -> Color(0xFF236298)
-            else -> Color(0xFF403861)
-        },
-        tween(if (reduceMotion) 0 else 700), label = "sky")
-    val horizon by animateColorAsState(
-        when (status) {
-            ConnectionStatus.CONNECTED -> Color(0xFF92F0CB)
-            ConnectionStatus.ERROR -> Color(0xFFFF887C)
-            else -> when {
-                night -> Color(0xFFC1B6FF)
-                hour in 9..16 -> Color(0xFFBFEAFF)
-                else -> Color(0xFFFFC38D)
-            }
-        }, tween(if (reduceMotion) 0 else 700), label = "horizon")
+    val failed = status == ConnectionStatus.ERROR
+
+    val press by animateFloatAsState(
+        targetValue = if (pressed && !reduceMotion) .96f else 1f,
+        animationSpec = if (reduceMotion) tween(0) else MotionSpec.snappySpring(),
+        label = "orb press"
+    )
     val quality = crystalQuality()
     val detailed = quality != GraphicsQuality.LITE
-    val ink = Color(0xFF0A1B2B)
     val motion = !reduceMotion && LocalLifecycleOwner.current.lifecycle.currentStateAsState()
         .value.isAtLeast(Lifecycle.State.RESUMED)
-    val view = androidx.compose.ui.platform.LocalView.current
-    var lastConnected by remember { mutableStateOf(connected) }
+    val view = LocalView.current
+    var lastConnected = remember { androidx.compose.runtime.mutableStateOf(connected) }
     LaunchedEffect(connected, motion) {
-        if (connected && !lastConnected && motion) {
+        if (connected && !lastConnected.value && motion) {
             view.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
         }
-        lastConnected = connected
+        lastConnected.value = connected
     }
-    val lock by animateFloatAsState(if (connected) 1f else 0f,
-        tween(if (!motion || !detailed) 0 else 680), label = "orbital-lock")
-    val angle = remember { Animatable(0f) }
-    LaunchedEffect(busy, motion) {
-        if (busy && motion) while (true) {
-            withFrameNanos { }
-            angle.snapTo(0f)
-            angle.animateTo(360f, tween(1700, easing = LinearEasing))
+
+    // Ring fill follows the connection state: full ring once connected, partial while in flight.
+    val targetProgress = when (status) {
+        ConnectionStatus.CONNECTED -> 1f
+        ConnectionStatus.CONNECTING -> .42f
+        ConnectionStatus.DISCONNECTING -> .58f
+        ConnectionStatus.ERROR -> .12f
+        ConnectionStatus.DISCONNECTED -> .06f
+    }
+    val progress by animateFloatAsState(
+        targetValue = targetProgress,
+        animationSpec = tween(if (reduceMotion) 0 else 900, easing = MotionSpec.softEasing),
+        label = "orbit progress"
+    )
+
+    // Orb colour temperature per state: night glass when idle, cobalt when busy,
+    // cobalt→orange when live, deep red when something went wrong.
+    val orbStart by animateColorAsState(
+        when {
+            connected -> DialCobalt
+            busy -> DialCobalt
+            failed -> Color(0xFFB3261E)
+            else -> Color(0xFF1B2B5E)
+        },
+        tween(if (reduceMotion) 0 else 520, easing = MotionSpec.softEasing),
+        label = "orb start"
+    )
+    val orbEnd by animateColorAsState(
+        when {
+            connected -> DialOrange
+            busy -> Color(0xFF1C33DD)
+            failed -> Color(0xFF6E1512)
+            else -> Color(0xFF0C1633)
+        },
+        tween(if (reduceMotion) 0 else 520, easing = MotionSpec.softEasing),
+        label = "orb end"
+    )
+
+    val pulse by rememberInfiniteTransition(label = "orbit pulse").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(if (reduceMotion) 0 else 2400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "orbit pulse value"
+    )
+    val pulseAmount = if (connected && motion) pulse else if (connected) .6f else 0f
+
+    // Satellites: fast orbit while connecting, slow serene orbit while connected.
+    val orbit = remember { Animatable(0f) }
+    LaunchedEffect(status, motion, detailed) {
+        if (!motion || !detailed || !(busy || connected)) return@LaunchedEffect
+        val duration = if (busy) 1700 else 16000
+        while (true) {
+            orbit.snapTo(0f)
+            orbit.animateTo(360f, tween(durationMillis = duration, easing = LinearEasing))
         }
     }
-    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
-        .drawWithCache {
-            val w = size.width
-            val h = size.height
-            val center = Offset(w * .5f,h * .44f)
-            val r = (minOf(w,h) * .32f).coerceAtLeast(1f)
-            val gradient = Brush.verticalGradient(0f to sky, .44f to lerp(sky,horizon,.48f),
-                .73f to horizon, 1f to ink)
-            fun ridge(vararg points: Int) = Path().apply {
-                moveTo(0f,h)
-                for (i in points.indices step 2) lineTo(w * points[i]/100f, h * points[i+1]/100f)
-                lineTo(w,h)
-                close()
-            }
-            val far = ridge(0,39, 8,46, 13,40, 26,61, 34,55, 55,73, 79,48, 84,52, 95,35, 100,40)
-            val back = ridge(0,60, 12,48, 17,55, 20,54, 29,67, 45,77, 62,69, 71,63, 85,41, 90,47, 93,46, 100,56)
-            val near = ridge(0,42, 4,48, 7,47, 19,64, 32,70, 38,77, 51,84, 70,72, 81,70, 96,53, 100,51)
-            val front = ridge(0,69, 13,76, 19,81, 31,84, 46,92, 63,81, 83,75, 100,61)
-            val facets = Path().apply {
-                fun facet(x:Int,y:Int,a:Int,b:Int,c:Int,d:Int) {
-                    moveTo(w*x/100,h*y/100)
-                    lineTo(w*a/100,h*b/100)
-                    lineTo(w*c/100,h*d/100)
-                    close()
-                }
-                facet(85,41, 71,63, 81,54)
-                facet(85,41, 81,54, 83,53)
-                facet(12,48, 20,63, 17,55)
-                facet(7,47, 9,56, 19,64)
-                facet(96,53, 81,70, 92,64)
-            }
-            val halo = Brush.radialGradient(listOf(horizon.copy(.74f),horizon.copy(0f)),center,r*1.65f)
-            val fine = Stroke(1.dp.toPx())
-            onDrawBehind {
-                drawRect(gradient)
-                drawCircle(halo,r*1.65f,center)
-                val orb = Offset(w * (.14f + hour / 32f), h * .22f)
-                drawCircle(Color.White.copy(.12f), h * .12f, orb)
-                drawCircle(Color.White.copy(.88f), h * .056f, orb)
-                if (detailed && night) repeat(45) { i ->
-                    drawCircle(Color.White.copy(.58f), (.45f + (i%4)*.17f).dp.toPx(),
-                        Offset(w*((i*37+7)%101)/101f,h*((i*i*3+13)%39)/100f))
-                }
-                repeat(3) { drawCircle(Color.White.copy(.34f-it*.09f),r*(1f+it*.15f),center,style=fine) }
-                drawPath(far,lerp(sky,horizon,.48f))
-                drawPath(back,lerp(sky,horizon,.22f))
-                drawPath(near,sky)
-                drawPath(facets,Color.White.copy(.39f))
-                drawPath(front,ink)
-                if (quality == GraphicsQuality.ULTRA) repeat(39) { i ->
-                    val x = ((i*17)%41)/100f
-                    val base = h*(.71f + .55f*x)
-                    val length = h*(.035f + .007f*(i%7))
-                    for (side in listOf(x,1f-x)) {
-                        val pos = Offset(w*side,base)
-                        drawLine(ink,pos,pos-Offset(0f,length),2.dp.toPx())
-                        repeat(4) { j ->
-                            val tip = pos - Offset(0f,length*(1f-j*.2f))
-                            val dx = length*(.1f+.033f*j)
-                            drawLine(ink,tip,tip+Offset(dx,length*.28f),2.dp.toPx())
-                            drawLine(ink,tip,tip+Offset(-dx,length*.28f),2.dp.toPx())
-                        }
-                    }
+    val orbitAngle = if (motion && detailed) orbit.value else 0f
+
+    val cardShape = RoundedCornerShape(28.dp)
+    Box(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 268.dp)
+            .clip(cardShape)
+            .background(Brush.verticalGradient(listOf(DialNightTop, DialNightBottom)))
+            .drawWithCache {
+                val w = size.width
+                val h = size.height
+                val coolGlow = Brush.radialGradient(
+                    listOf(DialCobalt.copy(alpha = .50f), DialCobalt.copy(alpha = 0f)),
+                    center = Offset(w * .86f, h * .08f),
+                    radius = w * .78f
+                )
+                val warmGlow = Brush.radialGradient(
+                    listOf(DialOrange.copy(alpha = .26f), DialOrange.copy(alpha = 0f)),
+                    center = Offset(w * .10f, h * .92f),
+                    radius = w * .70f
+                )
+                onDrawBehind {
+                    drawRect(coolGlow)
+                    drawRect(warmGlow)
                 }
             }
-        }.heightIn(min = 224.dp).padding(horizontal = 12.dp, vertical = 42.dp),
+            .dottedCanvas(
+                color = Color.White,
+                step = 22.dp,
+                radius = 1.dp,
+                maxAlpha = if (detailed) .10f else .06f
+            )
+            .border(
+                width = 1.dp,
+                brush = Brush.linearGradient(
+                    listOf(Color.White.copy(.18f), Color.White.copy(.04f), Color.White.copy(.10f))
+                ),
+                shape = cardShape
+            )
+            .padding(horizontal = 16.dp, vertical = 20.dp),
         contentAlignment = Alignment.Center
     ) {
-        if (detailed) Canvas(Modifier.matchParentSize().offset(y = (-10).dp)) {
-            val radius = minOf(size.width * .37f, 82.dp.toPx())
-            val travelAngle = if (busy && motion) angle.value else 0f
-            repeat(2) { track ->
-                val direction = if (track == 0) 1 else -1
-                val x = radius + track * 6.dp.toPx()
-                val y = x * (.59f + .41f * lock)
-                rotate(direction * (32f * (1f - lock) + travelAngle)) {
-                    drawOval(Color.White.copy(.42f), center - Offset(x,y),
-                        androidx.compose.ui.geometry.Size(2*x,2*y), style = Stroke(1.dp.toPx()))
-                    val star = center + Offset(direction*x,0f)
-                    drawCircle(horizon.copy(.27f), 8.dp.toPx(), star)
-                    drawCircle(Color.White, 2.8.dp.toPx(), star)
+        Canvas(Modifier.matchParentSize()) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+            val shortest = min(size.width, size.height)
+            val orbRadius = 70.dp.toPx()
+            val ringRadius = (shortest * .5f - 30.dp.toPx()).coerceAtLeast(orbRadius + 22.dp.toPx())
+            val fill = progress.coerceIn(0f, 1f)
+
+            // Halo behind the orb: breathes slowly while connected, static otherwise.
+            val haloColor = if (failed) Color(0xFFFF6B6B) else DialCobaltLight
+            val haloAlpha = when {
+                connected -> .30f + .20f * pulseAmount
+                busy -> .26f
+                failed -> .20f
+                else -> .16f
+            }
+            drawCircle(
+                brush = Brush.radialGradient(
+                    listOf(haloColor.copy(alpha = haloAlpha), haloColor.copy(alpha = 0f)),
+                    center = center,
+                    radius = orbRadius * 2.05f
+                ),
+                radius = orbRadius * 2.05f,
+                center = center
+            )
+
+            // Tick crown: 72 hairline ticks, the ones covered by the progress arc light up.
+            if (detailed) {
+                val ticks = 72
+                for (i in 0 until ticks) {
+                    val angle = (i / ticks.toFloat()) * 2f * Math.PI.toFloat() - (Math.PI / 2f).toFloat()
+                    val lit = (i / ticks.toFloat()) <= fill
+                    val inner = ringRadius + 12.dp.toPx()
+                    val outer = inner + (if (i % 6 == 0) 7.dp else 3.5.dp).toPx()
+                    val direction = Offset(cos(angle), sin(angle))
+                    drawLine(
+                        color = if (lit) Color.White.copy(.52f) else Color.White.copy(.13f),
+                        start = center + direction * inner,
+                        end = center + direction * outer,
+                        strokeWidth = 1.2.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+
+            // Track ring.
+            drawCircle(
+                color = Color.White.copy(.09f),
+                radius = ringRadius,
+                center = center,
+                style = Stroke(width = 10.dp.toPx())
+            )
+
+            // Cobalt → light cobalt → orange progress arc, starting at 12 o'clock.
+            if (fill > 0.01f) {
+                val arcTopLeft = Offset(center.x - ringRadius, center.y - ringRadius)
+                val arcSize = Size(ringRadius * 2f, ringRadius * 2f)
+                val arcBrush = Brush.sweepGradient(
+                    listOf(
+                        DialCobalt,
+                        DialCobaltLight,
+                        Color(0xFF9FB0FF),
+                        DialOrange,
+                        DialCobalt
+                    ),
+                    center = center
+                )
+                rotate(degrees = -90f, pivot = center) {
+                    // Soft outer glow under the arc.
+                    drawArc(
+                        brush = arcBrush,
+                        startAngle = 0f,
+                        sweepAngle = 360f * fill,
+                        useCenter = false,
+                        topLeft = arcTopLeft,
+                        size = arcSize,
+                        alpha = .30f,
+                        style = Stroke(width = 18.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                    drawArc(
+                        brush = arcBrush,
+                        startAngle = 0f,
+                        sweepAngle = 360f * fill,
+                        useCenter = false,
+                        topLeft = arcTopLeft,
+                        size = arcSize,
+                        style = Stroke(width = 10.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                }
+                // Bright head marker at the tip of the arc.
+                val headAngle = Math.toRadians((360f * fill - 90f).toDouble())
+                val head = center + Offset(
+                    cos(headAngle).toFloat() * ringRadius,
+                    sin(headAngle).toFloat() * ringRadius
+                )
+                if (fill < .995f) {
+                    drawCircle(Color.White, 5.dp.toPx(), head)
+                    drawCircle(DialOrange.copy(alpha = .5f), 10.dp.toPx(), head)
+                }
+            }
+
+            // Elliptical orbits with two satellites.
+            if (detailed) {
+                val orbitRadius = ((orbRadius + ringRadius) / 2f + 4.dp.toPx())
+                val flatten = .46f
+                drawOval(
+                    color = Color.White.copy(.18f),
+                    topLeft = Offset(center.x - orbitRadius, center.y - orbitRadius * flatten),
+                    size = Size(orbitRadius * 2f, orbitRadius * 2f * flatten),
+                    style = Stroke(width = 1.dp.toPx())
+                )
+                repeat(2) { index ->
+                    val radians = Math.toRadians((orbitAngle + index * 180f).toDouble())
+                    val pos = Offset(
+                        center.x + cos(radians).toFloat() * orbitRadius,
+                        center.y + sin(radians).toFloat() * orbitRadius * flatten
+                    )
+                    val satellite = if (index == 0) DialOrange else DialCobaltLight
+                    drawCircle(satellite.copy(alpha = .35f), 9.dp.toPx(), pos)
+                    drawCircle(Color.White, 3.4.dp.toPx(), pos)
+                    drawCircle(satellite, 2.dp.toPx(), pos)
                 }
             }
         }
-        Column(Modifier.offset(y = (-10).dp).graphicsLayer {
-                scaleX = travel
-                scaleY = travel
-                rotationX = (1f - travel) * 145f
-                cameraDistance = 14f * density
-                shape = androidx.compose.foundation.shape.CircleShape
-                shadowElevation = 14.dp.toPx() * travel
-            }
-            .widthIn(min = 128.dp).heightIn(min = 128.dp)
-            .clip(RoundedCornerShape(66.dp))
-            .drawWithCache {
-                val lens = Brush.radialGradient(listOf(Color.White, horizon, lerp(horizon, ink, .21f)),
-                    center = Offset(size.width * .3f,size.height * .12f), radius = size.maxDimension * 1.05f)
-                val reflection = Brush.verticalGradient(listOf(Color.White.copy(.55f),Color.Transparent),
-                    endY = size.height * .47f)
-                onDrawBehind {
-                    drawRect(lens)
-                    drawOval(reflection, topLeft = Offset(size.width * .13f, size.height * .03f),
-                        size = androidx.compose.ui.geometry.Size(size.width * .74f, size.height * .42f))
+
+        // The glowing power orb.
+        Box(
+            modifier = Modifier
+                .graphicsLayer {
+                    scaleX = press
+                    scaleY = press
+                }
+                .size(144.dp)
+                .clip(CircleShape)
+                .background(Brush.linearGradient(listOf(orbStart, orbEnd)))
+                .border(
+                    width = 1.dp,
+                    brush = Brush.linearGradient(
+                        listOf(Color.White.copy(.55f), Color.White.copy(.08f))
+                    ),
+                    shape = CircleShape
+                )
+                .drawWithCache {
+                    val sheen = Brush.radialGradient(
+                        listOf(Color.White.copy(.34f), Color.White.copy(0f)),
+                        center = Offset(size.width * .3f, size.height * .16f),
+                        radius = size.maxDimension * .72f
+                    )
+                    onDrawBehind { drawRect(sheen) }
+                }
+                .clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    enabled = actionLabel != null,
+                    role = Role.Button,
+                    onClick = onClick
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PowerSettingsNew,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(42.dp)
+                )
+                if (actionLabel != null) {
+                    Text(
+                        text = actionLabel,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2
+                    )
                 }
             }
-            .clickable(interactionSource = interaction, indication = null, enabled = actionLabel != null,
-                role = Role.Button, onClick = onClick)
-            .padding(horizontal = 22.dp, vertical = 18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Box(Modifier.size(54.dp), contentAlignment = Alignment.Center) {
-                if (busy) Canvas(Modifier.matchParentSize()) {
-                    drawArc(ink,angle.value,116f,false,style=Stroke(2.dp.toPx(),cap=StrokeCap.Round))
-                }
-                Icon(Icons.Rounded.PowerSettingsNew, null, tint = ink, modifier = Modifier.size(40.dp))
-            }
-            if (actionLabel != null) Text(actionLabel, style = MaterialTheme.typography.titleMedium,
-                color = ink, textAlign = TextAlign.Center)
         }
     }
 }

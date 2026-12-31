@@ -14,6 +14,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import kotlin.math.*
 
+import com.pasarguard.vpn.BrandConfig
+
 @Composable
 internal fun TicketSeam(color: Color) {
     Canvas(Modifier.fillMaxWidth().height(16.dp)) {
@@ -34,9 +36,9 @@ internal fun AtlasPlate(scene: Plate) {
         .clip(RoundedCornerShape(18.dp))) {
         val w = size.width
         val h = size.height
-        val ice = Color(0xFFA8DEFF)
-        val sun = Color(0xFFFFB377)
-        val ink = Color(0xFF112535)
+        val ice = Color(0xFF6C84FF)
+        val sun = BrandConfig.orange
+        val ink = BrandConfig.night
         val line = Stroke(1.3.dp.toPx())
         drawRect(Brush.linearGradient(listOf(lerp(ink,scheme.primary,.16f),ink)))
         when (scene) {

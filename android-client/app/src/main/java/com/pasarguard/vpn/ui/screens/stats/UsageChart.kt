@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
+import com.pasarguard.vpn.BrandConfig
 import com.pasarguard.vpn.R
 import com.pasarguard.vpn.domain.model.SessionStatRecord
 import com.pasarguard.vpn.ui.theme.rememberReduceMotion
@@ -72,11 +73,11 @@ internal fun UsageChart(window: Int, dates: List<String>, sessions: List<Session
         var picked by remember(dates) { mutableStateOf(groups.indexOfLast { it.total > 0 }.coerceAtLeast(0)) }
         val focus = groups[picked]
         val quiet = rememberReduceMotion()
-        val mint = Color(0xFF74EACF)
-        val iris = Color(0xFFB4ABFF)
+        val mint = BrandConfig.cobalt
+        val iris = BrandConfig.orange
         fun label(item: Interval) = "\u2066" + Formatters.toPersianDigitsIfNeeded(item.name, digits) + "\u2069"
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFF142440), Color(0xFF172F39))))
+            .background(Brush.linearGradient(listOf(Color(0xFF0B1533), Color(0xFF17224A))))
             .padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(stringResource(R.string.four_usage) + "   " + label(focus), color = Color.White)
             Text(Formatters.formatBytes(focus.total, digits), color = Color.White, style = MaterialTheme.typography.headlineMedium)

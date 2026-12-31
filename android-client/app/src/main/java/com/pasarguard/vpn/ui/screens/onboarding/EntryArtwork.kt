@@ -23,23 +23,26 @@ import kotlin.math.sin
 
 internal enum class EntryScene { CORE, ROUTE, QUOTA }
 
-/** A layered alpine panorama. Scale terrain to fill the card but keep the sun and markers round. */
+/**
+ * Donino entry artwork: a layered panorama in night/cobalt tones with a cobalt→orange sun,
+ * matching the Donino Plus brand language used across onboarding slides.
+ */
 @Composable
 internal fun EntryArtwork(scene: EntryScene, modifier: Modifier = Modifier) {
     val colors = PasarGuardTheme.colors
-    val ice = lerp(Color(0xFF9CD7FD), colors.heroEnd, .22f)
-    val apricot = lerp(Color(0xFFFFB77B), colors.accentViolet, .20f)
     val dusk = colors.isDark
+    val brand = if (dusk) Color(0xFF2B46FF) else Color(0xFF2B46FF)
+    val glow = if (dusk) Color(0xFFFF5C2B) else Color(0xFF2B46FF)
+    val ink = Color(0xFF0B1220)
+    val snow = Color(0xFFF7F3EA)
+    val sky = if (dusk) Color(0xFF0B1533) else Color(0xFFDCE3FF)
+    val horizon = if (dusk) Color(0xFF0E1730) else Color(0xFFF6F3EC)
     Canvas(modifier.clip(RoundedCornerShape(28.dp))) {
         if (size.minDimension <= 0f) return@Canvas
         val w = size.width
         val h = size.height
         val unit = minOf(w / 360f, h / 238f)
-        val ink = Color(0xFF101D28)
-        val snow = Color(0xFFE9F7FF)
-        val sky = if (dusk) Color(0xFF152A3B) else Color(0xFF70B7DB)
-        val horizon = if (dusk) Color(0xFF6D96AC) else Color(0xFFF0E8D6)
-        drawRect(Brush.verticalGradient(0f to sky, .61f to horizon, 1f to apricot))
+        drawRect(Brush.verticalGradient(0f to sky, .61f to horizon, 1f to glow.copy(.15f)))
 
         val sun = when (scene) {
             EntryScene.CORE -> Offset(w * .70f, h * .37f)
@@ -47,11 +50,15 @@ internal fun EntryArtwork(scene: EntryScene, modifier: Modifier = Modifier) {
             EntryScene.QUOTA -> Offset(w * .5f, h * .38f)
         }
         val radius = unit * if (scene == EntryScene.QUOTA) 34f else 43f
-        drawCircle(Brush.radialGradient(listOf(apricot.copy(.7f), apricot.copy(0f)), sun, radius * 2.6f),
-            radius * 2.6f, sun)
-        drawCircle(Brush.verticalGradient(listOf(Color(0xFFFFE6B9), apricot), sun.y - radius, sun.y + radius), radius, sun)
+        drawCircle(
+            Brush.radialGradient(listOf(brand.copy(.85f), brand.copy(0f)), sun, radius * 2.6f),
+            radius * 2.6f, sun
+        )
+        drawCircle(
+            Brush.verticalGradient(listOf(Color(0xFFFFE6B9), glow.copy(.8f)), sun.y - radius, sun.y + radius),
+            radius, sun
+        )
         if (scene == EntryScene.QUOTA) {
-            // A sundial for the plan-duration slide, deliberately without a sample balance.
             repeat(37) { i ->
                 val angle = (i * 7.5f - 225f) * PI / 180.0
                 val point = Offset(cos(angle).toFloat(), sin(angle).toFloat())
@@ -70,21 +77,28 @@ internal fun EntryArtwork(scene: EntryScene, modifier: Modifier = Modifier) {
         }
 
         scale(w / 360f, h / 238f, Offset.Zero) {
-            // Four receding ridges and separate snow planes give the peaks a distinct silhouette.
-            polygon(lerp(ice, ink, .31f), 0,109, 26,93, 49,105, 78,87, 130,127, 188,97,
-                212,109, 227,87, 274,113, 314,81, 360,110, 360,238, 0,238)
-            polygon(lerp(ice, ink, .55f), 0,126, 48,116, 71,137, 109,89, 121,94, 148,56,
-                172,83, 184,78, 248,144, 299,115, 313,124, 360,96, 360,238, 0,238)
-            polygon(lerp(ice, ink, .08f), 71,137, 109,89, 121,94, 148,56, 141,92, 130,102,
-                128,121, 104,153)
-            polygon(snow, 98,103, 109,89, 121,94, 148,56, 172,83, 184,78, 202,97, 182,86,
-                180,94, 160,82, 149,63, 145,85, 140,77, 132,94, 123,100, 107,94)
-            polygon(lerp(ice, ink, .68f), 148,66, 162,91, 174,101, 194,145, 161,120, 139,150, 152,92)
-            polygon(lerp(ice, ink, .38f), 0,142, 52,118, 100,133, 119,152, 165,163, 187,141,
-                233,112, 262,141, 301,106, 360,139, 360,238, 0,238)
-            polygon(lerp(ice, ink, .76f), 0,149, 59,161, 130,192, 178,179, 251,148, 278,151,
-                322,131, 360,125, 360,238, 0,238)
-            polygon(ink, 0,151, 43,167, 112,210, 178,223, 237,189, 360,162, 360,238, 0,238)
+            val ice = lerp(Color(0xFF9CD7FD), colors.heroEnd, .22f)
+            val ridgeA = lerp(ice, ink, .31f)
+            val ridgeB = lerp(ice, ink, .55f)
+            val ridgeC = lerp(ice, ink, .08f)
+            val ridgeD = lerp(ice, ink, .68f)
+            val ridgeE = lerp(ice, ink, .38f)
+            val ridgeF = lerp(ice, ink, .76f)
+            polygon(ridgeA, 0, 109, 26, 93, 49, 105, 78, 87, 130, 127, 188, 97,
+                212, 109, 227, 87, 274, 113, 314, 81, 360, 110, 360, 238, 0, 238)
+            polygon(ridgeB, 0, 126, 48, 116, 71, 137, 109, 89, 121, 94, 148, 56,
+                172, 83, 184, 78, 248, 144, 299, 115, 313, 124, 360, 96, 360, 238, 0, 238)
+            polygon(ridgeC, 71, 137, 109, 89, 121, 94, 148, 56, 141, 92, 130, 102,
+                128, 121, 104, 153)
+            polygon(snow, 98, 103, 109, 89, 121, 94, 148, 56, 172, 83, 184, 78,
+                202, 97, 182, 86, 180, 94, 160, 82, 149, 63, 145, 85, 140, 77, 132, 94,
+                123, 100, 107, 94)
+            polygon(ridgeD, 148, 66, 162, 91, 174, 101, 194, 145, 161, 120, 139, 150, 152, 92)
+            polygon(ridgeE, 0, 142, 52, 118, 100, 133, 119, 152, 165, 163, 187, 141,
+                233, 112, 262, 141, 301, 106, 360, 139, 360, 238, 0, 238)
+            polygon(ridgeF, 0, 149, 59, 161, 130, 192, 178, 179, 251, 148, 278, 151,
+                322, 131, 360, 125, 360, 238, 0, 238)
+            polygon(ink, 0, 151, 43, 167, 112, 210, 178, 223, 237, 189, 360, 162, 360, 238, 0, 238)
             repeat(34) { i ->
                 val x = i * 11
                 val y = if (x < 140) 152 + x / 2 else 224 - (x - 140) / 3
@@ -101,10 +115,10 @@ internal fun EntryArtwork(scene: EntryScene, modifier: Modifier = Modifier) {
                 cubicTo(w * .34f, -h * .13f, w * .63f, h * .86f, end.x, end.y)
             }, snow, style = Stroke(2.2f * unit, cap = StrokeCap.Round))
             for (p in listOf(start, end)) {
-                drawCircle(apricot.copy(.28f), 14f * unit, p)
+                drawCircle(brand.copy(.35f), 14f * unit, p)
                 drawCircle(snow, 7f * unit, p)
                 drawCircle(ink, 5f * unit, p)
-                drawCircle(apricot, 3f * unit, p)
+                drawCircle(brand, 3f * unit, p)
             }
         } else {
             translate(w * .16f, h * .26f) {

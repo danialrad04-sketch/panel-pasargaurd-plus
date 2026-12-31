@@ -17,6 +17,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
@@ -45,6 +46,11 @@ object Spacing {
     val xxl = 48.dp
 }
 
+/**
+ * Donino Plus extended tokens. The visual language is "night & ivory, cobalt & orange":
+ * a deep night canvas with crisp hairline cards in dark mode, and a warm ivory canvas with
+ * paper-white cards in light mode. Cobalt carries primary actions, orange carries energy.
+ */
 @Immutable
 data class PasarGuardExtendedColors(
     val isDark: Boolean,
@@ -61,45 +67,69 @@ data class PasarGuardExtendedColors(
     val accentViolet: Color,
     val textPrimary: Color,
     val textSecondary: Color,
-    val textMuted: Color
+    val textMuted: Color,
+    val surfaceRaised: Color = glassSurface,
+    val surfaceSunken: Color = backgroundCanvas,
+    val line: Color = glassBorderTop,
+    val orange: Color = accentViolet,
+    val orangeSoft: Color = accentViolet.copy(alpha = .14f),
+    val cobaltSoft: Color = heroEnd.copy(alpha = .12f),
+    val onHero: Color = Color(0xFFF7F3EA),
+    val neonGlow: Color = statusConnected
 ) {
     val glassBorder: Color get() = glassBorderTop
 }
 
 private val DarkExtendedColors = PasarGuardExtendedColors(
     isDark = true,
-    backgroundCanvas = BrandConfig.darkBackground,
-    glassSurface = BrandConfig.darkGlassSurface,
-    glassBorderTop = BrandConfig.darkGlassBorderTop,
-    glassBorderBottom = BrandConfig.darkGlassBorderBottom,
-    heroStart = BrandConfig.accentPrimary,
-    heroEnd = BrandConfig.accentSecondary,
-    heroFillEnd = BrandConfig.accentSky,
-    statusConnected = Color(0xFF59F2BB),
-    statusWarning = Color(0xFFFFCC77),
-    statusDanger = Color(0xFFFF8FA4),
-    accentViolet = BrandConfig.accentViolet,
-    textPrimary = Color(0xFFF8FAFC),
-    textSecondary = Color(0xFF94A3B8),
-    textMuted = Color(0xFF64748B)
+    backgroundCanvas = BrandConfig.night,
+    glassSurface = BrandConfig.darkSurfaceElevated,
+    glassBorderTop = Color.White.copy(.10f),
+    glassBorderBottom = Color.White.copy(.03f),
+    heroStart = Color(0xFF0B1533),
+    heroEnd = Color(0xFF2B46FF),
+    heroFillEnd = Color(0xFF5B76FF),
+    statusConnected = Color(0xFF4ADE9F),
+    statusWarning = Color(0xFFFFB454),
+    statusDanger = Color(0xFFFF7A7A),
+    accentViolet = Color(0xFFFF7A4D),
+    textPrimary = Color(0xFFF7F3EA),
+    textSecondary = Color(0xFFA9B2C7),
+    textMuted = Color(0xFF7480A0),
+    surfaceRaised = Color(0xFF162248),
+    surfaceSunken = Color(0xFF04070F),
+    line = Color(0xFF263353),
+    orange = Color(0xFFFF7A4D),
+    orangeSoft = Color(0xFF3A1D12),
+    cobaltSoft = Color(0xFF1A2A66),
+    onHero = Color(0xFFF7F3EA),
+    neonGlow = Color(0xFF4ADE9F)
 )
 
 private val LightExtendedColors = PasarGuardExtendedColors(
     isDark = false,
-    backgroundCanvas = BrandConfig.lightBackground,
-    glassSurface = BrandConfig.lightGlassSurface,
-    glassBorderTop = BrandConfig.lightGlassBorderTop,
-    glassBorderBottom = BrandConfig.lightGlassBorderBottom,
-    heroStart = BrandConfig.accentPrimary,
-    heroEnd = BrandConfig.accentSky,
-    heroFillEnd = BrandConfig.accentSky,
-    statusConnected = Color(0xFF00755B),
-    statusWarning = Color(0xFF945200),
-    statusDanger = Color(0xFFB6244B),
-    accentViolet = Color(0xFF7C3AED),
-    textPrimary = Color(0xFF0F172A),
-    textSecondary = Color(0xFF475569),
-    textMuted = Color(0xFF64748B)
+    backgroundCanvas = BrandConfig.ivory,
+    glassSurface = BrandConfig.paper,
+    glassBorderTop = Color(0xFF0B1220).copy(.10f),
+    glassBorderBottom = Color(0xFF0B1220).copy(.03f),
+    heroStart = Color(0xFF0B1533),
+    heroEnd = Color(0xFF2B46FF),
+    heroFillEnd = Color(0xFF5B76FF),
+    statusConnected = Color(0xFF0E7A56),
+    statusWarning = Color(0xFF985A08),
+    statusDanger = Color(0xFFB3261E),
+    accentViolet = Color(0xFFC4431A),
+    textPrimary = Color(0xFF0B1220),
+    textSecondary = Color(0xFF4E586B),
+    textMuted = Color(0xFF7C8698),
+    surfaceRaised = Color(0xFFE7EBFF),
+    surfaceSunken = Color(0xFFEFEAE0),
+    line = Color(0xFFE4DFD2),
+    orange = Color(0xFFC4431A),
+    orangeSoft = Color(0xFFFFE7DD),
+    cobaltSoft = Color(0xFFE8EBFF),
+    onHero = Color(0xFFF7F3EA),
+    neonGlow = Color(0xFF0E7A56)
 )
 
 val LocalPasarGuardColors = staticCompositionLocalOf { DarkExtendedColors }
@@ -107,42 +137,88 @@ val LocalPersianDigits = staticCompositionLocalOf { true }
 val LocalCalendarSystem = staticCompositionLocalOf { CalendarSystem.JALALI }
 
 private val DarkColorScheme = darkColorScheme(
-    primary = BrandConfig.accentSecondary,
-    onPrimary = Color(0xFF02131A),
-    primaryContainer = Color(0xFF13294B),
-    onPrimaryContainer = Color(0xFFE0F2FE),
-    secondary = BrandConfig.accentPrimary,
-    onSecondary = Color.White,
-    tertiary = BrandConfig.statusConnected,
-    background = BrandConfig.darkBackground,
-    onBackground = Color(0xFFF8FAFC),
+    primary = Color(0xFF7A90FF),
+    onPrimary = Color(0xFF060A14),
+    primaryContainer = Color(0xFF1A2A66),
+    onPrimaryContainer = Color(0xFFDCE3FF),
+    secondary = Color(0xFFFF7A4D),
+    onSecondary = Color(0xFF1B0B05),
+    secondaryContainer = Color(0xFF3A1D12),
+    onSecondaryContainer = Color(0xFFFFD9CC),
+    tertiary = Color(0xFF4ADE9F),
+    onTertiary = Color(0xFF04241A),
+    background = BrandConfig.night,
+    onBackground = Color(0xFFF5F1E8),
     surface = BrandConfig.darkSurfaceElevated,
-    onSurface = Color(0xFFF8FAFC),
-    surfaceVariant = Color(0xFF161C2D),
-    onSurfaceVariant = Color(0xFF94A3B8),
-    error = BrandConfig.statusDanger,
-    outline = Color(0x33FFFFFF)
+    onSurface = Color(0xFFF5F1E8),
+    surfaceVariant = Color(0xFF18234A),
+    onSurfaceVariant = Color(0xFFA9B2C7),
+    error = Color(0xFFFF7A7A),
+    onError = Color(0xFF3A0606),
+    errorContainer = Color(0xFF3B1214),
+    onErrorContainer = Color(0xFFFFDAD6),
+    outline = Color(0xFF3E4B72),
+    outlineVariant = Color(0xFF263353),
+    surfaceContainerLowest = Color(0xFF080D1B),
+    surfaceContainerLow = Color(0xFF0C1428),
+    surfaceContainer = Color(0xFF0F1932),
+    surfaceContainerHigh = Color(0xFF131F3D),
+    surfaceContainerHighest = Color(0xFF18264A),
+    surfaceTint = Color.Transparent
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = BrandConfig.accentPrimary,
+    primary = BrandConfig.cobalt,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFDBEAFE),
-    onPrimaryContainer = Color(0xFF1E3A8A),
-    secondary = BrandConfig.accentSky,
+    primaryContainer = Color(0xFFE4E8FF),
+    onPrimaryContainer = Color(0xFF14218A),
+    secondary = Color(0xFFC4431A),
     onSecondary = Color.White,
-    tertiary = Color(0xFF00755B),
-    background = BrandConfig.lightBackground,
-    onBackground = Color(0xFF0F172A),
-    surface = BrandConfig.lightSurfaceElevated,
-    onSurface = Color(0xFF0F172A),
-    surfaceVariant = Color(0xFFE2E8F0),
-    onSurfaceVariant = Color(0xFF475569),
-    error = Color(0xFFB6244B),
-    outline = Color(0x240F172A)
+    secondaryContainer = Color(0xFFFFE7DD),
+    onSecondaryContainer = Color(0xFF5A1B05),
+    tertiary = Color(0xFF0E7A56),
+    onTertiary = Color.White,
+    background = BrandConfig.ivory,
+    onBackground = BrandConfig.ink,
+    surface = BrandConfig.paper,
+    onSurface = BrandConfig.ink,
+    surfaceVariant = BrandConfig.ivory2,
+    onSurfaceVariant = Color(0xFF4E586B),
+    error = Color(0xFFB3261E),
+    onError = Color.White,
+    errorContainer = Color(0xFFFDE8E5),
+    onErrorContainer = Color(0xFF5A0F0A),
+    outline = Color(0xFF9AA1B0),
+    outlineVariant = BrandConfig.line,
+    surfaceContainerLowest = Color(0xFFFFFEFB),
+    surfaceContainerLow = Color(0xFFFBF9F3),
+    surfaceContainer = Color(0xFFF7F4EC),
+    surfaceContainerHigh = Color(0xFFF2EEE4),
+    surfaceContainerHighest = Color(0xFFECE7DA),
+    surfaceTint = Color.Transparent
 )
 
-private fun resolveBrandFontFamily(language: AppLanguage): FontFamily =
+/** Estedad carries display headlines; Vazirmatn keeps long Persian body copy effortless to read. */
+private fun displayFontFamily(language: AppLanguage): FontFamily =
+    if (language == AppLanguage.PERSIAN) {
+        FontFamily(
+            Font(R.font.estedad_medium, FontWeight.Medium),
+            Font(R.font.estedad_semibold, FontWeight.SemiBold),
+            Font(R.font.estedad_bold, FontWeight.Bold),
+            Font(R.font.estedad_extrabold, FontWeight.ExtraBold),
+            Font(R.font.estedad_black, FontWeight.Black)
+        )
+    } else {
+        FontFamily(
+            Font(R.font.estedad_medium, FontWeight.Normal),
+            Font(R.font.estedad_medium, FontWeight.Medium),
+            Font(R.font.estedad_semibold, FontWeight.SemiBold),
+            Font(R.font.estedad_bold, FontWeight.Bold),
+            Font(R.font.estedad_extrabold, FontWeight.ExtraBold)
+        )
+    }
+
+private fun bodyFontFamily(language: AppLanguage): FontFamily =
     if (language == AppLanguage.PERSIAN) {
         FontFamily(
             Font(R.font.vazirmatn_regular, FontWeight.Normal),
@@ -154,27 +230,31 @@ private fun resolveBrandFontFamily(language: AppLanguage): FontFamily =
         FontFamily(Font(R.font.inter_regular, FontWeight.Normal))
     }
 
-private fun buildTypography(fontFamily: FontFamily): Typography {
-    fun style(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) = TextStyle(
-        fontFamily = fontFamily, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight,
+private fun buildTypography(display: FontFamily, body: FontFamily): Typography {
+    fun display(size: Int, line: Int, weight: FontWeight) = TextStyle(
+        fontFamily = display, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight,
+        letterSpacing = 0.sp
+    )
+    fun text(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) = TextStyle(
+        fontFamily = body, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight,
         letterSpacing = 0.sp
     )
     return Typography(
-        displayLarge = style(48, 60, FontWeight.Bold),
-        displayMedium = style(40, 50, FontWeight.Bold),
-        displaySmall = style(30, 40, FontWeight.Bold),
-        headlineLarge = style(28, 38, FontWeight.Bold),
-        headlineMedium = style(24, 34, FontWeight.Bold),
-        headlineSmall = style(21, 31, FontWeight.Bold),
-        titleLarge = style(20, 30, FontWeight.Bold),
-        titleMedium = style(16, 25, FontWeight.SemiBold),
-        titleSmall = style(14, 22, FontWeight.SemiBold),
-        bodyLarge = style(16, 25),
-        bodyMedium = style(14, 22),
-        bodySmall = style(12, 19),
-        labelLarge = style(14, 22, FontWeight.SemiBold),
-        labelMedium = style(12, 19, FontWeight.Medium),
-        labelSmall = style(11, 17, FontWeight.Medium)
+        displayLarge = display(46, 58, FontWeight.ExtraBold),
+        displayMedium = display(38, 48, FontWeight.ExtraBold),
+        displaySmall = display(30, 40, FontWeight.Bold),
+        headlineLarge = display(27, 38, FontWeight.Bold),
+        headlineMedium = display(23, 34, FontWeight.Bold),
+        headlineSmall = display(20, 30, FontWeight.Bold),
+        titleLarge = display(19, 29, FontWeight.Bold),
+        titleMedium = text(16, 25, FontWeight.SemiBold),
+        titleSmall = text(14, 22, FontWeight.SemiBold),
+        bodyLarge = text(16, 27),
+        bodyMedium = text(14, 23),
+        bodySmall = text(12, 20),
+        labelLarge = text(14, 22, FontWeight.SemiBold),
+        labelMedium = text(12, 19, FontWeight.Medium),
+        labelSmall = text(11, 17, FontWeight.Medium)
     )
 }
 
@@ -196,56 +276,84 @@ fun PasarGuardVpnTheme(
     }
 
     val context = LocalContext.current
-    val fontFamily = remember(language) { resolveBrandFontFamily(language) }
-    val typography = remember(fontFamily) { buildTypography(fontFamily) }
+    val displayFamily = remember(language) { displayFontFamily(language) }
+    val bodyFamily = remember(language) { bodyFontFamily(language) }
+    val typography = remember(displayFamily, bodyFamily) { buildTypography(displayFamily, bodyFamily) }
 
     val useDynamic = dynamicColorEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val palette = themePalette.tokens(useDark)
-    val colorScheme = when {
-        useDynamic && useDark -> dynamicDarkColorScheme(context)
-        useDynamic && !useDark -> dynamicLightColorScheme(context)
-        else -> (if (useDark) DarkColorScheme else LightColorScheme).copy(
+    val baseScheme = if (useDark) DarkColorScheme else LightColorScheme
+    val colorScheme = if (useDynamic) {
+        (if (useDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)).copy(
+            surfaceTint = Color.Transparent,
+            onBackground = baseScheme.onBackground,
+            onSurface = baseScheme.onSurface,
+            onSurfaceVariant = baseScheme.onSurfaceVariant,
+            outline = baseScheme.outline,
+            outlineVariant = baseScheme.outlineVariant,
+            error = baseScheme.error,
+            onError = baseScheme.onError,
+            errorContainer = baseScheme.errorContainer,
+            onErrorContainer = baseScheme.onErrorContainer
+        )
+    } else {
+        baseScheme.copy(
             primary = palette.accent,
             onPrimary = palette.onAccent,
             primaryContainer = palette.container,
             onPrimaryContainer = palette.onContainer,
             secondary = palette.companion,
-            onSecondary = palette.onAccent,
-            tertiary = palette.companion,
-            onTertiary = palette.onAccent,
-            onBackground = if (useDark) Color(0xFFF4F7FF) else Color(0xFF122039),
-            onSurface = if (useDark) Color(0xFFF4F7FF) else Color(0xFF122039),
-            onSurfaceVariant = if (useDark) Color(0xFFBECAD2) else Color(0xFF445472),
-            outline = if (useDark) Color(0xFF8D9EBA) else Color(0xFF617089),
-            outlineVariant = if (useDark) Color(0xFF36434A) else Color(0xFFDCE3EB),
+            onSecondary = palette.onCompanion,
+            secondaryContainer = if (useDark) lerp(palette.companion, palette.canvas, .76f)
+                else lerp(palette.companion, Color.White, .88f),
+            onSecondaryContainer = if (useDark) palette.onContainer
+                else lerp(palette.companion, Color.Black, .5f),
             background = palette.canvas,
-            surface = if (useDark) palette.surface else Color.White,
+            onBackground = if (useDark) Color(0xFFF5F1E8) else Color(0xFF0B1220),
+            surface = palette.surface,
+            onSurface = if (useDark) Color(0xFFF5F1E8) else Color(0xFF0B1220),
+            onSurfaceVariant = if (useDark) Color(0xFFA9B2C7) else Color(0xFF4E586B),
             surfaceVariant = palette.container,
-            surfaceContainer = palette.surface,
-            surfaceContainerHigh = palette.container,
-            surfaceContainerHighest = palette.container,
-            surfaceContainerLow = palette.surface,
-            surfaceContainerLowest = palette.canvas,
-            secondaryContainer = palette.container,
-            onSecondaryContainer = palette.onContainer,
-            error = if (useDark) DarkExtendedColors.statusDanger else LightExtendedColors.statusDanger,
+            surfaceContainerLowest = if (useDark) lerp(palette.canvas, Color.Black, .2f)
+                else palette.surface,
+            surfaceContainerLow = if (useDark) lerp(palette.canvas, palette.surface, .6f)
+                else lerp(palette.canvas, palette.surface, .72f),
+            surfaceContainer = if (useDark) lerp(palette.canvas, palette.surface, .88f)
+                else palette.surface,
+            surfaceContainerHigh = if (useDark) lerp(palette.surface, palette.container, .5f)
+                else lerp(palette.surface, palette.container, .35f),
+            surfaceContainerHighest = if (useDark) palette.container
+                else lerp(palette.surface, palette.container, .62f),
+            outline = if (useDark) Color(0xFF3E4B72) else Color(0xFF9AA1B0),
+            outlineVariant = if (useDark) Color(0xFF263353) else Color(0xFFE4DFD2),
             surfaceTint = Color.Transparent
         )
     }
 
     val baseExtended = if (useDark) DarkExtendedColors else LightExtendedColors
+    val heroStart = if (useDynamic) lerp(colorScheme.background, colorScheme.primary, .35f) else palette.gradientStart
+    val heroEnd = if (useDynamic) colorScheme.primary else palette.gradientEnd
     val extendedColors = baseExtended.copy(
         backgroundCanvas = colorScheme.background,
         glassSurface = colorScheme.surface,
-        glassBorderTop = if (useDark) Color.White.copy(.25f) else Color.White,
-        glassBorderBottom = colorScheme.onSurface.copy(alpha = if (useDark) .07f else .12f),
-        heroStart = if (useDynamic) colorScheme.primaryContainer else palette.gradientStart,
-        heroEnd = colorScheme.primary,
-        heroFillEnd = if (useDynamic) colorScheme.secondaryContainer else palette.gradientEnd,
+        glassBorderTop = if (useDark) Color.White.copy(.10f) else Color(0xFF0B1220).copy(.10f),
+        glassBorderBottom = if (useDark) Color.White.copy(.03f) else Color(0xFF0B1220).copy(.03f),
+        heroStart = heroStart,
+        heroEnd = heroEnd,
+        heroFillEnd = if (useDynamic) colorScheme.secondary else palette.gradientEnd,
         accentViolet = colorScheme.secondary,
         textPrimary = colorScheme.onSurface,
         textSecondary = colorScheme.onSurfaceVariant,
-        textMuted = colorScheme.onSurfaceVariant
+        textMuted = if (useDark) baseExtended.textMuted else baseExtended.textMuted,
+        surfaceRaised = palette.container,
+        surfaceSunken = if (useDark) lerp(palette.canvas, Color.Black, .28f)
+            else lerp(palette.canvas, palette.container, .35f),
+        line = colorScheme.outlineVariant,
+        orange = colorScheme.secondary,
+        orangeSoft = colorScheme.secondaryContainer,
+        cobaltSoft = colorScheme.primaryContainer,
+        onHero = Color(0xFFF7F3EA),
+        neonGlow = colorScheme.tertiary
     )
 
     val layoutDirection = if (language == AppLanguage.PERSIAN) LayoutDirection.Rtl else LayoutDirection.Ltr
@@ -263,11 +371,11 @@ fun PasarGuardVpnTheme(
             colorScheme = colorScheme,
             typography = typography,
             shapes = Shapes(
-                extraSmall = RoundedCornerShape(8.dp),
-                small = RoundedCornerShape(12.dp),
-                medium = RoundedCornerShape(18.dp),
-                large = RoundedCornerShape(22.dp),
-                extraLarge = RoundedCornerShape(28.dp)
+                extraSmall = RoundedCornerShape(10.dp),
+                small = RoundedCornerShape(14.dp),
+                medium = RoundedCornerShape(20.dp),
+                large = RoundedCornerShape(26.dp),
+                extraLarge = RoundedCornerShape(32.dp)
             ),
             content = content
         )

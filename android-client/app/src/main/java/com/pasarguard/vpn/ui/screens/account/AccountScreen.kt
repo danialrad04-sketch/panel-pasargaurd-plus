@@ -1,5 +1,6 @@
 package com.pasarguard.vpn.ui.screens.account
 
+import com.pasarguard.vpn.BrandConfig
 import com.pasarguard.vpn.ui.components.AtlasPlate
 import com.pasarguard.vpn.ui.components.Plate
 import com.pasarguard.vpn.ui.screens.billing.crystalReveal
@@ -252,7 +253,7 @@ fun AccountScreen(
                             viewModel.wallet?.balance?.let {
                                 stringResource(R.string.account_wallet_amount, Formatters.formatNumber(it, persian))
                             } ?: "—",
-                            modifier = Modifier.padding(vertical = 12.dp).crystalReveal(viewModel.wallet?.balance, Color(0xFF81FFE0)),
+                            modifier = Modifier.padding(vertical = 12.dp).crystalReveal(viewModel.wallet?.balance, BrandConfig.cobalt),
                             style = MaterialTheme.typography.headlineMedium
                         )
                         Text(
