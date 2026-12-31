@@ -4,8 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#060a14">
   <title>مدیریت پرداخت | پاسارگارد پلاس</title>
   <link rel="preload" href="/assets/fonts/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/estedad.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/admin/dashboard.css">
   <link rel="stylesheet" href="/admin/utilities.css">
   <link rel="stylesheet" href="/admin/reui.css">
@@ -15,24 +17,20 @@
   <a class="skip" href="#main">رفتن به محتوای اصلی</a>
   <div class="shell reui-workspace">
     <aside class="sidebar">
-      <a class="brand" href="#overview">
-        <svg class="brand-mark" aria-hidden="true" viewBox="0 0 48 48" fill="none">
-          <path d="M24 2 44 10v12c0 11-9 19-20 24C13 41 4 33 4 22V10Z" fill="currentColor"/>
-          <path d="M24 2v44C13 41 4 33 4 22V10Z" fill="#fff" opacity=".19"/>
-          <path d="m15 23 6 6 13-14" stroke="#09253a" stroke-width="4.3" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-        <span><strong>پاسارگارد پلاس</strong><small>مدیریت پرداخت</small></span>
+      <a class="brand" href="#overview" aria-label="پاسارگارد پلاس، نمای کلی">
+        <svg class="brand-mark" aria-hidden="true" viewBox="0 0 36 36"><path fill="currentColor" d="M1 30 14 5h21L24 25H14l4-8h3l2-4h-5L9 30Z"/></svg>
+        <span class="brand-copy"><strong>پاسارگارد <em>پلاس</em></strong><small>مرکز کنترل پرداخت</small></span>
       </a>
       <div class="sidebar-menus">
-        <p class="nav-label">میز کار پرداخت</p>
-        <nav class="navigation" aria-label="میز کار پرداخت">
+        <p class="nav-label">عملیات روزانه</p>
+        <nav class="navigation" aria-label="عملیات روزانه">
           <a href="#overview" data-tab="overview" aria-current="page"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"/></svg>نمای کلی</a>
           <a href="#orders" data-tab="orders"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16l1 12q0 2-2 2H5q-2 0-2-2z M8 10V6a4 4 0 0 1 8 0v4"/></svg>سفارش‌ها</a>
           <a href="#receipts" data-tab="receipts"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22V3l3 2 4-2 4 2 3-2v19l-3-2-4 2-4-2z M9 10h6 M9 14h4"/></svg>صف فیش‌ها</a>
           <a href="#deposits" data-tab="deposits"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v12 M7 9l5 5 5-5 M4 14v4q0 2 2 2h12q2 0 2-2v-4"/></svg>واریزی‌ها</a>
         </nav>
-        <p class="nav-label">مدیریت سرویس</p>
-        <nav class="navigation" aria-label="مدیریت سرویس">
+        <p class="nav-label">سرویس و رشد</p>
+        <nav class="navigation" aria-label="سرویس و رشد">
           <a href="#promotions" data-tab="promotions"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19 21 5M3 6a3 3 0 1 0 6 0 3 3 0 1 0-6 0m12 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg>فروش و تخفیف</a>
           <a href="#catalog" data-tab="catalog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2Z M2 10h20 M6 15h4"/></svg>پلن‌ها</a>
           <a href="#studio" data-tab="studio"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3z M9 4v16 M9 11h12"/></svg>استودیوی دونینو</a>
@@ -73,9 +71,18 @@
         <p id="notice" class="notice reui-alert" role="status" hidden></p>
         <section id="overview" data-view>
           <section class="payment-hero surface" aria-labelledby="overview-title">
+            <svg class="hero-route" viewBox="0 0 620 360" fill="none" aria-hidden="true">
+              <path d="M-30 300C120 300 190 90 430 104S560 170 660 70" stroke="url(#heroRouteA)" stroke-width="2.6" stroke-linecap="round"/>
+              <path d="M-30 336C140 336 220 140 470 150S580 208 690 124" stroke="#ff5c2b" stroke-opacity=".55" stroke-width="1.7" stroke-dasharray="4 10" stroke-linecap="round"/>
+              <circle cx="430" cy="104" r="8" fill="#f6f3ec"/>
+              <circle cx="430" cy="104" r="22" stroke="#8fa2ff" stroke-opacity=".55" stroke-width="1.5"/>
+              <circle cx="196" cy="204" r="6" fill="#ff5c2b"/>
+              <circle cx="196" cy="204" r="17" stroke="#ff5c2b" stroke-opacity=".35" stroke-width="1.5"/>
+              <defs><linearGradient id="heroRouteA" x1="0" y1="0" x2="620" y2="0" gradientUnits="userSpaceOnUse"><stop stop-color="#2b46ff"/><stop offset="1" stop-color="#ff5c2b"/></linearGradient></defs>
+            </svg>
             <div class="hero-copy">
               <p id="today" class="hero-date"></p>
-              <h1 id="overview-title">میز کار پرداخت</h1>
+              <h1 id="overview-title">اتاق فرمان <span>پرداخت</span></h1>
               <p>وضعیت پرداخت، صف بررسی و فعال‌سازی اشتراک در یک نما.</p>
               <div class="hero-actions">
                 <a class="button primary" href="#receipts"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 22V3l3 2 4-2 4 2 3-2v19l-3-2-4 2-4-2z M9 10h6 M9 14h4"/></svg>بررسی فیش‌ها</a>
@@ -159,8 +166,10 @@
         </section>
         <section id="orders" class="orders-workspace" data-view hidden>
           <div class="page-heading page-heading-row"><div><h1>سفارش‌ها</h1><p>پرداخت، بررسی فیش و وضعیت فعال‌سازی را پیگیری کنید.</p></div>
-            <button type="button" class="button subtle" id="export-xlsx">Excel</button>
-            <button type="button" id="export-orders" class="button subtle"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v12 M7 9l5 5 5-5 M4 14v4q0 2 2 2h12q2 0 2-2v-4"/></svg>خروجی CSV</button>
+            <div class="heading-actions">
+              <button type="button" class="button subtle" id="export-xlsx">Excel</button>
+              <button type="button" id="export-orders" class="button subtle"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v12 M7 9l5 5 5-5 M4 14v4q0 2 2 2h12q2 0 2-2v-4"/></svg>خروجی CSV</button>
+            </div>
           </div>
           <article class="surface listing">
             <div class="list-tabs reui-tabs" role="group" aria-label="فیلتر سریع سفارش‌ها">

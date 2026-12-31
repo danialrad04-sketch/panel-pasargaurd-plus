@@ -223,12 +223,13 @@ button, input, select { font: inherit; color: inherit; }
 
 .entry {
   padding: clamp(2rem, 5vw, 4rem);
-  border-radius: 30px 0 0 30px;
+  border-start-start-radius: 30px;
+  border-end-start-radius: 30px;
   background:
     radial-gradient(90% 140% at 100% 0%, rgba(43, 70, 255, .35), transparent 60%),
     linear-gradient(120deg, #0c1325, #101d42);
   color: var(--ivory);
-  box-shadow: 0 26px 50px -30px rgba(11, 18, 32, .65);
+  box-shadow: 0 26px 50px -30px rgba(11, 18, 32, .65), inset 0 1px 0 rgba(255, 255, 255, .07);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -308,9 +309,9 @@ button, input, select { font: inherit; color: inherit; }
   min-height: 38px;
   padding: 0 12px;
   border-radius: 10px;
-  border: 1px solid var(--line);
-  background: #fff;
-  color: var(--ink-2);
+  border: 1px solid #d9d2c2;
+  background: var(--paper);
+  color: var(--ink);
   font-family: var(--font-body);
   font-size: .82rem;
   font-weight: 600;
@@ -351,13 +352,13 @@ button, input, select { font: inherit; color: inherit; }
 .split {
   display: flex;
   align-items: center;
-  gap: 16px;
-  color: var(--muted-2);
+  gap: 14px;
+  color: #93a0bc;
   font-size: .82rem;
   margin: 22px 0;
 }
 .split::before,
-.split::after { content: ""; height: 1px; background: #c9c2b4; flex: 1; }
+.split::after { content: ""; height: 1px; background: rgba(246, 243, 236, .16); flex: 1; }
 
 .new-link {
   display: inline-flex;
@@ -393,12 +394,13 @@ button, input, select { font: inherit; color: inherit; }
 .landscape {
   position: relative;
   padding: clamp(2rem, 5vw, 4rem);
-  border-radius: 0 30px 30px 0;
+  border-start-end-radius: 30px;
+  border-end-end-radius: 30px;
   background:
-    radial-gradient(90% 140% at 100% 0%, rgba(43, 70, 255, .35), transparent 60%),
-    linear-gradient(120deg, #0c1325, #101d42);
+    radial-gradient(90% 140% at 0% 0%, rgba(43, 70, 255, .35), transparent 60%),
+    linear-gradient(240deg, #0c1325, #101d42);
   color: var(--ivory);
-  box-shadow: 0 26px 50px -30px rgba(11, 18, 32, .65);
+  box-shadow: 0 26px 50px -30px rgba(11, 18, 32, .65), inset 0 1px 0 rgba(255, 255, 255, .07);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -407,8 +409,10 @@ button, input, select { font: inherit; color: inherit; }
 .guide {
   position: relative;
   z-index: 1;
-  padding-top: 80px;
-  margin-bottom: 2rem;
+  display: flex;
+  flex-direction: column;
+  margin-block: auto;
+  padding-block: 1.5rem;
 }
 
 .guide-top {
@@ -458,13 +462,12 @@ button, input, select { font: inherit; color: inherit; }
 }
 
 #next-tip {
-  position: absolute;
-  inset-inline-end: 32px;
-  bottom: 54px;
+  align-self: flex-end;
   display: grid;
   place-items: center;
   min-height: 44px;
   width: 44px;
+  margin-top: 1.6rem;
   padding: 0;
   border-radius: 50%;
   border: 1px solid rgba(246, 243, 236, .5);
@@ -499,13 +502,38 @@ button, input, select { font: inherit; color: inherit; }
   color: var(--ivory);
 }
 
-.account-tools .nav-action { font-size: .82rem; padding: 6px 14px; }
+.account-tools .nav-action { display: none; font-size: .82rem; padding: 6px 14px; }
+
+#signout {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 6px 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 243, 236, .22);
+  background: rgba(246, 243, 236, .05);
+  color: #e9edf7;
+  font-family: var(--font-body);
+  font-size: .82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .2s ease, border-color .2s ease, color .2s ease;
+}
+#signout:hover { border-color: rgba(246, 243, 236, .55); background: rgba(246, 243, 236, .1); color: #fff; }
+.embedded .site-header,
+.embedded footer,
+.embedded #signout { display: none; }
+.embedded .account-tools .nav-action { display: inline-flex; }
+.embedded main { margin: 0 auto; padding-top: 14px; }
+.embedded h1 { font-size: 1.35rem; }
 
 /* ------------------------------------------------------------------ Workspace */
 
 .workspace {
   display: grid;
   grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  align-items: start;
   gap: 22px;
   margin-top: 10px;
 }
@@ -590,9 +618,9 @@ button, input, select { font: inherit; color: inherit; }
 }
 
 #plan-form { display: grid; gap: 10px; min-width: 0; }
-#plan-form label { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-#plan-form label > span,
-#plan-form label > b {
+#plan-form > label { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+#plan-form > label > span,
+#plan-form > label > b {
   color: var(--muted);
   font-size: .82rem;
   font-weight: 600;
@@ -619,11 +647,12 @@ button, input, select { font: inherit; color: inherit; }
   box-shadow: 0 0 0 3px rgba(43, 70, 255, .14);
 }
 
-button#renew-submit {
+#plan-form button[type="submit"] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
+  width: 100%;
   min-height: 50px;
   padding: 10px 26px;
   border-radius: 999px;
@@ -640,12 +669,13 @@ button#renew-submit {
   margin-top: 4px;
   box-shadow: 0 20px 32px -16px rgba(43, 70, 255, .65);
 }
-button#renew-submit:hover {
+#plan-form button[type="submit"]:hover:enabled {
   background: var(--cobalt-deep);
   transform: translateY(-2px);
 }
-button#renew-submit:active { transform: translateY(1px); }
-button#renew-submit svg { width: 18px; height: 18px; }
+#plan-form button[type="submit"]:active:enabled { transform: translateY(1px); }
+#plan-form button[type="submit"]:disabled { opacity: .5; cursor: default; box-shadow: none; }
+#plan-form button[type="submit"] svg { width: 18px; height: 18px; }
 
 #web-checkout-help,
 #card-checkout-help {
@@ -775,6 +805,39 @@ dd { margin: 0; text-align: left; overflow-wrap: anywhere; font-weight: 600; col
 }
 #order-id { font: .78rem ui-monospace, "Cascadia Mono", Consolas, monospace; direction: ltr; color: var(--muted-2); }
 
+.payment-gateway {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: 16px;
+  background: #fbf9f4;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .87rem;
+  line-height: 1.9;
+}
+.payment-gateway :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 6px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: .84rem;
+  font-weight: 650;
+  cursor: pointer;
+  transition: border-color .2s ease, background .2s ease, color .2s ease;
+}
+.payment-gateway :is(a, button):hover { border-color: var(--ink); background: #fff; }
+.payment-gateway button:not(.secondary) { border-color: transparent; background: var(--cobalt); color: #fff; }
+.payment-gateway button:not(.secondary):hover { background: var(--cobalt-deep); color: #fff; }
+
 #payment-details {
   margin-top: 14px;
   padding: 14px;
@@ -887,6 +950,41 @@ button#copy-amount:hover {
   font-size: .78rem;
   line-height: 1.7;
 }
+#receipt-form input[type="file"] {
+  padding: 7px 10px;
+  background: #fff;
+  font-size: .82rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+#receipt-form input[type="file"]::file-selector-button {
+  margin-inline-end: 10px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: .8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+#receipt-form input[type="file"]::file-selector-button:hover { border-color: var(--ink); background: var(--ivory); }
+#receipt-form button[type="submit"] {
+  justify-self: start;
+  min-height: 44px;
+  padding: 8px 24px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--ink);
+  color: var(--ivory);
+  font-family: var(--font-display);
+  font-size: .92rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .2s ease, transform .2s ease;
+}
+#receipt-form button[type="submit"]:hover { background: var(--cobalt); transform: translateY(-1px); }
 
 button#refresh {
   width: 100%;
@@ -937,6 +1035,7 @@ footer span {
 
 #guide h2 {
   margin: 0 0 14px;
+  padding-inline-end: 2.75rem;
   font-family: var(--font-display);
   font-weight: 800;
   font-size: 1.4rem;
@@ -960,7 +1059,7 @@ footer span {
 #close-help {
   position: absolute;
   top: 16px;
-  inset-inline-start: 16px;
+  inset-inline-end: 16px;
   width: 34px;
   height: 34px;
   border-radius: 10px;
@@ -981,9 +1080,9 @@ footer span {
   #order { grid-column: 1; grid-row: 2; }
   #signin { grid-template-columns: minmax(0, 1fr); max-width: 540px; margin: 1rem auto; }
   .entry { border-radius: 22px 22px 0 0; padding: 1.75rem 1.5rem 2rem; }
-  .landscape { border-radius: 0 22px 22px 22px; padding: 1.5rem; }
-  .guide { padding-top: 40px; margin-bottom: 1.5rem; }
-  #next-tip { inset-inline-end: 20px; bottom: 20px; }
+  .landscape { border-radius: 0 0 22px 22px; padding: 1.4rem 1.5rem; }
+  .guide { margin-block: 0; padding-block: 2.4rem 0; }
+  #next-tip { margin-top: 1.25rem; }
   .entry h1 { font-size: 1.35rem; }
   .site-header .wrap { min-height: 56px; gap: 10px; padding: 0 10px; }
   .brand { font-size: .98rem; gap: 8px; }
@@ -1011,6 +1110,6 @@ footer span {
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .dots button { transition: none; }
-  #next-tip, .new-link, button#renew-submit, button#copy, button#copy-amount, button#refresh { transition: none; }
-  #next-tip:hover, .new-link:hover, button#renew-submit:hover, button#copy:hover, button#copy-amount:hover, button#refresh:hover { transform: none; }
+  #next-tip, .new-link, #plan-form button[type="submit"], button#copy, button#copy-amount, button#refresh, #receipt-form button[type="submit"] { transition: none; }
+  #next-tip:hover, .new-link:hover, #plan-form button[type="submit"]:hover, button#copy:hover, button#copy-amount:hover, button#refresh:hover, #receipt-form button[type="submit"]:hover { transform: none; }
 }

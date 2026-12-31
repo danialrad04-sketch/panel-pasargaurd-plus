@@ -4,8 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#060a14">
   <title>ورود مدیر | پاسارگارد پلاس</title>
   <link rel="preload" href="/assets/fonts/vazirmatn.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/fonts/estedad.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/admin/dashboard.css">
   <link rel="stylesheet" href="/admin/utilities.css">
   <link rel="stylesheet" href="/admin/reui.css">
@@ -14,17 +16,30 @@
 <body class="login-page">
   <main class="login-layout">
     <div class="login-scenery" aria-hidden="true">
-      <div class="login-wordmark">PASARGUARD <b>+</b></div>
-      <p>مدیریت پرداخت و اشتراک</p>
+      <svg class="login-route" viewBox="0 0 620 520" fill="none">
+        <path d="M-40 470C130 470 220 130 470 150S600 240 700 110" stroke="url(#loginRouteA)" stroke-width="3" stroke-linecap="round"/>
+        <path d="M-40 512C150 512 260 200 520 212S610 286 720 178" stroke="#ff5c2b" stroke-opacity=".55" stroke-width="1.8" stroke-dasharray="5 11" stroke-linecap="round"/>
+        <circle cx="470" cy="150" r="9" fill="#f6f3ec"/>
+        <circle cx="470" cy="150" r="26" stroke="#8fa2ff" stroke-opacity=".55" stroke-width="1.6"/>
+        <circle cx="222" cy="292" r="7" fill="#ff5c2b"/>
+        <circle cx="222" cy="292" r="19" stroke="#ff5c2b" stroke-opacity=".35" stroke-width="1.6"/>
+        <defs><linearGradient id="loginRouteA" x1="0" y1="0" x2="620" y2="0" gradientUnits="userSpaceOnUse"><stop stop-color="#2b46ff"/><stop offset="1" stop-color="#ff5c2b"/></linearGradient></defs>
+      </svg>
+      <div class="login-scenery-copy">
+        <span class="login-kicker"><i aria-hidden="true"></i>مرکز کنترل پرداخت</span>
+        <div class="login-wordmark">PASARGUARD <b>+</b></div>
+        <p>پرداخت، تمدید و فعال‌سازی اشتراک؛ یک مسیر روشن از سفارش تا اتصال.</p>
+        <ul class="login-points">
+          <li>صف فیش‌ها و تطبیق واریزی‌ها</li>
+          <li>فروش، تخفیف و پلن‌های پاسارگارد</li>
+          <li>آپدیت پنل و انتشار نسخهٔ اپ</li>
+        </ul>
+      </div>
     </div>
     <section class="login-panel surface" aria-labelledby="login-title">
       <div class="brand login-brand">
-        <svg class="brand-mark" aria-hidden="true" viewBox="0 0 48 48" fill="none">
-          <path d="M24 2 44 10v12c0 11-9 19-20 24C13 41 4 33 4 22V10Z" fill="currentColor"/>
-          <path d="M24 2v44C13 41 4 33 4 22V10Z" fill="#fff" opacity=".19"/>
-          <path d="m15 23 6 6 13-14" stroke="#09253a" stroke-width="4.3" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-        <span><strong>پاسارگارد پلاس</strong><small>مدیریت پرداخت</small></span>
+        <svg class="brand-mark" aria-hidden="true" viewBox="0 0 36 36"><path fill="currentColor" d="M1 30 14 5h21L24 25H14l4-8h3l2-4h-5L9 30Z"/></svg>
+        <span class="brand-copy"><strong>پاسارگارد <em>پلاس</em></strong><small>مرکز کنترل پرداخت</small></span>
       </div>
       <div class="login-content">
         <h1 id="login-title">ورود به پنل مدیریت</h1>
