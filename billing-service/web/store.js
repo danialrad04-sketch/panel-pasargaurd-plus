@@ -147,3 +147,41 @@
   get("finder").hidden = false;
   filter();
 })();
+
+(() => {
+  const art = document.querySelector(".hero-art");
+  const bar = document.getElementById("route-switch");
+  if (!art || !bar) return;
+  const routes = {
+    direct: { label: "مسیر مستقیم", latency: 134 },
+    plus: { label: "مسیر پاسارگارد", latency: 48 },
+  };
+  const number = new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 0 });
+  const buttons = [...bar.querySelectorAll("[data-route-btn]")];
+  const latency = art.querySelector("[data-latency]");
+  const label = art.querySelector("[data-route-name]");
+  const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+  function showRoute(key, animate) {
+    if (!routes[key]) return;
+    art.dataset.route = key;
+    for (const button of buttons) button.setAttribute("aria-pressed", String(button.dataset.routeBtn === key));
+    if (latency) {
+      latency.textContent = number.format(routes[key].latency);
+      if (animate && !calm.matches) {
+        latency.classList.remove("is-flash");
+        void latency.offsetWidth;
+        latency.classList.add("is-flash");
+      }
+    }
+    if (label) label.textContent = routes[key].label;
+  }
+
+  bar.hidden = false;
+  bar.addEventListener("click", event => {
+    const button = event.target.closest("[data-route-btn]");
+    if (!button || !bar.contains(button) || button.dataset.routeBtn === art.dataset.route) return;
+    showRoute(button.dataset.routeBtn, true);
+  });
+  showRoute(art.dataset.route in routes ? art.dataset.route : "plus", false);
+})();

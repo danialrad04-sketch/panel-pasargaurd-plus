@@ -605,16 +605,18 @@ def store_card(plan, featured):
     if devices:
         specs.append(f"{fa_number(devices)} دستگاه")
     details = "".join(f"<li>{escape(item)}</li>" for item in plan.get("features_fa", []))
+    badge_html = f'<b class="plan-badge">{escape(badge)}</b>' if badge else ""
+    old_html = f'<del>{fa_number(old)}</del>' if old and old > price else ""
     return f"""
-    <article class="{'featured' if featured else ''}" data-plan="{escape(plan['id'])}"
+    <article class="plan-card{' featured' if featured else ''}" data-plan="{escape(plan['id'])}"
              data-price="{price}" data-old="{old or price}" data-days="{days or 0}"
              data-gb="{volume or 0}" data-devices="{devices or 0}" data-end="{end}">
-      <header><h3>{escape(plan["title_fa"])}</h3>{f'<b>{escape(badge)}</b>' if badge else ''}</header>
+      <header class="plan-head"><h3>{escape(plan["title_fa"])}</h3>{badge_html}</header>
       <div class="specs">{"".join(f"<span>{spec}</span>" for spec in specs)}</div>
+      <div class="price">{old_html}
+      <strong>{fa_number(price)}</strong> <span class="price-cur">تومان</span></div>
       <ul>{details}</ul>
-      <div class="price">{f'<del>{fa_number(old)}</del>' if old and old > price else ''}
-      <strong>{fa_number(price)}</strong> تومان</div>
-      <a class="btn" href="/customer?plan={quote(plan['id'], safe='')}">انتخاب و خرید <span>←</span></a>
+      <a class="btn" href="/customer?plan={quote(plan['id'], safe='')}">انتخاب و خرید <span aria-hidden="true">←</span></a>
     </article>"""
 
 
@@ -622,12 +624,24 @@ def store_card(plan, featured):
 def invitation(invite: str):
     if not re.fullmatch(r"[A-F0-9]{12}", invite):
         raise HTTPException(404)
-    return HTMLResponse(f"""<!doctype html><html dir="rtl" lang="fa"><meta charset="utf-8">
-        <meta name="viewport" content="width=device-width, initial-scale=1"><title>دعوت به دونینو</title>
-        <link rel="stylesheet" href="/store.css"><main><section class="hero"><div>
-        <h1>دعوت به دونینو</h1><p>پیش از اولین سفارش، این کد را در باشگاه داخل حساب برنامه وارد کنید.</p>
-        <h2 dir="ltr">{invite}</h2><a href="/download/android.apk">دریافت اندروید ۶۴ بیتی</a>
-        <p><a href="/">مشاهدهٔ فروشگاه</a></p></div></section></main></html>""", headers=CHECKOUT_HEADERS)
+    return HTMLResponse(f"""<!doctype html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#070b16">
+<title>دعوت به دونینو | پاسارگارد پلاس</title>
+<link rel="stylesheet" href="/store.css"></head>
+<body class="invite-body"><main class="invite-page"><div class="wrap invite-inner">
+<a class="brand" href="/" aria-label="پاسارگارد پلاس، صفحهٔ اصلی"><span class="brand-tile" aria-hidden="true"><svg viewBox="0 0 36 36"><path fill="currentColor" d="M1 30 14 5h21L24 25H14l4-8h3l2-4h-5L9 30Z"/></svg></span><span class="brand-name">پاسارگارد <strong>پلاس</strong></span></a>
+<p class="hero-kicker"><span class="pulse-dot" aria-hidden="true"></span>دعوت‌نامهٔ دونینو</p>
+<h1>با این کد، <span class="hero-accent">هم‌مسیر</span> شو</h1>
+<p class="invite-lead">پیش از اولین سفارش، این کد را در باشگاه داخل اپلیکیشن دونینو وارد کن.</p>
+<div class="invite-code"><small>کد دعوت</small><strong dir="ltr">{escape(invite)}</strong></div>
+<div class="hero-actions">
+<a class="cta cta-orange" href="/download/android.apk">دریافت اپلیکیشن اندروید <span class="cta-arrow" aria-hidden="true">←</span></a>
+<a class="cta cta-ghost" href="/">مشاهدهٔ فروشگاه</a>
+</div>
+<p class="invite-note">اپلیکیشن دونینو برای اندروید؛ فایل APK مستقیم از سرور پاسارگارد پلاس.</p>
+</div></main></body></html>""", headers=CHECKOUT_HEADERS)
 
 
 @app.get("/")
@@ -641,13 +655,14 @@ def store():
     if config.banner_title_fa or config.banner_body_fa:
         banner = (f'<aside class="store-banner"><b>{escape(config.banner_title_fa)}</b>'
                   f'<div>{escape(config.banner_body_fa)}</div></aside>')
-    questions = "".join(f"<details><summary>{escape(q.question_fa)}</summary>{escape(q.answer_fa)}</details>"
-                        for q in config.faq)
+    questions = "".join(
+        f"<details><summary>{escape(q.question_fa)}</summary><p>{escape(q.answer_fa)}</p></details>"
+        for q in config.faq)
     page = (customer_html("store.html")
             .replace("<!--compare-->", str(int(config.show_compare)))
             .replace("<!--unit-->", str(int(config.show_unit_prices)))
             .replace("<!--banner-->", banner).replace("<!--questions-->", questions)
-            .replace("<!--plans-->", cards or "<p>در حال حاضر بسته‌ای برای فروش موجود نیست.</p>"))
+            .replace("<!--plans-->", cards or "<p>در حال حاضر بسته‌ای برای فروش موجود نیست؛ کمی بعد دوباره سر بزن.</p>"))
     return HTMLResponse(page, headers=CHECKOUT_HEADERS)
 
 
