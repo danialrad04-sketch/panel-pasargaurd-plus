@@ -91,6 +91,7 @@ jobs:
 
     steps:
       - name: Validate version inputs
+        working-directory: .
         env:
           VERSION_CODE: ${{ inputs.app_version_code || '36' }}
           VERSION_NAME: ${{ inputs.app_version_name || '5.3.0' }}
